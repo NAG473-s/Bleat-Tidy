@@ -1,33 +1,60 @@
-//! Background music: one quiet loop. Its volume comes from the settings, and it falls silent
-//! with the sound switch in the HUD.
+//! Two arrangements share a tempo and form, so the garden can fade in at any bar.
 
-use crate::{garden::Garden, progress::Progress};
+use crate::{garden::Garden, menu::Screen, progress::Progress};
 use bevy::{
     audio::{AudioSinkPlayback, Volume},
     prelude::*,
 };
 
 #[derive(Component)]
-pub struct Music;
-
-pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
-    commands.spawn((
-        Music,
-        AudioPlayer::new(assets.load("audio/music.wav")),
-        PlaybackSettings::LOOP.with_volume(Volume::Linear(0.)),
-    ));
+pub struct Music {
+    garden: bool,
 }
 
-/// Keeps the loop at the music volume, or silent while the sound is off.
+pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
+    for (garden, path) in [(true, "audio/music.wav"), (false, "audio/music_menu.wav")] {
+        commands.spawn((
+            Music { garden },
+            AudioPlayer::new(assets.load(path)),
+            PlaybackSettings::LOOP
+                .paused()
+                .with_volume(Volume::Linear(0.)),
+        ));
+    }
+}
+
 pub fn follow_settings(
     progress: Res<Progress>,
     garden: Res<Garden>,
-    mut sinks: Query<&mut AudioSink, With<Music>>,
+    screen: Res<State<Screen>>,
+    time: Res<Time>,
+    mut sinks: Query<(&Music, &mut AudioSink)>,
 ) {
-    let wanted = if garden.sound { progress.music } else { 0. };
-    for mut sink in &mut sinks {
-        if (sink.volume().to_linear() - wanted).abs() > 0.001 {
-            sink.set_volume(Volume::Linear(wanted));
+    // Both files decode asynchronously. Start their playheads on the same frame.
+    if sinks.iter().count() != 2 {
+        return;
+    }
+    let in_garden = *screen.get() == Screen::Playing && !garden.paused;
+    let mix = 1. - (-time.delta_secs() * 3.2).exp();
+    for (track, mut sink) in &mut sinks {
+        if sink.is_paused() {
+            sink.play();
+        }
+        let target = if track.garden == in_garden {
+            progress.music
+        } else {
+            0.
+        };
+        let current = sink.volume().to_linear();
+        let level = if !garden.sound || progress.music == 0. {
+            0.
+        } else if (current - target).abs() < 0.001 {
+            target
+        } else {
+            current + (target - current) * mix
+        };
+        if current != level {
+            sink.set_volume(Volume::Linear(level));
         }
     }
 }

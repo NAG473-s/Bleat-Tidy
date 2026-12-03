@@ -78,6 +78,11 @@ fn main() {
                 meadow::celebrate,
                 meadow::stripes,
                 meadow::animate,
+                (
+                    meadow::picnic_camera,
+                    meadow::welcome_guests,
+                    meadow::spray_jets,
+                ),
                 hud::refresh,
                 hud::overlay_focus,
             )

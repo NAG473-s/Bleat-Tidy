@@ -3,7 +3,10 @@
 
 use crate::{
     garden::Garden,
-    hud::{Action, INK, MUTED, PAPER, button, button_node, column, text_label},
+    hud::{
+        Action, GOLD, INK, LINE, MUTED, PAPER, button, button_node, column, paper_shadow,
+        text_label,
+    },
     level::levels,
     online::Online,
     progress::Progress,
@@ -71,18 +74,26 @@ pub fn install(app: &mut App) {
 
 /// A full-window backdrop with a centred card, removed when the screen is left.
 pub(crate) fn backdrop(commands: &mut Commands, which: Screen, width: f32) -> Entity {
+    let mut page = Node {
+        width: px(width),
+        padding: UiRect::all(px(24)),
+        align_items: AlignItems::Center,
+        border: UiRect::new(px(2), px(2), px(5), px(2)),
+        border_radius: BorderRadius::all(px(9)),
+        ..column(12.)
+    };
+    if which == Screen::Title {
+        page.flex_direction = FlexDirection::Row;
+        page.height = px(488);
+        page.padding = UiRect::all(px(5));
+        page.border = UiRect::all(px(2));
+    }
     let card = commands
         .spawn((
-            Node {
-                width: px(width),
-                padding: UiRect::all(px(34)),
-                align_items: AlignItems::Center,
-                border: UiRect::all(px(2)),
-                border_radius: BorderRadius::all(px(18)),
-                ..column(14.)
-            },
+            page,
             BackgroundColor(PAPER),
-            BorderColor::all(INK),
+            BorderColor::all(GOLD),
+            paper_shadow(),
         ))
         .id();
     commands
@@ -97,7 +108,7 @@ pub(crate) fn backdrop(commands: &mut Commands, which: Screen, width: f32) -> En
                 ..default()
             },
             GlobalZIndex(20),
-            BackgroundColor(Color::srgba(0.08, 0.16, 0.11, 0.42)),
+            BackgroundColor(Color::srgba(0.10, 0.17, 0.135, 0.62)),
         ))
         .add_child(card);
     card
@@ -116,11 +127,16 @@ pub(crate) fn menu_button(
     let mut b = p.spawn((button(action), AutoDirectionalNavigation::default()));
     b.insert(Node {
         width: px(width),
-        height: px(44),
+        height: px(if action == Action::Continue { 47 } else { 38 }),
         ..button_node()
     })
     .with_children(|p| {
-        p.spawn(text_label(name, &fonts.body, 18., INK));
+        let (font, size, colour) = if action == Action::Continue {
+            (&fonts.title, 23., PAPER)
+        } else {
+            (&fonts.body, 18., INK)
+        };
+        p.spawn(text_label(name, font, size, colour));
     });
     if first {
         b.insert(AutoFocus);
@@ -134,7 +150,7 @@ fn title(
     garden: Res<Garden>,
     progress: Res<Progress>,
 ) {
-    let card = backdrop(&mut commands, Screen::Title, 460.);
+    let card = backdrop(&mut commands, Screen::Title, 784.);
     let in_progress = garden.time > 0. && !garden.finished;
     let play = if in_progress || progress.played() {
         "Weiterspielen"
@@ -143,38 +159,62 @@ fn title(
     };
     commands.entity(card).with_children(|p| {
         p.spawn((
-            ImageNode::new(assets.load("ui/logo.png")),
-            AccessibleLabel::new("Bleat & Tidy"),
+            ImageNode::new(assets.load("ui/garden_cover.png")),
+            AccessibleLabel::new("Schaf und Ziege auf der Obstwiese"),
             Node {
-                width: percent(100),
-                aspect_ratio: Some(3.),
+                height: percent(100),
+                aspect_ratio: Some(2. / 3.),
                 flex_shrink: 0.,
                 ..default()
             },
         ));
-        p.spawn(text_label(
-            "Gartenpflege mit Schaf und Ziege",
-            &fonts.body,
-            19.,
-            MUTED,
+        p.spawn((
+            Node {
+                width: px(3),
+                height: percent(100),
+                ..default()
+            },
+            BackgroundColor(GOLD),
         ));
         p.spawn(Node {
-            margin: UiRect::top(px(12)),
+            flex_grow: 1.,
             align_items: AlignItems::Center,
-            ..column(10.)
+            ..column(9.)
         })
         .with_children(|p| {
-            menu_button(p, &fonts, Action::Continue, play, 260., true);
-            menu_button(p, &fonts, Action::Gardens, "Gärten", 260., false);
-            menu_button(p, &fonts, Action::Settings, "Einstellungen", 260., false);
-            menu_button(p, &fonts, Action::Credits, "Abspann", 260., false);
-            menu_button(p, &fonts, Action::Quit, "Beenden", 260., false);
+            p.spawn((
+                ImageNode::new(assets.load("ui/logo.png")),
+                AccessibleLabel::new("Bleat & Tidy"),
+                Node {
+                    width: px(329),
+                    aspect_ratio: Some(3.),
+                    ..default()
+                },
+            ));
+            p.spawn(text_label(
+                "Gartenpflege mit Schaf und Ziege",
+                &fonts.title,
+                20.,
+                INK,
+            ));
+            p.spawn(Node {
+                margin: UiRect::vertical(px(5)),
+                align_items: AlignItems::Center,
+                ..column(7.)
+            })
+            .with_children(|p| {
+                menu_button(p, &fonts, Action::Continue, play, 262., true);
+                menu_button(p, &fonts, Action::Gardens, "Gärten", 262., false);
+                menu_button(p, &fonts, Action::Settings, "Einstellungen", 262., false);
+                menu_button(p, &fonts, Action::Credits, "Abspann", 262., false);
+                menu_button(p, &fonts, Action::Quit, "Beenden", 262., false);
+            });
+            hints(
+                p,
+                &fonts,
+                &[(Glyph::Navigate, "Wählen"), (Glyph::Confirm, "Bestätigen")],
+            );
         });
-        hints(
-            p,
-            &fonts,
-            &[(Glyph::Navigate, "Wählen"), (Glyph::Confirm, "Bestätigen")],
-        );
     });
 }
 
@@ -247,7 +287,8 @@ fn settings(mut commands: Commands, fonts: Local<Fonts>) {
             width: percent(100),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
-            margin: UiRect::top(px(8)),
+            padding: UiRect::axes(px(10), px(6)),
+            border: UiRect::bottom(px(1)),
             ..default()
         };
         for (name, down, label, up, first) in [
@@ -266,7 +307,7 @@ fn settings(mut commands: Commands, fonts: Local<Fonts>) {
                 false,
             ),
         ] {
-            p.spawn(row()).with_children(|p| {
+            p.spawn((row(), BorderColor::all(LINE))).with_children(|p| {
                 p.spawn(text_label(name, &fonts.body, 19., INK));
                 p.spawn(Node {
                     align_items: AlignItems::Center,
@@ -280,7 +321,7 @@ fn settings(mut commands: Commands, fonts: Local<Fonts>) {
                 });
             });
         }
-        p.spawn(row()).with_children(|p| {
+        p.spawn((row(), BorderColor::all(LINE))).with_children(|p| {
             p.spawn(text_label("Vollbild", &fonts.body, 19., INK));
             p.spawn((
                 button(Action::Fullscreen),
@@ -316,6 +357,7 @@ fn credits(mut commands: Commands, fonts: Local<Fonts>) {
         for (heading, line) in [
             ("Spiel", "Bleat & Tidy, gebaut mit Rust und Bevy"),
             ("Modelle", "Blender"),
+            ("Musik", "Gartenweise · Zwei Fassungen im Sechsachteltakt"),
             (
                 "Schriften",
                 "DM Serif Text und Barlow, SIL Open Font License",

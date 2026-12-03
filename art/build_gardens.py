@@ -11,6 +11,8 @@ from mathutils import Vector
 
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
+from meadow_plants import patch, undergrowth
+from garden_details import canopy, dress, spray, tabletop
 from mesh_parts import Part, export_model, prepare_model
 
 MODELS = ART.parent / "assets" / "models"
@@ -129,7 +131,9 @@ def tree(group, x, y, scale, cypress=False):
             ]
         ):
             p.limb(at(-0.03, 0.03, 0.91), at(dx, dy, h), 0.105 * scale, 0.045 * scale, "946849", 7)
-            p.egg(at(dx, dy, h), (r * scale, r * 0.9 * scale, r * 0.92 * scale), colour, 10, 5, i)
+            crown = (r * scale, r * 0.9 * scale, r * 0.92 * scale)
+            p.egg(at(dx, dy, h), crown, colour, 10, 5, i)
+            canopy(p, at(dx, dy, h), crown, round(x * 42) + i, False)
         for dx, dy, h in [(-0.75, -0.27, 1.68), (0.66, -0.40, 1.75), (0.08, -0.83, 2.29)]:
             p.egg(at(dx, dy, h), (0.084 * scale, 0.083 * scale, 0.12 * scale), "e9bb80", 7, 4)
     p.finish()
@@ -665,51 +669,6 @@ def thistle(group):
     p.finish()
 
 
-def tall_grass(group):
-    p = Part(group, "Two-bite meadow grass")
-    extent = 0.435
-    p.vertices.extend(
-        [
-            (-extent, -extent, 0.016),
-            (extent, -extent, 0.016),
-            (extent, extent, 0.016),
-            (-extent, extent, 0.016),
-        ]
-    )
-    p.face((0, 1, 2, 3), "71984f")
-    colours = [("50794f", "7da26b"), ("557c53", "85a954"), ("658658", "a4bd67")]
-    for j in range(13):
-        x, y = rng.uniform(-0.19, 0.19), rng.uniform(-0.19, 0.19)
-        for k in range(3):
-            angle = j * 2.4 + k * TAU / 3 + rng.uniform(-0.25, 0.25)
-            dark, light = colours[(j + k) % len(colours)]
-            leaf(
-                p,
-                (x, y, 0.02),
-                angle,
-                rng.uniform(0.17, 0.24),
-                rng.uniform(0.076, 0.108),
-                rng.uniform(0.54, 0.85),
-                dark,
-                light,
-            )
-    for x, y, h, angle in [(-0.18, 0.12, 0.80, 2.0), (0.15, -0.11, 0.76, 0.30), (0.04, 0.19, 0.72, -1.2)]:
-        dx, dy = math.cos(angle) * 0.11, math.sin(angle) * 0.11
-        p.limb((x, y, 0.04), (x + dx, y + dy, h), 0.014, 0.008, "7e9d62", 5)
-        for j in range(4):
-            leaf(
-                p,
-                (x + dx, y + dy, h - 0.06 + j * 0.029),
-                angle + j * 2.55,
-                0.052,
-                0.018,
-                0.043,
-                "91ae71",
-                "a4bd67",
-            )
-    p.finish()
-
-
 def sprinkler(group):
     p = Part(group, "Brass rotary garden sprinkler")
     turned(p, 0, 0, [(0, 0.225), (0.033, 0.275), (0.09, 0.275), (0.123, 0.21)], "3a7774", 16)
@@ -742,8 +701,14 @@ def main():
         ("flower_yellow", "Blume – Gelb", lambda group: flower(group, "yellow")),
         ("flower_white", "Blume – Weiß", lambda group: flower(group, "white")),
         ("thistle", "Distelfeld", thistle),
-        ("tall_grass", "Hohes Gras", tall_grass),
+        ("grass_clover", "Kleewiese", lambda g: patch(g, "clover", 917)),
+        ("grass_fine", "Schwingel", lambda g: patch(g, "fescue", 813)),
+        ("undergrowth", "Grasnarbe", undergrowth),
+        ("stubble", "Stoppeln", lambda g: patch(g, "stubble", 60)),
+        ("tall_grass", "Hohes Gras", lambda g: patch(g, "oats", 142)),
         ("sprinkler", "Rasensprenger", sprinkler),
+        ("spray", "Wasserbögen", spray),
+        ("tabletop", "Hintergrund", tabletop),
     ]
     for index, (filename, name, build) in enumerate(models):
         scene = first if index == 0 else bpy.data.scenes.new(name)
@@ -753,6 +718,8 @@ def main():
         group = bpy.data.collections.new(name)
         scene.collection.children.link(group)
         build(group)
+        if index < 4:
+            dress(group, filename)
         prepare_model(group, filename)
         export_model(group, MODELS / (filename + ".glb"))
     bpy.context.window.scene = first

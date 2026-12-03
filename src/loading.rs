@@ -4,7 +4,7 @@
 
 use crate::{
     garden::Garden,
-    hud::{Clicked, MUTED, PAPER, column, text_label},
+    hud::{Clicked, FOREST, PAPER, column, text_label},
 };
 use bevy::{
     asset::{LoadState, UntypedAssetId},
@@ -77,19 +77,19 @@ fn spawn_screen(mut commands: Commands, assets: Res<AssetServer>) {
                 ..column(18.)
             },
             GlobalZIndex(100),
-            BackgroundColor(PAPER),
+            BackgroundColor(FOREST),
         ))
         .with_children(|p| {
             p.spawn((
                 Logo,
-                ImageNode::new(assets.load("ui/logo.png")),
+                ImageNode::new(assets.load("ui/garden_cover.png")),
                 Node {
-                    width: px(420),
-                    height: px(140),
+                    width: px(205),
+                    height: px(307.5),
                     ..default()
                 },
             ));
-            p.spawn((Dots, text_label("", &body, 20., MUTED)));
+            p.spawn((Dots, text_label("", &body, 20., PAPER)));
         });
 }
 

@@ -40,7 +40,7 @@ def star_outline():
 def main():
     OUT.mkdir(exist_ok=True)
     outline = star_outline()
-    for filename, fill, ink in [("star_on", "#C26140", "#21382E"), ("star_off", None, "#C9CCB3")]:
+    for filename, fill, ink in [("star_on", "#C26140", "#21382E"), ("star_off", None, "#828766")]:
         icon = Image.new("RGBA", (SIZE * SCALE, SIZE * SCALE))
         draw = ImageDraw.Draw(icon)
         if fill:

@@ -177,9 +177,13 @@ def prepare_model(group, filename):
 def export_model(group, path):
     # Export a single draw mesh. The named pieces stay editable in the .blend file.
     bpy.ops.object.select_all(action="DESELECT")
+    separate = bool(group.get("game_parts"))
     copies = []
     for original in group.objects:
         if original.type != "MESH":
+            continue
+        if separate:
+            original.select_set(True)
             continue
         copy = original.copy()
         copy.parent = None
@@ -188,14 +192,15 @@ def export_model(group, path):
         bpy.context.scene.collection.objects.link(copy)
         copy.select_set(True)
         copies.append(copy)
-    bpy.context.view_layer.objects.active = copies[0]
-    if len(copies) > 1:
-        bpy.ops.object.join()
-    merged = bpy.context.view_layer.objects.active
-    merged.name = path.stem
-    if not merged.matrix_world.is_identity:
-        merged.data.transform(merged.matrix_world.copy())
-        merged.matrix_world = Matrix.Identity(4)
+    if not separate:
+        bpy.context.view_layer.objects.active = copies[0]
+        if len(copies) > 1:
+            bpy.ops.object.join()
+        merged = bpy.context.view_layer.objects.active
+        merged.name = path.stem
+        if not merged.matrix_world.is_identity:
+            merged.data.transform(merged.matrix_world.copy())
+            merged.matrix_world = Matrix.Identity(4)
     for obj in group.objects:
         if obj.type == "EMPTY":
             obj.select_set(True)
@@ -210,5 +215,6 @@ def export_model(group, path):
         export_cameras=False,
         export_lights=False,
     )
-    bpy.data.objects.remove(merged, do_unlink=True)
+    if not separate:
+        bpy.data.objects.remove(merged, do_unlink=True)
     bpy.ops.object.select_all(action="DESELECT")

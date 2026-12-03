@@ -744,6 +744,27 @@ mod tests {
     }
 
     #[test]
+    fn both_animals_can_reach_each_finished_picnic() {
+        for (index, level) in levels().iter().enumerate() {
+            let mut garden = Garden::new(index);
+            garden.weeds.fill(0.);
+            let picnic = level
+                .picnic
+                .expect("each shipped garden has a picnic marker");
+            for (kind, seat) in crate::meadow::PICNIC_SEATS {
+                let seat = picnic + seat;
+                assert!(garden.passable(kind, seat), "{}: {kind:?} seat", level.name);
+                assert_eq!(
+                    garden.route_to(kind, seat).first(),
+                    Some(&seat),
+                    "{}: {kind:?} route",
+                    level.name
+                );
+            }
+        }
+    }
+
+    #[test]
     fn eaten_flowers_cost_the_clean_star_and_are_no_lawn() {
         let mut g = Garden::new(1);
         let flower = g

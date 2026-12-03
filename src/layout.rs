@@ -19,6 +19,7 @@
 //! | `HohesGras` | tall grass, mown twice       | half width and depth           |                                |
 //! | `Brombeere` | bramble in a wall gap        | radius                         | `reichweite`, `kauzeit`        |
 //! | `Distel`    | thistle patch                | radius                         | `reichweite`, `kauzeit`        |
+//! | `Picknick`  | centre of the finish picnic  |                                |                                |
 //! | `Sprenger`  | sprinkler                    | radius of the wet circle       | `takt`, `an`, `versatz` (s)    |
 //!
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the two start points;
@@ -42,6 +43,7 @@ pub struct Layout {
     pub bare: Vec<Rect>,
     pub tall: Vec<Rect>,
     pub weeds: Vec<Weed>,
+    pub picnic: Option<Vec2>,
     pub sprinklers: Vec<Sprinkler>,
 }
 
@@ -151,6 +153,7 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                 let facing = Vec2::new(ahead.x, ahead.z).normalize_or(Vec2::Y);
                 spawns[(marker_kind(name) == "ziege") as usize] = Some((pos, facing));
             }
+            "picknick" => layout.picnic = Some(pos),
             "mauer" => layout.walls.push(Wall {
                 body: rect,
                 gap: None,
@@ -243,6 +246,9 @@ pub fn to_gltf(layout: &Layout) -> String {
     };
     for (kind, (pos, facing)) in ["Schaf", "Ziege"].into_iter().zip(layout.spawns) {
         add(kind, pos, Vec2::ONE, json!({}), Some(facing));
+    }
+    if let Some(pos) = layout.picnic {
+        add("Picknick", pos, Vec2::ONE, json!({}), None);
     }
     for wall in &layout.walls {
         add("Mauer", wall.body.pos, wall.body.half, json!({}), None);
@@ -344,6 +350,7 @@ mod tests {
                     chew: 1.1,
                 },
             ],
+            picnic: Some(Vec2::new(1.5, 3.)),
             sprinklers: vec![Sprinkler {
                 spot: Circle {
                     pos: Vec2::new(-5., -1.6),

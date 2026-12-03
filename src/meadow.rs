@@ -24,20 +24,41 @@ pub struct Tuft {
     index: usize,
     /// The turn it was planted with; the wind sways it around that.
     yaw: f32,
+    variety: usize,
 }
 /// The mown stripe under a lawn cell: light or dark, like the lanes of a lawnmower.
 #[derive(Component)]
-pub struct Stripe(usize);
+pub struct Stripe {
+    index: usize,
+    yaw: f32,
+    cut: bool,
+}
+
+#[derive(Component)]
+pub struct PicnicPiece {
+    /// None is the blanket, the three numbered meshes are its guests.
+    guest: Option<usize>,
+}
+
+#[derive(Component)]
+pub struct WaterJets(usize);
 
 /// How long ago the garden was finished. The animals cheer and confetti flies before the stars
 /// appear.
 #[derive(Resource, Default)]
 pub struct Celebration {
     pub since: Option<f32>,
+    walks: [Vec<Vec2>; 2],
+    level: Option<usize>,
 }
 
+pub const PICNIC_SEATS: [(Kind, Vec2); 2] = [
+    (Kind::Sheep, Vec2::new(-1.06, -0.64)),
+    (Kind::Goat, Vec2::new(1.04, -0.78)),
+];
+
 /// The stars wait this long after a garden is finished.
-pub const CHEER_SECONDS: f32 = 1.4;
+pub const CHEER_SECONDS: f32 = 4.3;
 #[derive(Component)]
 pub struct WeedPiece {
     index: usize,
@@ -71,7 +92,14 @@ pub struct Effects {
 #[derive(Resource)]
 pub struct Kit {
     pigment: Handle<StandardMaterial>,
-    grass: Handle<Mesh>,
+    grass: [Handle<Mesh>; 3],
+    stubble: Handle<Mesh>,
+    undergrowth: Handle<Mesh>,
+    ground_paint: Handle<StandardMaterial>,
+    cut_ground: Handle<Mesh>,
+    picnic: Handle<Mesh>,
+    guests: [Handle<Mesh>; 3],
+    jets: Handle<Mesh>,
     grass_paint: Handle<StandardMaterial>,
     tall_grass: Handle<Mesh>,
     bramble: Handle<Mesh>,
@@ -110,16 +138,17 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    commands.insert_resource(ClearColor(Color::srgb_u8(231, 231, 207)));
+    commands.insert_resource(ClearColor(Color::srgb_u8(180, 191, 160)));
     commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb_u8(252, 251, 242),
-        brightness: 390.,
+        color: Color::srgb_u8(242, 246, 245),
+        brightness: 325.,
         ..default()
     });
-    commands.insert_resource(DirectionalLightShadowMap { size: 1024 });
+    commands.insert_resource(DirectionalLightShadowMap { size: 2048 });
     commands.spawn((
         DirectionalLight {
-            illuminance: 3050.,
+            illuminance: 3450.,
+            color: Color::srgb_u8(255, 248, 231),
             shadow_maps_enabled: true,
             ..default()
         },
@@ -129,11 +158,11 @@ pub fn setup(
             ..default()
         }
         .build(),
-        Transform::from_xyz(-8., 21., 7.).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::from_xyz(-11., 18., 6.).looking_at(Vec3::ZERO, Vec3::Y),
     ));
     commands.spawn((
         Camera3d::default(),
-        Msaa::Off,
+        Msaa::Sample4,
         // Flat colours straight from the palette: no tonemapping, and dithering would do nothing.
         Tonemapping::None,
         DebandDither::Disabled,
@@ -144,15 +173,14 @@ pub fn setup(
             },
             ..OrthographicProjection::default_3d()
         }),
-        Transform::from_xyz(0., 19.5, 17.1).looking_at(Vec3::new(0., 0.20, -0.30), Vec3::Y),
+        garden_camera(),
     ));
+    let pigment: Handle<StandardMaterial> = assets.load("models/grass.glb#Material0/std");
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::default().mesh().size(180., 180.))),
-        MeshMaterial3d(materials.add(matte(0xe4e4cb))),
+        Mesh3d(assets.load("models/tabletop.glb#Mesh0/Primitive0")),
+        MeshMaterial3d(pigment.clone()),
         Transform::from_xyz(0., -1.10, 0.),
     ));
-    // "/std" is the StandardMaterial that bevy_pbr builds from the glTF material.
-    let pigment: Handle<StandardMaterial> = assets.load("models/grass.glb#Material0/std");
     let ring = meshes.add(Torus::new(0.78, 0.825));
     let shade = meshes.add(Cylinder::new(0.59, 0.016));
     let shadow_paint = materials.add(matte(0x779659));
@@ -194,7 +222,19 @@ pub fn setup(
     });
     commands.insert_resource(Kit {
         pigment,
-        grass: assets.load("models/grass.glb#Mesh0/Primitive0"),
+        grass: ["grass", "grass_fine", "grass_clover"]
+            .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+        undergrowth: assets.load("models/undergrowth.glb#Mesh0/Primitive0"),
+        ground_paint: materials.add(StandardMaterial {
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        }),
+        cut_ground: meshes.add(Plane3d::default().mesh().size(0.87, 0.87)),
+        stubble: assets.load("models/stubble.glb#Mesh0/Primitive0"),
+        picnic: assets.load("models/picnic.glb#Mesh0/Primitive0"),
+        guests: [0, 1, 2].map(|i| assets.load(format!("models/guests.glb#Mesh{i}/Primitive0"))),
+        jets: assets.load("models/spray.glb#Mesh0/Primitive0"),
         grass_paint: materials.add(StandardMaterial {
             unlit: true,
             cull_mode: None,
@@ -217,7 +257,7 @@ pub fn setup(
         thistle: assets.load("models/thistle.glb#Mesh0/Primitive0"),
         sprinkler: assets.load("models/sprinkler.glb#Mesh0/Primitive0"),
         water: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.45, 0.70, 0.95, 0.45),
+            base_color: Color::srgba(0.34, 0.72, 0.76, 0.24),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
@@ -229,13 +269,13 @@ pub fn setup(
         ],
         // A thin veil over the lawn, so the stripes work on every garden's green.
         stripe_light: materials.add(StandardMaterial {
-            base_color: Color::srgba(1., 1., 0.85, 0.24),
+            base_color: Color::srgba(0.96, 0.94, 0.62, 0.21),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
         }),
         stripe_dark: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.08, 0.22, 0.05, 0.24),
+            base_color: Color::srgba(0.18, 0.35, 0.19, 0.19),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
@@ -306,6 +346,17 @@ pub fn build_level(
         }
         Look::Shapes => shapes(&mut commands, &kit, &garden),
     }
+    if let Some(pos) = level.picnic {
+        for (guest, mesh) in std::iter::once((None, &kit.picnic))
+            .chain(kit.guests.iter().enumerate().map(|(i, m)| (Some(i), m)))
+        {
+            commands.spawn((
+                PicnicPiece { guest },
+                Visibility::Hidden,
+                piece(mesh, &kit.pigment, Transform::from_xyz(pos.x, 0.05, pos.y)),
+            ));
+        }
+    }
     for (i, weed) in level.weeds.iter().enumerate() {
         let (mesh, radius) = match weed.kind {
             WeedKind::Bramble => (&kit.bramble, 1.),
@@ -319,10 +370,14 @@ pub fn build_level(
         ));
     }
     for (i, cell) in garden.cells.iter().enumerate() {
-        let angle = ((i * 13 + i / 7) % 4) as f32 * std::f32::consts::FRAC_PI_2;
+        // A reproducible planting pattern on both peers, with continuous orientation.
+        let seed = (i as u32 + garden.level as u32 * 283 + 1).wrapping_mul(0x9e37_79b9);
+        let seed = (seed ^ (seed >> 16)).wrapping_mul(0x85eb_ca6b);
+        let variety = ((seed >> 12) as usize) % kit.grass.len();
+        let angle = (seed & 0xffff) as f32 * (std::f32::consts::TAU / 65536.);
         let (mesh, paint, height) = match cell.kind {
             CellKind::Tall => (&kit.tall_grass, &kit.grass_paint, 0.028),
-            CellKind::Grass => (&kit.grass, &kit.grass_paint, 0.028),
+            CellKind::Grass => (&kit.grass[variety], &kit.grass_paint, 0.028),
             CellKind::Flower => (&kit.blossoms[i % kit.blossoms.len()], &kit.pigment, 0.072),
         };
         let at = Transform::from_xyz(cell.pos.x, height, cell.pos.y)
@@ -331,18 +386,22 @@ pub fn build_level(
             Tuft {
                 index: i,
                 yaw: angle,
+                variety,
             },
             NotShadowCaster,
             piece(mesh, paint, at),
         ));
         if cell.kind != CellKind::Flower {
-            let veil = Transform::from_xyz(cell.pos.x, 0.04, cell.pos.y)
-                .with_scale(Vec3::new(0.87, 0.004, 0.87));
+            let ground = Transform::from_xyz(cell.pos.x, 0.034, cell.pos.y)
+                .with_rotation(Quat::from_rotation_y(angle));
             commands.spawn((
-                Stripe(i),
+                Stripe {
+                    index: i,
+                    yaw: angle,
+                    cut: false,
+                },
                 NotShadowCaster,
-                Visibility::Hidden,
-                piece(&kit.cube, &kit.stripe_light, veil),
+                piece(&kit.undergrowth, &kit.ground_paint, ground),
             ));
         }
     }
@@ -351,6 +410,17 @@ pub fn build_level(
             &kit.sprinkler,
             &kit.pigment,
             Transform::from_xyz(s.spot.pos.x, 0.028, s.spot.pos.y),
+        ));
+        commands.spawn((
+            WaterJets(i),
+            NotShadowCaster,
+            Visibility::Hidden,
+            piece(
+                &kit.jets,
+                &kit.pigment,
+                Transform::from_xyz(s.spot.pos.x, 0.03, s.spot.pos.y)
+                    .with_scale(Vec3::new(s.spot.r, 1., s.spot.r)),
+            ),
         ));
         commands.spawn((
             WetZone(i),
@@ -510,15 +580,14 @@ pub fn animate(
         match parts {
             (Some(model), ..) => {
                 let a = &garden.animals[model.0.index()];
-                let traveling = (a.speed / 4.).clamp(0., 1.);
-                let bob = a.stride.sin().abs() * 0.10 * traveling;
-                // Happy hops once the garden is done, the goat a little out of step.
-                let hop = celebration.since.map_or(0., |s| {
-                    let phase = model.0.index() as f32 * 0.9;
-                    (s * 7. + phase).sin().abs() * 0.32
-                });
-                t.translation = Vec3::new(a.pos.x, 0.055 + a.height() + bob + hop, a.pos.y);
-                let yaw = a.facing.x.atan2(a.facing.y);
+                let (pos, facing, traveling) = celebration.crew_pose(model.0, a);
+                let bob = if celebration.since.is_some() {
+                    (time.elapsed_secs() * 7.).sin().abs() * 0.105 * (0.32 + traveling)
+                } else {
+                    a.stride.sin().abs() * 0.10 * traveling
+                };
+                t.translation = Vec3::new(pos.x, 0.055 + a.height() + bob, pos.y);
+                let yaw = facing.x.atan2(facing.y);
                 let dip = if a.nibble > 0. {
                     0.17 + 0.07 * (a.stride + time.elapsed_secs() * 15.).sin()
                 } else {
@@ -527,10 +596,7 @@ pub fn animate(
                 let rotation = Quat::from_rotation_y(yaw)
                     * Quat::from_rotation_x(dip)
                     * Quat::from_rotation_z(a.stride.sin() * 0.065 * traveling);
-                if garden.finished {
-                    // Turn to the player to celebrate.
-                    t.rotation = t.rotation.slerp(Quat::IDENTITY, 1. - (-dt * 6.).exp());
-                } else if !garden.paused {
+                if !garden.paused || garden.finished {
                     t.rotation = t.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
                 }
             }
@@ -538,26 +604,36 @@ pub fn animate(
                 let Some(cell) = garden.cells.get(tuft.index) else {
                     continue;
                 };
-                v.set_if_neq(shown(!cell.cut()));
-                // Wind: waves roll across the meadow, tall grass bends further.
-                let reach = if cell.kind == CellKind::Tall {
-                    0.1
-                } else {
-                    0.06
-                };
-                let wave = time.elapsed_secs() * 1.6 + cell.pos.x * 0.7 + cell.pos.y * 0.45;
-                t.rotation =
-                    Quat::from_rotation_z(wave.sin() * reach) * Quat::from_rotation_y(tuft.yaw);
-                if cell.kind == CellKind::Tall {
-                    let stage = if cell.bites == 2 {
+                let under_blanket = garden.finished
+                    && garden
+                        .level()
+                        .picnic
+                        .is_some_and(|p| (cell.pos - p).abs().cmple(Vec2::new(1.0, 0.8)).all());
+                v.set_if_neq(shown(
+                    !(under_blanket || cell.kind == CellKind::Flower && cell.cut()),
+                ));
+                if cell.kind != CellKind::Flower {
+                    let stage = if cell.cut() {
+                        &kit.stubble
+                    } else if cell.bites == 2 {
                         &kit.tall_grass
                     } else {
-                        &kit.grass
+                        &kit.grass[tuft.variety]
                     };
                     if mesh.0 != *stage {
                         mesh.0 = stage.clone();
                     }
                 }
+                let reach = match (cell.kind, cell.bites) {
+                    (_, 0) => 0.,
+                    (CellKind::Tall, 2) => 0.145,
+                    (CellKind::Flower, _) => 0.035,
+                    _ => 0.085,
+                };
+                let wave = time.elapsed_secs() * 1.7 + cell.pos.x * 0.68 + cell.pos.y * 0.48;
+                let breeze = 0.68 * wave.sin() + 0.32 * (wave * 1.63 + tuft.yaw * 0.37).sin();
+                t.rotation =
+                    Quat::from_rotation_z(reach * breeze) * Quat::from_rotation_y(tuft.yaw);
             }
             (_, _, Some(weed), ..) => {
                 let left = garden.weeds.get(weed.index).copied().unwrap_or(0.);
@@ -570,6 +646,7 @@ pub fn animate(
                 }
                 let r = garden.level().sprinklers[zone.0].spot.r * 2.;
                 let grow = match garden.spray(zone.0) {
+                    _ if garden.finished => None,
                     Spray::On => Some(1.),
                     // A small pulsing puddle warns before the water starts.
                     Spray::Soon => Some(0.2 + 0.06 * (time.elapsed_secs() * 12.).sin()),
@@ -584,13 +661,16 @@ pub fn animate(
                 let p = garden.animals[marker.0.index()].pos;
                 t.translation.x = p.x;
                 t.translation.z = p.y;
-                v.set_if_neq(shown(garden.coop || garden.active == marker.0));
+                v.set_if_neq(shown(
+                    !garden.finished && (garden.coop || garden.active == marker.0),
+                ));
             }
             (.., Some(shadow)) => {
                 let a = &garden.animals[shadow.0.index()];
-                t.translation.x = a.pos.x;
-                t.translation.z = a.pos.y;
-                t.rotation = Quat::from_rotation_y(a.facing.x.atan2(a.facing.y));
+                let (pos, facing, _) = celebration.crew_pose(shadow.0, a);
+                t.translation.x = pos.x;
+                t.translation.z = pos.y;
+                t.rotation = Quat::from_rotation_y(facing.x.atan2(facing.y));
             }
             _ => {}
         }
@@ -603,40 +683,40 @@ pub fn stripes(
     garden: Res<Garden>,
     kit: Res<Kit>,
     mut veils: Query<(
-        &Stripe,
-        &mut Visibility,
+        &mut Stripe,
+        &mut Transform,
+        &mut Mesh3d,
         &mut MeshMaterial3d<StandardMaterial>,
     )>,
-    mut was_cut: Local<Vec<bool>>,
 ) {
-    if was_cut.len() != garden.cells.len() {
-        *was_cut = vec![false; garden.cells.len()];
-    }
     let facing = garden.animals[0].facing;
     let light = if facing.x.abs() > facing.y.abs() {
         facing.x > 0.
     } else {
         facing.y > 0.
     };
-    for (stripe, mut visibility, mut paint) in &mut veils {
-        let Some(cell) = garden.cells.get(stripe.0) else {
+    for (mut stripe, mut at, mut mesh, mut paint) in &mut veils {
+        let Some(cell) = garden.cells.get(stripe.index) else {
             continue;
         };
         let cut = cell.cut();
-        if cut && !was_cut[stripe.0] {
+        if stripe.cut == cut {
+            continue;
+        }
+        stripe.cut = cut;
+        if cut {
+            mesh.0 = kit.cut_ground.clone();
             paint.0 = if light {
                 kit.stripe_light.clone()
             } else {
                 kit.stripe_dark.clone()
             };
-        }
-        was_cut[stripe.0] = cut;
-        let wanted = if cut {
-            Visibility::Inherited
+            at.rotation = Quat::IDENTITY;
         } else {
-            Visibility::Hidden
-        };
-        visibility.set_if_neq(wanted);
+            mesh.0 = kit.undergrowth.clone();
+            paint.0 = kit.ground_paint.clone();
+            at.rotation = Quat::from_rotation_y(stripe.yaw);
+        }
     }
 }
 
@@ -649,9 +729,22 @@ pub fn celebrate(
     time: Res<Time>,
     mut celebration: ResMut<Celebration>,
 ) {
+    if celebration.level != Some(garden.level) {
+        celebration.since = None;
+        celebration.level = Some(garden.level);
+    }
     match (garden.finished, celebration.since) {
         (true, None) => {
             celebration.since = Some(0.);
+            celebration.walks = [Vec::new(), Vec::new()];
+            if let Some(picnic) = garden.level().picnic {
+                for (kind, seat) in PICNIC_SEATS {
+                    let mut path = garden.route_to(kind, picnic + seat);
+                    path.push(garden.animals[kind.index()].pos);
+                    path.reverse();
+                    celebration.walks[kind.index()] = path;
+                }
+            }
             for i in 0..48 {
                 let angle = i as f32 * 2.399;
                 let from = garden.animals[i % 2].pos;
@@ -665,6 +758,7 @@ pub fn celebrate(
                         ),
                         life: 1.6,
                     },
+                    NotShadowCaster,
                     Mesh3d(art.chip.clone()),
                     MeshMaterial3d(paint),
                     Transform::from_xyz(from.x, 0.6, from.y).with_scale(Vec3::new(1.2, 0.4, 0.9)),
@@ -674,6 +768,145 @@ pub fn celebrate(
         (true, Some(since)) => celebration.since = Some(since + time.delta_secs()),
         (false, Some(_)) => celebration.since = None,
         (false, None) => {}
+    }
+}
+
+fn smooth(value: f32) -> f32 {
+    let t = value.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+impl Celebration {
+    fn crew_pose(&self, kind: Kind, animal: &crate::garden::Animal) -> (Vec2, Vec2, f32) {
+        let Some(since) = self.since else {
+            return (animal.pos, animal.facing, (animal.speed / 4.).clamp(0., 1.));
+        };
+        let path = &self.walks[kind.index()];
+        let distance: f32 = path.windows(2).map(|p| p[0].distance(p[1])).sum();
+        let progress = smooth((since - 0.18) / 3.15);
+        if progress < 1. {
+            let mut left = distance * progress;
+            for pair in path.windows(2) {
+                let step = pair[1] - pair[0];
+                let length = step.length();
+                if left < length {
+                    let dir = step / length;
+                    return (pair[0] + left * dir, dir, 1.);
+                }
+                left -= length;
+            }
+        }
+        let facing = match kind {
+            Kind::Sheep => Vec2::new(0.5, 0.87),
+            Kind::Goat => Vec2::new(-0.49, 0.87),
+        };
+        (path.last().copied().unwrap_or(animal.pos), facing, 0.)
+    }
+}
+
+fn garden_camera() -> Transform {
+    Transform::from_xyz(1.7, 19.8, 17.4).looking_at(Vec3::new(0., 0.20, -0.30), Vec3::Y)
+}
+
+pub fn picnic_camera(
+    garden: Res<Garden>,
+    screen: Res<State<crate::menu::Screen>>,
+    celebration: Res<Celebration>,
+    mut camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>,
+) {
+    let (transform, projection) = &mut *camera;
+    let normal = garden_camera();
+    let since = celebration.since.unwrap_or(0.);
+    let blend = if *screen.get() == crate::menu::Screen::Playing
+        && garden.finished
+        && garden.level().picnic.is_some()
+    {
+        smooth((since - 0.45) / 2.55)
+    } else {
+        0.
+    };
+    let p = garden.level().picnic.unwrap_or_default();
+    let target = Vec3::new(p.x - 1.65, 0.42, p.y - 0.2);
+    let close =
+        Transform::from_translation(target + Vec3::new(1.3, 5.3, 7.8)).looking_at(target, Vec3::Y);
+    let view = Transform::from_translation(normal.translation.lerp(close.translation, blend))
+        .with_rotation(normal.rotation.slerp(close.rotation, blend));
+    transform.set_if_neq(view);
+    let scale = 1. - blend * 0.715;
+    if matches!(&**projection, Projection::Orthographic(o) if o.scale != scale)
+        && let Projection::Orthographic(o) = projection.as_mut()
+    {
+        o.scale = scale;
+    }
+}
+
+pub fn welcome_guests(
+    garden: Res<Garden>,
+    celebration: Res<Celebration>,
+    mut pieces: Query<(&PicnicPiece, &mut Transform, &mut Visibility)>,
+) {
+    let Some(p) = garden.level().picnic else {
+        return;
+    };
+    for (piece, mut transform, mut visible) in &mut pieces {
+        let Some(since) = celebration.since else {
+            visible.set_if_neq(Visibility::Hidden);
+            continue;
+        };
+        let Some(i) = piece.guest else {
+            // The cloth unfolds before its guests arrive.
+            let spread = smooth(since / 0.5).max(0.01);
+            transform.scale = Vec3::new(spread, spread, spread);
+            visible.set_if_neq(Visibility::Inherited);
+            continue;
+        };
+        let elapsed = since - (0.42 + i as f32 * 0.32);
+        if elapsed < 0. {
+            visible.set_if_neq(Visibility::Hidden);
+            continue;
+        }
+        visible.set_if_neq(Visibility::Inherited);
+        let seat = [
+            Vec2::new(-0.98, 0.52),
+            Vec2::new(0.08, 0.98),
+            Vec2::new(1., 0.48),
+        ][i];
+        let to = p + seat;
+        let from = Vec2::new(to.x + [-2.4, -0.5, 2.6][i], HALF.y + 3.1);
+        let walk = smooth(elapsed / 2.35);
+        let at = from.lerp(to, walk);
+        let hop = (elapsed * [12., 16., 9.][i]).sin().abs() * (1. - walk) * [0.23, 0.07, 0.116][i];
+        let fence = 1. - ((at.y - (HALF.y + 0.32)) / 0.90).abs().min(1.);
+        let ground = -1.06 + 1.11 * smooth((HALF.y + 1.3 - at.y) / 0.88);
+        transform.translation = Vec3::new(at.x, ground + hop + smooth(fence) * 0.66, at.y);
+        let greeting = smooth((elapsed - 2.15) / 0.65);
+        let towards_camera = Vec2::new([0.57, 0.24, -0.52][i], 0.86);
+        let dir = (to - from)
+            .normalize()
+            .lerp(-seat.normalize(), walk)
+            .lerp(towards_camera, greeting);
+        transform.translation.y +=
+            greeting * (0.5 + 0.5 * (elapsed * 5.2).sin()) * [0.042, 0.012, 0.025][i];
+        let waddle = (elapsed * 10.).sin() * 0.085 * (1. - walk);
+        transform.rotation =
+            Quat::from_rotation_y(dir.x.atan2(dir.y)) * Quat::from_rotation_z(waddle);
+    }
+}
+
+pub fn spray_jets(
+    garden: Res<Garden>,
+    mut jets: Query<(&WaterJets, &mut Transform, &mut Visibility)>,
+) {
+    for (jets, mut transform, mut visibility) in &mut jets {
+        let on = !garden.finished && garden.spray(jets.0) == Spray::On;
+        visibility.set_if_neq(if on {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+        if on {
+            transform.rotation = Quat::from_rotation_y(garden.time * 2.7 + jets.0 as f32);
+        }
     }
 }
 
@@ -690,6 +923,7 @@ pub fn scatter(commands: &mut Commands, art: &Effects, p: Vec2, chip: Chip) {
                 velocity: Vec3::new(angle.cos() * 0.9, 1.1 + i as f32 * 0.13, angle.sin() * 0.9),
                 life: 0.42,
             },
+            NotShadowCaster,
             Mesh3d(art.chip.clone()),
             MeshMaterial3d(paint.clone()),
             Transform::from_xyz(p.x, 0.26, p.y).with_scale(Vec3::new(0.6, 1.45, 0.65)),
@@ -706,7 +940,7 @@ pub fn clippings(
     if garden.paused {
         return;
     }
-    let dt = time.delta_secs().min(0.06);
+    let dt = time.delta_secs();
     for (entity, mut c, mut t) in &mut bits {
         c.life -= dt;
         t.translation += c.velocity * dt;

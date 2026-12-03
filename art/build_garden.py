@@ -10,6 +10,8 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "art"))
+from meadow_plants import patch
+from garden_details import canopy, dress
 from mesh_parts import Part, export_model, prepare_model
 
 OUT = ROOT / "assets" / "models"
@@ -108,6 +110,44 @@ def animal(goat):
     detail.egg((0, -0.555, 1.08 if goat else 1.02), (0.345, 0.248, 0.14), scarf, 12, 4)
     detail.limb((0.13, -0.749, 1.05), (0.19, -0.81, 0.81), 0.106, 0.02, scarf, 5)
     detail.egg((0, -0.773, 0.98), (0.086, 0.069, 0.10), "e9af4c", 8, 4)
+    # The kerchief wraps over the shoulders and falls in a pointed bib on both flanks.
+    for side in (-1, 1):
+        outline = [
+            (0, -0.41, 1.59 if goat else 1.53),
+            (0.27, -0.38, 1.45),
+            (0.47, -0.33, 1.24),
+            (0.50, -0.20, 0.97),
+            (0.47, -0.06, 1.26),
+            (0.28, -0.16, 1.44),
+            (0, -0.18, 1.48),
+        ]
+        ribbon = [(side * x, y, z) for x, y, z in outline]
+        a = len(detail.vertices)
+        detail.vertices.extend(ribbon)
+        face = tuple(a + k for k in (0, 1, 2, 3, 4, 5, 6))
+        detail.face(face if side > 0 else face[::-1], scarf)
+        detail.limb(ribbon[3], ribbon[4], 0.012, 0.012, "f8dc98", 5)
+        detail.limb(
+            (side * 0.17, -0.87, face_z + 0.22),
+            (side * 0.29, -0.80, face_z + 0.21),
+            0.029,
+            0.017,
+            "8c623e" if goat else "635348",
+            6,
+        )
+        if goat:
+            for j in range(3):
+                y, z = -0.48 + j * 0.055, 1.82 + j * 0.085
+                x = side * (0.21 + j * 0.012)
+                detail.limb(
+                    (x, y, z), (x, y + 0.012, z + 0.025), 0.113 - j * 0.013, 0.111 - j * 0.013, "c5a67c", 8
+                )
+        else:
+            for j in range(5):
+                y = -0.18 + j * 0.15
+                x = (0.17 + 0.077 * math.sin(1.6 * j)) * side
+                z = 1.31 - 0.16 * (y / 0.7) ** 2
+                detail.egg((x, y, z), (0.20, 0.17, 0.13), ["fff0cd", "e6d3ad", "f3e1bd"][j % 3], 9, 4, j)
     for p in (body, head, detail):
         p.finish()
     return group
@@ -119,6 +159,7 @@ ground.board((0, 0, -0.57), (21.6, 13.2, 0.92), "936943", 0.64)
 ground.board((0, 0, -0.25), (21.68, 13.27, 0.47), "c39361", 0.57)
 ground.board((0, 0, -0.11), (21.78, 13.35, 0.265), "93b872", 0.58)
 ground.finish()
+dress(garden, "orchard")
 fence = Part(garden, "Lärchenzaun und Trockenmauer")
 for start, end in [
     ((-10.1, 5.95), (9.95, 5.95)),
@@ -169,7 +210,9 @@ def orchard_tree(x, y, scale):
         (0.34, -0.32, 2.70, 0.67, "a6bc75"),
     ]:
         p.limb(at(-0.06, 0, 1.0), at(a, b, h), 0.12 * scale, 0.073 * scale, "946849", 8)
-        p.egg(at(a, b, h), (r * scale, r * 0.92 * scale, r * 0.86 * scale), c, 10, 5, a)
+        crown = (r * scale, r * 0.92 * scale, r * 0.86 * scale)
+        p.egg(at(a, b, h), crown, c, 10, 5, a)
+        canopy(p, at(a, b, h), crown, round((x + a) * 94), True)
     for a, b, h in [
         (-0.78, -0.52, 1.96),
         (0.65, -0.59, 2.1),
@@ -185,12 +228,8 @@ def orchard_tree(x, y, scale):
 orchard_tree(-8.57, 4.63, 0.93)
 orchard_tree(7.51, 4.26, 1.12)
 orchard_tree(9.00, 2.92, 0.80)
-props = Part(garden, "Picknickdecke, Apfelkiste und Gartengeräte")
-props.board((8.1, -4.55, 0.035), (2.35, 1.36, 0.06), "cd7968")
-for x in (-0.83, -0.27, 0.29, 0.85):
-    props.board((8.1 + x, -4.55, 0.071), (0.10, 1.30, 0.014), "efd2a6", 0.008)
-for y in (-0.37, 0.37):
-    props.board((8.1, -4.55 + y, 0.079), (2.28, 0.095, 0.014), "efd2a6", 0.008)
+props = Part(garden, "Apple crates and garden tools")
+props.board((8.5, -4.6, 0.033), (2.31, 1.4, 0.065), "b8996a")
 props.board((8.47, -4.32, 0.22), (0.65, 0.48, 0.28), "b68750")
 for x in (8.29, 8.52, 8.68):
     props.egg((x, -4.31, 0.37), (0.105, 0.102, 0.107), rng.choice(["b74d3e", "df7860"]), 8, 4)
@@ -250,37 +289,7 @@ for i in range(13):
 p.finish()
 
 tuft = collection("Gras")
-p = Part(tuft, "Wiesengras")
-p.vertices.extend(
-    [(-0.435, -0.435, 0.016), (0.435, -0.435, 0.016), (0.435, 0.435, 0.016), (-0.435, 0.435, 0.016)]
-)
-p.face((0, 1, 2, 3), "86a65c")
-for j in range(7):
-    x, y = rng.uniform(-0.31, 0.31), rng.uniform(-0.31, 0.31)
-    for k in range(3):
-        a = TAU * k / 3 + rng.uniform(-0.6, 0.6)
-        dx, dy = math.cos(a), math.sin(a)
-        w = rng.uniform(0.064, 0.094)
-        h = rng.uniform(0.26, 0.46)
-        bend = rng.uniform(0.15, 0.26)
-        i = len(p.vertices)
-        p.vertices.extend(
-            [
-                (x - dy * w, y + dx * w, 0.025),
-                (x + dy * w, y - dx * w, 0.025),
-                (x + dx * 0.045 - dy * w * 0.72, y + dy * 0.045 + dx * w * 0.72, h * 0.54),
-                (x + dx * 0.045 + dy * w * 0.72, y + dy * 0.045 - dx * w * 0.72, h * 0.54),
-                (x + dx * 0.017, y + dy * 0.017, h * 0.58),
-                (x + dx * bend, y + dy * bend, h),
-            ]
-        )
-        dark, light = rng.choice([("71984f", "a4bd67"), ("85a954", "bdd077"), ("799e54", "abc269")])
-        p.face((i, i + 2, i + 4), light)
-        p.face((i, i + 4, i + 1), dark)
-        p.face((i + 1, i + 4, i + 3), dark)
-        p.face((i + 2, i + 5, i + 4), light)
-        p.face((i + 4, i + 5, i + 3), dark)
-p.finish()
+patch(tuft, "fescue", 131)
 
 sheep = animal(False)
 goat = animal(True)

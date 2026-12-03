@@ -190,6 +190,7 @@ pub struct Level {
     /// Tall grass, which the sheep has to mow twice.
     pub tall: Vec<Rect>,
     pub weeds: Vec<Weed>,
+    pub picnic: Option<Vec2>,
     pub sprinklers: Vec<Sprinkler>,
 }
 
@@ -212,6 +213,7 @@ impl Level {
             bare: layout.bare,
             tall: layout.tall,
             weeds: layout.weeds,
+            picnic: layout.picnic,
             sprinklers: layout.sprinklers,
         }
     }

@@ -14,7 +14,7 @@ cargo run --release --locked
 
 Das Spiel beginnt im Hauptmenü. Dort geht es weiter zum nächsten Garten, zur Gartenauswahl, zu den Einstellungen (Lautstärke, Vollbild) und zum Abspann. Enter spielt, G, E und A öffnen die Menüs, Esc führt zurück, F11 schaltet jederzeit auf Vollbild. Ein Garten öffnet sich, wenn der vorige geschafft ist. Sterne, Bestzeiten und Einstellungen speichert das Spiel in `%APPDATA%\Bleat & Tidy\spielstand.txt`.
 
-Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldungen erscheinen im Terminal von `cargo run`. Unter Windows werden Rust über rustup und die Build Tools für Visual Studio mit „Desktopentwicklung mit C++“ benötigt. rustup bietet sie bei der Installation an. Unter Linux verwendet das Spiel X11, Vulkan und ALSA. Zum Bauen werden ein C-Linker, pkg-config und die ALSA-Entwicklungsdateien benötigt, auf Debian und Ubuntu etwa `build-essential pkg-config libasound2-dev`.
+Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldungen erscheinen im Terminal von `cargo run`. Unter Windows werden Rust über rustup und die Build Tools für Visual Studio mit „Desktopentwicklung mit C++“ benötigt. rustup bietet sie bei der Installation an. Unter Linux verwendet das Spiel X11, Vulkan und ALSA. Zum Bauen werden ein C-Linker, pkg-config sowie die Entwicklungsdateien für ALSA und udev benötigt, auf Debian und Ubuntu etwa `build-essential pkg-config libasound2-dev libudev-dev`.
 
 | Aktion | Solo | Lokaler Koop an einer Tastatur |
 | --- | --- | --- |
@@ -41,9 +41,11 @@ Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und akt
 
 Im Koop steuert Gamepad 1 das Schaf und Gamepad 2 die Ziege. Mit nur einem Gamepad übernimmt es die Ziege, das Schaf bleibt auf WASD. Online steuert das Gamepad das eigene Tier. Die Tastensymbole im Spiel zeigen Tastatur oder Gamepad, je nachdem, was zuletzt benutzt wurde. Sie stammen aus Kenneys „Input Prompts“ (CC0).
 
-Beim Start und beim Wechsel in einen neuen Garten zeigt ein Ladebildschirm das Logo, bis Modelle und Shader bereit sind. Die Zeit läuft erst danach.
+Beim Start und beim Wechsel in einen neuen Garten zeigt ein Ladebildschirm die illustrierte Obstwiese, bis Modelle und Shader bereit sind. Die Zeit läuft erst danach.
 
-Wo das Schaf mäht, bleiben helle und dunkle Bahnen wie bei einem Rasenmäher stehen, je nach Laufrichtung. Das Gras wiegt sich im Wind. Ist ein Garten fertig, jubeln Schaf und Ziege, bevor die Sterne erscheinen. Im Hintergrund läuft Musik. Ihre Lautstärke lässt sich in den Einstellungen getrennt von den Effekten regeln, und **Ton** oben rechts schaltet beides stumm. Die Musik ist noch ein Platzhalter aus [make_music.py](art/make_music.py), `python art/make_music.py` erzeugt sie neu.
+Zwischen den Halmen wächst Klee. Im Schlosspark erkennst du hohes Gras an den goldenen Ähren. Beim ersten Biss wird es kurz, beim zweiten bleiben Stoppeln stehen. An den hellen und dunklen Bahnen siehst du, in welche Richtung das Schaf gemäht hat.
+
+Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am Picknickkorb. Im Garten begleitet eine gezupfte Melodie mit Streichern und Glockenspiel das Mähen. In den Menüs und in der Pause hörst du eine leisere Fassung. In den Einstellungen regelst du Musik und Effekte getrennt. **Ton** oben rechts schaltet beides stumm. [Gartenmusik](assets/audio/music.wav) · [Menüfassung](assets/audio/music_menu.wav)
 
 ## Gärten und Sterne
 
@@ -57,9 +59,11 @@ Wo das Schaf mäht, bleiben helle und dunkle Bahnen wie bei einem Rasenmäher st
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
-Die Gartenauswahl ist eine Karte: Die Gärten liegen als Stationen an einem Weg, das Schaf steht am nächsten offenen Garten, und darunter steht, was den angewählten Garten ausmacht, mit Sternen, Bestzeit und Zielzeit. Ausgegraute Gärten sind noch gesperrt, man kann sie aber schon ansehen.
+Auf der illustrierten Dorfkarte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png)
 
 Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
+
+![Schaf, Ziege und ihre Gäste beim Abschlusspicknick](art/picknick.webp)
 
 `cargo run -- --garden 3` startet direkt in einem Garten, `cargo run -- --unlock-all` öffnet alle Gärten zum Ausprobieren, ohne das im Spielstand zu speichern.
 
@@ -71,15 +75,16 @@ Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Re
 
 ## Modelle bearbeiten
 
-Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in der ersten Blender-Datei. Die zweite enthält die vier weiteren Gärten, die drei Blumen, den Distelbusch, das hohe Gras und den Sprengerkopf. Über das Szenenmenü oben rechts lässt sich jedes neue Modell einzeln öffnen. [Obstwiese.blend](art/Obstwiese.blend) · [Gaerten.blend](art/Gaerten.blend)
+Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in der ersten Blender-Datei. Die zweite enthält die vier weiteren Gärten, die Wiesenpflanzen vom Klee bis zu den Stoppeln, den Distelbusch, den Sprenger mit seinen Wasserbögen und den Hintergrund. In der dritten Datei liegen Picknickdecke und Gäste. Über das Szenenmenü oben rechts lässt sich jedes neue Modell einzeln öffnen. [Obstwiese.blend](art/Obstwiese.blend) · [Gaerten.blend](art/Gaerten.blend) · [Picknick.blend](art/Picknick.blend)
 
-Die beiden Garten-Skripte erzeugen jeweils die Blender-Datei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
+Die Blender-Skripte erzeugen jeweils die Quelldatei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 
-Zu jeder Gartenkulisse gehören auch die unsichtbaren Spielmarkierungen, etwa `Schaf` und `Ziege` für die Startpunkte, `Luecke` für einen Mauerdurchgang und `Sprenger` für ein Wasserfeld. Blende in Blender die Overlays ein, um die Markierungen zu bearbeiten. Position, Skalierung und benutzerdefinierte Eigenschaften werden zusammen mit dem Garten als GLB exportiert. Diese beiden Befehle übernehmen Änderungen aus den gespeicherten Blender-Dateien.
+Zu jeder Gartenkulisse gehören auch die unsichtbaren Spielmarkierungen, etwa `Schaf` und `Ziege` für die Startpunkte, `Luecke` für einen Mauerdurchgang sowie `Sprenger` für ein Wasserfeld und `Picknick` für die Decke. Blende in Blender die Overlays ein, um die Markierungen zu bearbeiten. Position, Skalierung und benutzerdefinierte Eigenschaften werden zusammen mit dem Garten als GLB exportiert. Diese Befehle übernehmen Änderungen aus den gespeicherten Blender-Dateien.
 
 ```sh
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/export_models.py
 blender --background art/Gaerten.blend --python-exit-code 1 --python art/export_models.py
+blender --background art/Picknick.blend --python-exit-code 1 --python art/export_models.py
 ```
 
 Für einen vollständigen Neuaufbau aus den Skripten und den ursprünglichen Markervorlagen gelten diese Befehle. Dabei werden die Blender-Dateien neu geschrieben. [Markervorlagen](assets/gardens)
@@ -87,11 +92,14 @@ Für einen vollständigen Neuaufbau aus den Skripten und den ursprünglichen Mar
 ```sh
 blender --background --python-exit-code 1 --python art/build_garden.py
 blender --background --python-exit-code 1 --python art/build_gardens.py
+blender --background --python-exit-code 1 --python art/build_picnic.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
 ```
 
-Das Hauptmenü verwendet einen eigenen Schriftzug mit beiden Tieren. In Blender lässt er sich mit F12 neu rendern. Die Gartenauswahl zeigt fünf Aufnahmen aus der Spielkamera. [Logo-Quelldatei](art/logo.blend) · [Menügrafiken](assets/ui)
+Das Hauptmenü zeigt eine illustrierte Obstwiese und einen eigenen Schriftzug mit beiden Tieren. In Blender lässt er sich mit F12 neu rendern. Die fünf Medaillons auf der Dorfkarte zeigen Ausschnitte aus der Spielkamera. [Logo-Quelldatei](art/logo.blend) · [Menügrafiken](assets/ui)
 
 Öffne zum Bearbeiten des Windows-Spielsymbols `art/icon.blend`, rendere mit F12 und speichere das Renderbild als `art/icon.png`. Mit Pillow erzeugt `python art/make_icon.py art/icon.png` die sieben Größen für `art/icon.ico`. Der nächste Windows-Build bettet sie in die EXE ein. [Blender-Datei](art/icon.blend) · [Original-PNG](art/icon.png) · [Zeichenaufträge](zeichnen.md)
+
+Mit NumPy und SciPy erzeugt `python art/make_music.py` beide Musikfassungen neu.
 
 Die Spiellogik lässt sich mit `cargo test --locked` prüfen. Die Lizenzen für DM Serif Text und Barlow liegen neben den Schriftdateien in [assets/fonts](assets/fonts).

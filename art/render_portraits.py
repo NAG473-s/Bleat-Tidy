@@ -14,7 +14,7 @@ stage.display.shading.color_type = "VERTEX"
 stage.display.shading.show_shadows = True
 stage.display.shading.show_specular_highlight = False
 stage.view_settings.view_transform = "Standard"
-stage.view_settings.exposure = 1.1
+stage.view_settings.exposure = 0.78
 stage.render.film_transparent = True
 stage.render.resolution_x = stage.render.resolution_y = 160
 stage.render.resolution_percentage = 100
@@ -22,10 +22,10 @@ camera = bpy.data.objects.new("Porträtkamera", bpy.data.cameras.new("Porträtka
 stage.collection.objects.link(camera)
 stage.camera = camera
 camera.data.type = "ORTHO"
-camera.data.ortho_scale = 2.62
+camera.data.ortho_scale = 2.12
 camera.location = (2.9, -4.6, 2.85)
 camera.rotation_euler = (
-    (Vector((0, -0.10, 1.08)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    (Vector((0, -0.23, 1.20)) - camera.location).to_track_quat("-Z", "Y").to_euler()
 )
 for source, file in [("Schaf", "sheep"), ("Ziege", "goat")]:
     group = bpy.data.collections[source]

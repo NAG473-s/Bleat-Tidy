@@ -16,12 +16,24 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-pub(crate) const INK: Color = Color::srgb(0.13, 0.22, 0.18);
-pub(crate) const MUTED: Color = Color::srgb(0.31, 0.37, 0.29);
-pub(crate) const PAPER: Color = Color::srgb(0.98, 0.96, 0.90);
-pub(crate) const LINE: Color = Color::srgb(0.79, 0.80, 0.70);
-const SAGE: Color = Color::srgb(0.89, 0.91, 0.80);
-pub(crate) const CLAY: Color = Color::srgb(0.76, 0.38, 0.25);
+pub(crate) const INK: Color = Color::srgb(0.13, 0.24, 0.20);
+pub(crate) const MUTED: Color = Color::srgb(0.30, 0.34, 0.26);
+pub(crate) const PAPER: Color = Color::srgb(0.989, 0.953, 0.851);
+pub(crate) const LINE: Color = Color::srgb(0.77, 0.69, 0.50);
+const SAGE: Color = Color::srgb(0.85, 0.89, 0.74);
+pub(crate) const FOREST: Color = Color::srgb(0.16, 0.29, 0.24);
+pub(crate) const GOLD: Color = Color::srgb(0.88, 0.73, 0.47);
+pub(crate) const CLAY: Color = Color::srgb(0.66, 0.30, 0.20);
+
+pub(crate) fn paper_shadow() -> BoxShadow {
+    BoxShadow::new(
+        Color::srgba(0.10, 0.16, 0.12, 0.32),
+        px(0),
+        px(5),
+        px(1),
+        px(12),
+    )
+}
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -163,7 +175,7 @@ pub(crate) fn button_node() -> Node {
         flex_shrink: 0.,
         padding: UiRect::horizontal(px(12)),
         border: UiRect::all(px(1)),
-        border_radius: BorderRadius::all(px(8)),
+        border_radius: BorderRadius::all(px(5)),
         align_items: AlignItems::Center,
         justify_content: JustifyContent::Center,
         column_gap: px(5),
@@ -260,7 +272,7 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
 }
 
 fn stat(p: &mut ChildSpawnerCommands, fonts: &Typefaces, label: Label, show: Option<Show>) {
-    let mut s = p.spawn((label, text_label("", &fonts.body, 16., INK)));
+    let mut s = p.spawn((label, text_label("", &fonts.body, 16., PAPER)));
     if let Some(show) = show {
         s.insert(show);
     }
@@ -275,23 +287,26 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                top: px(0),
-                width: percent(100),
-                height: px(88),
+                top: px(10),
+                left: px(14),
+                right: px(14),
+                height: px(73),
                 padding: UiRect::horizontal(px(24)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
-                border: UiRect::bottom(px(1)),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(9)),
                 ..default()
             },
             Show::Hud,
-            BackgroundColor(PAPER),
-            BorderColor::all(LINE),
+            BackgroundColor(FOREST),
+            BorderColor::all(GOLD),
+            paper_shadow(),
         ))
         .with_children(|p| {
             p.spawn(column(0.)).with_children(|p| {
-                p.spawn(text_label("Bleat & Tidy", &fonts.title, 36., INK));
-                p.spawn((Label::Level, text_label("", &fonts.body, 15., MUTED)));
+                p.spawn(text_label("Bleat & Tidy", &fonts.body, 14., GOLD));
+                p.spawn((Label::Level, text_label("", &fonts.title, 24., PAPER)));
             });
             p.spawn(Node {
                 align_items: AlignItems::Center,
@@ -305,11 +320,11 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                     p.spawn((
                         Node {
                             width: px(130),
-                            height: px(5),
+                            height: px(6),
                             border_radius: BorderRadius::MAX,
                             ..default()
                         },
-                        BackgroundColor(LINE),
+                        BackgroundColor(INK),
                     ))
                     .with_children(|p| {
                         p.spawn((
@@ -320,7 +335,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                                 border_radius: BorderRadius::MAX,
                                 ..default()
                             },
-                            BackgroundColor(CLAY),
+                            BackgroundColor(GOLD),
                         ));
                     });
                 });
@@ -344,11 +359,13 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                bottom: px(0),
-                width: percent(100),
-                height: px(85),
+                bottom: px(10),
+                left: px(14),
+                right: px(14),
+                height: px(73),
                 padding: UiRect::horizontal(px(24)),
-                border: UiRect::top(px(1)),
+                border: UiRect::all(px(1.5)),
+                border_radius: BorderRadius::all(px(9)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
                 column_gap: px(16),
@@ -357,6 +374,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
             Show::Hud,
             BackgroundColor(PAPER),
             BorderColor::all(LINE),
+            paper_shadow(),
         ))
         .with_children(|p| {
             p.spawn(Node {
@@ -401,20 +419,21 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                 ..default()
             },
             GlobalZIndex(10),
-            BackgroundColor(Color::srgba(0.08, 0.16, 0.11, 0.54)),
+            BackgroundColor(Color::NONE),
         ))
         .with_children(|p| {
             p.spawn((
                 Node {
-                    width: px(600),
-                    padding: UiRect::all(px(32)),
+                    width: px(438),
+                    padding: UiRect::all(px(24)),
                     align_items: AlignItems::Center,
-                    border: UiRect::all(px(2)),
-                    border_radius: BorderRadius::all(px(17)),
+                    border: UiRect::new(px(1.5), px(1.5), px(5), px(1.5)),
+                    border_radius: BorderRadius::all(px(9)),
                     ..column(15.)
                 },
                 BackgroundColor(PAPER),
-                BorderColor::all(INK),
+                BorderColor::all(GOLD),
+                paper_shadow(),
             ))
             .with_children(|p| {
                 p.spawn((Label::OverlayTitle, text_label("", &fonts.title, 40., INK)));
@@ -442,8 +461,8 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                                 StarSlot(i),
                                 ImageNode::new(star_icons.image(false).clone()),
                                 Node {
-                                    width: px(34),
-                                    height: px(34),
+                                    width: px(42),
+                                    height: px(42),
                                     ..default()
                                 },
                             ));
@@ -456,7 +475,10 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                     }
                 });
                 p.spawn(Node {
-                    column_gap: px(9),
+                    column_gap: px(7),
+                    row_gap: px(7),
+                    flex_wrap: FlexWrap::Wrap,
+                    justify_content: JustifyContent::Center,
                     margin: UiRect::top(px(6)),
                     ..default()
                 })
@@ -506,7 +528,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
 
 pub fn scale(window: Single<&Window, With<PrimaryWindow>>, mut scale: ResMut<UiScale>) {
     let value = (window.width() / 1150.)
-        .min(window.height() / 640.)
+        .min(window.height() / 680.)
         .clamp(0.28, 1.45);
     if scale.0 != value {
         scale.0 = value;
@@ -540,7 +562,7 @@ fn texts(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> String {
         .filter(|c| c.kind == CellKind::Flower)
         .count();
     match label {
-        Label::Level => format!("Gartenauftrag {}  /  {}", g.level + 1, level.name),
+        Label::Level => format!("{}  ·  {}", g.level + 1, level.name),
         Label::Grass => format!("Wiese  {pc} / {} %", level.goal),
         Label::Weeds => {
             let brambles = level.weeds.iter().any(|w| w.kind == WeedKind::Bramble);
@@ -702,8 +724,19 @@ pub fn refresh(
     let host = !online.is_guest();
     for (show, mut n) in &mut shown {
         let visible = match show {
-            Show::Hud => playing,
-            Show::Overlay => dialog_open(&g, &screen, &celebration),
+            Show::Hud => playing && !g.finished && !g.paused,
+            Show::Overlay => {
+                let align = if g.finished {
+                    JustifyContent::FlexStart
+                } else {
+                    JustifyContent::Center
+                };
+                if n.justify_content != align {
+                    n.justify_content = align;
+                    n.padding = UiRect::horizontal(px(if g.finished { 24 } else { 0 }));
+                }
+                dialog_open(&g, &screen, &celebration)
+            }
             Show::NextOpen => progress.unlocked((g.level + 1) % levels().len()),
             Show::MenuButton => host && !g.finished,
             Show::GardensButton => host && g.finished,
@@ -742,15 +775,25 @@ pub fn refresh(
         let selected = (*action == Action::Sheep && (g.coop || g.active == Kind::Sheep))
             || (*action == Action::Goat && (g.coop || g.active == Kind::Goat));
         let focused = focus.get() == Some(entity);
-        let base = if selected {
-            Color::srgb(0.97, 0.85, 0.65)
-        } else if hovered.get() || pressed || focused {
+        let primary = *action == Action::Continue;
+        let active = hovered.get() || pressed || focused;
+        let base = if primary {
+            if active { FOREST } else { INK }
+        } else if selected {
+            if *action == Action::Sheep {
+                Color::srgb(0.96, 0.81, 0.62)
+            } else {
+                Color::srgb(0.71, 0.86, 0.75)
+            }
+        } else if active {
             SAGE
         } else {
             PAPER
         };
         bg.set_if_neq(BackgroundColor(base));
-        let edge = if selected || focused || *action == Action::Finish {
+        let edge = if primary && focused {
+            GOLD
+        } else if selected || focused || *action == Action::Finish {
             CLAY
         } else {
             LINE

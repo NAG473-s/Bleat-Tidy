@@ -1,8 +1,5 @@
 //! The garden map: the gardens as stops along a winding path. The sheep stands at the next
 //! garden to play; the strip below tells about the garden that is pointed at or focused.
-//!
-//! Until the illustrated map arrives (ordered in zeichnen.md) the map is drawn from simple
-//! shapes. Once `assets/ui/map.png` exists it is used as the background by itself.
 
 use crate::{
     hud::{Action, CLAY, INK, LINE, MUTED, PAPER, StarIcons, button, column, text_label},
@@ -12,7 +9,6 @@ use crate::{
     prompts::{Glyph, prompt},
 };
 use bevy::{
-    asset::io::file::FileAssetReader,
     input_focus::{AutoFocus, InputFocus},
     picking::hover::Hovered,
     prelude::*,
@@ -122,10 +118,6 @@ fn spawn(
 ) {
     let count = levels().len();
     let next = progress.next_garden();
-    let illustrated = FileAssetReader::get_base_path()
-        .join("assets")
-        .join(ILLUSTRATION)
-        .exists();
     let card = backdrop(&mut commands, Screen::Gardens, 1040.);
     commands.entity(card).with_children(|p| {
         p.spawn(text_label("Gärten", &fonts.title, 40., INK));
@@ -134,24 +126,20 @@ fn spawn(
                 width: px(MAP_SIZE.x),
                 height: px(MAP_SIZE.y),
                 border: UiRect::all(px(2)),
-                border_radius: BorderRadius::all(px(16)),
+                border_radius: BorderRadius::all(px(7)),
                 overflow: Overflow::clip(),
                 flex_shrink: 0.,
                 ..default()
             },
             BackgroundColor(Color::srgb(0.71, 0.80, 0.55)),
-            BorderColor::all(INK),
+            BorderColor::all(LINE),
         ));
         map.with_children(|p| {
-            if illustrated {
-                p.spawn((
-                    ImageNode::new(assets.load(ILLUSTRATION)),
-                    at(MAP_SIZE / 2., MAP_SIZE),
-                    Pickable::IGNORE,
-                ));
-            } else {
-                decor(p);
-            }
+            p.spawn((
+                ImageNode::new(assets.load(ILLUSTRATION)),
+                at(MAP_SIZE / 2., MAP_SIZE),
+                Pickable::IGNORE,
+            ));
             for i in 1..count {
                 let open = progress.unlocked(i);
                 for dot in path(spot(i - 1, count), spot(i, count)) {
@@ -202,42 +190,6 @@ fn spawn(
             menu_button(p, &fonts, Action::Back, "Zurück", 180., false);
         });
     });
-}
-
-/// Trees, bushes and a pond in plain shapes, standing in for the illustration.
-fn decor(p: &mut ChildSpawnerCommands) {
-    let pond = Vec2::new(0.71, 0.88) * MAP_SIZE;
-    let count = SPOTS.len();
-    let path_dots: Vec<Vec2> = (1..count)
-        .flat_map(|i| path(spot(i - 1, count), spot(i, count)))
-        .collect();
-    p.spawn((
-        round(pond, Vec2::new(170., 60.)),
-        BackgroundColor(Color::srgb(0.55, 0.74, 0.86)),
-        Pickable::IGNORE,
-    ));
-    for k in 0..26 {
-        // A fixed scatter, so the map looks the same every time.
-        let x = ((k * 37 + 11) % 97) as f32 / 97.;
-        let y = ((k * 53 + 29) % 89) as f32 / 89.;
-        let pos = Vec2::new(x, y) * MAP_SIZE;
-        // Keep the stops, their labels, the path and the pond free.
-        let near_stop = (0..count).any(|i| {
-            let stop = spot(i, count);
-            pos.distance(stop) < 95. || pos.distance(stop + Vec2::new(0., 80.)) < 80.
-        });
-        let near_path = path_dots.iter().any(|d| pos.distance(*d) < 40.);
-        if near_stop || near_path || pos.distance(pond) < 110. {
-            continue;
-        }
-        let size = 26. + (k % 4) as f32 * 9.;
-        let shade = 0.42 + (k % 3) as f32 * 0.06;
-        p.spawn((
-            round(pos, Vec2::splat(size)),
-            BackgroundColor(Color::srgb(shade * 0.75, shade + 0.18, shade * 0.6)),
-            Pickable::IGNORE,
-        ));
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -329,8 +281,11 @@ fn stop(
         Node {
             justify_content: JustifyContent::Center,
             column_gap: px(2),
-            ..at(row, Vec2::new(70., 20.))
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::MAX,
+            ..at(row, Vec2::new(64., 20.))
         },
+        BackgroundColor(PAPER.with_alpha(0.94)),
         Pickable::IGNORE,
     ))
     .with_children(|p| {
@@ -433,26 +388,25 @@ fn show_info(
     assets: Res<AssetServer>,
     stars: Res<StarIcons>,
     mut texts: Query<(&Info, &mut Text)>,
-    mut image: Query<&mut ImageNode, (With<InfoImage>, Without<InfoStar>)>,
+    mut image: Single<(Entity, &mut ImageNode), With<InfoImage>>,
     mut star_slots: Query<(&InfoStar, &mut ImageNode), Without<InfoImage>>,
-    mut shown: Local<Option<usize>>,
+    mut shown: Local<Option<(Entity, usize)>>,
 ) {
     let hovered = stops.iter().find(|(.., h)| h.get()).map(|(_, s, _)| s.0);
     let focused = stops
         .iter()
         .find(|(e, ..)| focus.get() == Some(*e))
         .map(|(_, s, _)| s.0);
-    let Some(garden) = hovered
+    let (page, picture) = &mut *image;
+    let previous = shown.filter(|(entity, _)| entity == page).map(|(_, i)| i);
+    let garden = hovered
         .or(focused)
-        .or(*shown)
-        .or(Some(progress.next_garden()))
-    else {
-        return;
-    };
-    if *shown == Some(garden) && !progress.is_changed() {
+        .or(previous)
+        .unwrap_or_else(|| progress.next_garden());
+    if previous == Some(garden) && !progress.is_changed() {
         return;
     }
-    *shown = Some(garden);
+    *shown = Some((*page, garden));
     let level = &levels()[garden];
     let record = progress.gardens[garden];
     let open = progress.unlocked(garden);
@@ -470,14 +424,12 @@ fn show_info(
             Info::Action => if open { "Starten" } else { "Gesperrt" }.to_string(),
         };
     }
-    for mut picture in &mut image {
-        picture.image = assets.load(format!("ui/garden{}.png", garden + 1));
-        picture.color = if open {
-            Color::WHITE
-        } else {
-            Color::srgb(0.55, 0.57, 0.5)
-        };
-    }
+    picture.image = assets.load(format!("ui/garden{}.png", garden + 1));
+    picture.color = if open {
+        Color::WHITE
+    } else {
+        Color::srgb(0.55, 0.57, 0.5)
+    };
     for (slot, mut picture) in &mut star_slots {
         picture.image = stars.image(record.stars()[slot.0]).clone();
     }
