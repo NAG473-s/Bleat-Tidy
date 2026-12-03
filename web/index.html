@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f3e5">
+  <link rel="icon" href="assets/portraits/sheep.png">
+  <title>Bleat &amp; Tidy</title>
+  <style>
+    * { box-sizing: border-box }
+    html, body, main, canvas { margin: 0; width: 100%; height: 100%; overflow: hidden }
+    body { background: #e7e7cf; color: #233b30 }
+    canvas { display: block; outline: 0; touch-action: none }
+    #loading { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center;
+      background: #f8f3e4; text-align: center; font: 16px system-ui, sans-serif; pointer-events: none }
+    #loading[hidden] { display: none }
+    #loading img { width: 104px; height: 104px; }
+    h1 { font: 42px Georgia, serif; margin: .25em 0 }
+    p { margin: .3em 1em; max-width: 34em }
+  </style>
+</head>
+<body>
+  <main><canvas id="garden" tabindex="0" aria-label="Bleat &amp; Tidy. Mit WASD oder den Pfeiltasten laufen und mit Tab zwischen Schaf und Ziege wechseln."></canvas></main>
+  <div id="loading" role="status"><img src="assets/portraits/sheep.png" alt=""><h1>Bleat &amp; Tidy</h1><p>Die Obstwiese lädt …</p></div>
+  <script type="module">
+    import init from "./garden.js";
+    const canvas = document.querySelector("canvas");
+    const loading = document.querySelector("#loading");
+    try {
+      await init();
+      loading.hidden = true;
+      canvas.focus();
+    } catch (error) {
+      // winit uses this control-flow exception on browsers without a blocking event loop.
+      if (String(error).includes("Using exceptions for control flow")) {
+        loading.hidden = true;
+        canvas.focus();
+      } else {
+        loading.querySelector("p").textContent = "Der Garten konnte nicht starten. Bitte verwende einen Browser mit aktiviertem WebGL 2 und lade die Seite erneut.";
+        console.error(error);
+      }
+    }
+  </script>
+</body>
+</html>

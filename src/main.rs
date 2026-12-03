@@ -1,0 +1,260 @@
+mod garden;
+mod hud;
+mod meadow;
+
+use bevy::{audio::Volume, prelude::*, window::PrimaryWindow};
+use garden::{Garden, Kind};
+
+fn main() {
+    App::new()
+        .insert_resource(Garden::default())
+        .init_resource::<WalkOrder>()
+        .add_plugins(
+            DefaultPlugins
+                .set(AssetPlugin {
+                    meta_check: bevy::asset::AssetMetaCheck::Never,
+                    ..default()
+                })
+                .set(WindowPlugin {
+                    primary_window: Some(Window {
+                        title: "Bleat & Tidy".into(),
+                        resolution: (1200, 760).into(),
+                        canvas: Some("#garden".into()),
+                        fit_canvas_to_parent: true,
+                        prevent_default_event_handling: true,
+                        ..default()
+                    }),
+                    ..default()
+                }),
+        )
+        .add_systems(Startup, (meadow::setup, hud::setup))
+        .add_systems(
+            Update,
+            (actions, point_to_walk, play, meadow::animate, hud::refresh).chain(),
+        )
+        .add_systems(Update, (meadow::clippings, hud::scale))
+        .run();
+}
+
+#[derive(Resource, Default)]
+struct WalkOrder {
+    animal: Option<Kind>,
+    points: Vec<Vec2>,
+}
+
+impl WalkOrder {
+    fn clear(&mut self) {
+        self.points.clear();
+        self.animal = None;
+    }
+}
+
+#[derive(Resource)]
+struct Sounds {
+    grass: Handle<AudioSource>,
+    berries: Handle<AudioSource>,
+    finish: Handle<AudioSource>,
+    bleat: Handle<AudioSource>,
+}
+
+fn sound(commands: &mut Commands, clip: &Handle<AudioSource>, volume: f32) {
+    commands.spawn((
+        AudioPlayer::new(clip.clone()),
+        PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)),
+    ));
+}
+
+fn actions(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut garden: ResMut<Garden>,
+    mut order: ResMut<WalkOrder>,
+    buttons: Query<(&Interaction, &hud::Action), Changed<Interaction>>,
+    sounds: Res<Sounds>,
+    mut commands: Commands,
+) {
+    use hud::Action;
+    let pressed = |action| {
+        buttons
+            .iter()
+            .any(|(i, a)| *i == Interaction::Pressed && *a == action)
+    };
+    if pressed(Action::Sound) || keys.just_pressed(KeyCode::KeyM) {
+        garden.sound = !garden.sound;
+    }
+    if (pressed(Action::Pause)
+        || keys.just_pressed(KeyCode::Escape)
+        || keys.just_pressed(KeyCode::KeyP))
+        && !garden.finished
+    {
+        garden.paused = !garden.paused;
+    }
+    if (garden.paused || garden.finished)
+        && (pressed(Action::Restart) || keys.just_pressed(KeyCode::KeyR))
+    {
+        garden.reset();
+        order.clear();
+        return;
+    }
+    if garden.paused || garden.finished {
+        return;
+    }
+    if pressed(Action::Mode) || keys.just_pressed(KeyCode::F2) {
+        garden.coop = !garden.coop;
+        garden.lane = None;
+        order.clear();
+    }
+    if !garden.coop {
+        let old = garden.active;
+        if keys.just_pressed(KeyCode::Tab) {
+            garden.active = old.other();
+        }
+        if keys.just_pressed(KeyCode::Digit1) || pressed(Action::Sheep) {
+            garden.active = Kind::Sheep;
+        }
+        if keys.just_pressed(KeyCode::Digit2) || pressed(Action::Goat) {
+            garden.active = Kind::Goat;
+        }
+        if garden.active != old {
+            order.clear();
+            if garden.sound {
+                sound(&mut commands, &sounds.bleat, 0.28);
+            }
+        }
+    }
+    if keys.just_pressed(KeyCode::Space) || pressed(Action::Trick) {
+        let kind = if garden.coop {
+            Kind::Sheep
+        } else {
+            garden.active
+        };
+        order.clear();
+        garden.command(kind);
+    }
+    if garden.coop && keys.just_pressed(KeyCode::ControlRight) {
+        garden.command(Kind::Goat);
+    }
+}
+
+fn point_to_walk(
+    mouse: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
+    ui: Query<&Interaction, With<Button>>,
+    mut garden: ResMut<Garden>,
+    mut order: ResMut<WalkOrder>,
+) {
+    if garden.coop || garden.paused || garden.finished || ui.iter().any(|i| *i != Interaction::None)
+    {
+        return;
+    }
+    let position = touches
+        .iter_just_pressed()
+        .next()
+        .map(|t| t.position())
+        .or_else(|| {
+            if mouse.just_pressed(MouseButton::Left) {
+                window.cursor_position()
+            } else {
+                None
+            }
+        });
+    let Some(position) = position else {
+        return;
+    };
+    let (cam, transform) = *camera;
+    let Ok(ray) = cam.viewport_to_world(transform, position) else {
+        return;
+    };
+    let Some(distance) = ray.intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)) else {
+        return;
+    };
+    let hit = ray.get_point(distance);
+    if hit.x.abs() > 10.1 || hit.z.abs() > 5.85 {
+        return;
+    }
+    let target = Vec2::new(hit.x, hit.z).clamp(Vec2::new(-9.65, -5.43), Vec2::new(9.65, 5.43));
+    order.animal = Some(garden.active);
+    order.points = garden.route_to(garden.active, target);
+    if garden.active == Kind::Sheep {
+        garden.lane = None;
+    }
+}
+
+fn direction(keys: &ButtonInput<KeyCode>, controls: [KeyCode; 4]) -> Vec2 {
+    let [left, right, up, down] = controls.map(|k| keys.pressed(k) as i32);
+    Vec2::new((right - left) as f32, (down - up) as f32).normalize_or_zero()
+}
+
+fn play(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut garden: ResMut<Garden>,
+    mut order: ResMut<WalkOrder>,
+    feedback: (Res<Sounds>, Res<meadow::Effects>),
+    mut commands: Commands,
+    mut next_rustle: Local<f32>,
+) {
+    use KeyCode::*;
+    let (sounds, art) = feedback;
+    if garden.finished || garden.paused {
+        return;
+    }
+    let wasd = direction(&keys, [KeyA, KeyD, KeyW, KeyS]);
+    let arrows = direction(&keys, [ArrowLeft, ArrowRight, ArrowUp, ArrowDown]);
+    let active = garden.active.index();
+    let mut manual = [Vec2::ZERO; 2];
+    if garden.coop {
+        manual = [wasd, arrows];
+    } else {
+        manual[active] = (wasd + arrows).normalize_or_zero();
+        if manual[active] != Vec2::ZERO {
+            order.clear();
+        }
+    }
+    let dt = time.delta_secs().min(0.25);
+    let steps = (dt * 30.0).ceil().max(1.0) as usize;
+    let step = dt / steps as f32;
+    let mut harvested = garden::Harvest::default();
+    for _ in 0..steps {
+        let mut input = manual;
+        let before = garden.animals[active].pos;
+        if order.animal == Some(garden.active)
+            && let Some(&next) = order.points.last()
+        {
+            let offset = next - before;
+            if offset.length() < 0.14 {
+                order.points.pop();
+            } else {
+                input[active] = offset.normalize();
+            }
+        }
+        let bite = garden.tick(step, input[0], input[1]);
+        harvested.grass = bite.grass.or(harvested.grass);
+        harvested.berry = bite.berry.or(harvested.berry);
+        harvested.won |= bite.won;
+        if !order.points.is_empty()
+            && input[active] != Vec2::ZERO
+            && before.distance(garden.animals[active].pos) < step * 0.08
+        {
+            order.clear();
+        }
+    }
+    *next_rustle -= dt;
+    if let Some(pos) = harvested.grass {
+        meadow::scatter(&mut commands, &art, pos, false);
+        if garden.sound && *next_rustle <= 0. {
+            sound(&mut commands, &sounds.grass, 0.20);
+            *next_rustle = 0.17;
+        }
+    }
+    if let Some(pos) = harvested.berry {
+        meadow::scatter(&mut commands, &art, pos, true);
+        if garden.sound {
+            sound(&mut commands, &sounds.berries, 0.32);
+        }
+    }
+    if harvested.won && garden.sound {
+        sound(&mut commands, &sounds.finish, 0.40);
+    }
+}

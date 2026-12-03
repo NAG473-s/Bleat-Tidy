@@ -1,0 +1,20 @@
+[package]
+name = "bleat-and-tidy"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dependencies]
+bevy = { version = "0.17.3", default-features = false, features = [
+    "std", "async_executor", "multi_threaded", "bevy_log",
+    "bevy_gltf", "bevy_winit", "bevy_ui_render", "bevy_ui_picking_backend",
+    "bevy_audio", "wav", "png", "default_font", "webgl2", "x11",
+] }
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+opt-level = 2
+strip = "debuginfo"
