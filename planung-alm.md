@@ -4,23 +4,40 @@ Ein Sommer auf der Hochweide. Die Sennerin hat Schaf und Ziege auf die Alm gehol
 
 Jeder Garten bringt **eine** neue Mechanik und mischt sie mit bekannten. Der letzte Garten verbindet alles.
 
-| Garten | Neu | Wiederkehrend | Ziel | Zielzeit |
+| Garten | Neu | Wiederkehrend | Weide | Ziel |
 | --- | --- | --- | --- | --- |
-| 6 Die Almwiese | Bach mit Steg | Gestrüpp in der Lücke (wie Brombeeren), Enzian (wie Blumen) | 80 % | 1:40 |
-| 7 Der Kuhweg | Kühe auf ihren Wegen | Enzian | 80 % | 1:50 |
-| 8 Die Heuwiese | Heuballen schieben | Hohes Gras | 80 % | 2:00 |
-| 9 Der Föhnhang | Föhnböen und Windschatten | Disteln | 80 % | 1:50 |
-| 10 Die Gipfelalm | Kuhglocke ruft die Kühe heim | alles von 6 bis 9 | 85 % | 2:30 |
+| 6 Die Almwiese | Bach mit Steg | Gestrüpp in der Lücke (wie Brombeeren), Enzian (wie Blumen) | 28 × 16 m | 80 % |
+| 7 Der Kuhweg | Kühe auf ihren Wegen | Enzian | 32 × 18 m | 80 % |
+| 8 Die Heuwiese | Heuballen schieben | Hohes Gras | 30 × 18 m | 80 % |
+| 9 Der Föhnhang | Föhnböen und Windschatten | Disteln | 34 × 18 m | 80 % |
+| 10 Die Gipfelalm | Kuhglocke ruft die Kühe heim | alles von 6 bis 9 | 40 × 24 m | 85 % |
 
-Die Zielzeiten sind Schätzungen. Sie werden beim Anspielen festgelegt, wie bei Welt 1.
+Zum Vergleich: Die Dorfgärten messen 19,4 × 10,9 m. Die Zielzeiten misst der Zeit-Bot (siehe unten), sobald ein Garten spielbar ist. Danach werden sie beim Anspielen nachgestellt.
 
 ## Rahmen, an den sich alles hält
 
-- **Gleiche Spielfläche:** 19,36 × 10,94 m wie die Dorfgärten, damit Kamera, HUD und Zellenraster passen. Berge, Täler und Himmel liegen als Kulisse außerhalb des Zauns.
+- **Größere Weiden:** Jeder Alm-Garten ist 1,5- bis 4-mal so groß wie ein Dorfgarten. Die Kamera läuft mit, die Tiere behalten ihre Größe (Abschnitt „Größere Weiden“). Die Dorfgärten bleiben, wie sie sind. Berge, Täler und Himmel liegen als Kulisse außerhalb des Zauns.
+- **Kein Scheitern:** Wie im Dorf kann man einen Garten nicht verlieren. Herausforderung entsteht nur über die drei Sterne.
 - **Flache Spiellogik:** Hänge gibt es nur im Bild. Die Regeln bleiben zweidimensional wie bisher.
 - **Alles aus Blender:** Jeder Garten ist ein Modell mit Markern (siehe [src/layout.rs](src/layout.rs)). Neue Mechaniken bekommen neue Markernamen, im Plan jeweils genannt.
 - **Online:** Der Gastgeber rechnet. Was neu beweglich ist (Kühe, Heuballen, die Glocke), muss in den Snapshot. Die Protokollversion steigt dafür auf 3.
 - **Freischaltung:** Garten 6 öffnet sich, wenn Garten 5 geschafft ist. Das ergibt sich schon aus der heutigen Regel.
+
+## Größere Weiden
+
+Bisher ist die Spielfläche überall gleich groß und fest eingebaut: im Rasenraster, im Raster der Wegsuche, in der Begrenzung beim Laufen, bei den Klickzielen, in der Kamera und beim Zaun der Platzhalter-Gärten. Für die Alm wird sie eine Eigenschaft des Gartens.
+
+- **Weide als Marker:** Ein `Weide`-Objekt (Würfel, Skalierung = halbe Breite und Tiefe) legt die Fläche fest. Fehlt es, gilt die Größe der Dorfgärten. So bleiben Garten 1 bis 5 unverändert.
+- **Raster wachsen mit:** Rasenzellen und Wegsuche decken die ganze Weide ab. Bei 40 × 24 m sind das etwa 1300 Rasenzellen statt 264. Der Snapshot für den Online-Gast bleibt klein (2 Bit je Zelle, etwa 330 Byte).
+- **Mitlaufende Kamera:** Gleicher Maßstab wie im Dorf, die Kamera folgt weich dem gewählten Tier und hält am Weidenrand an. Beim Tierwechsel gleitet sie hinüber. Online folgt jeder seinem eigenen Tier.
+- **Koop an einem Bildschirm:** Die Kamera hält beide Tiere im Bild und zoomt dafür so weit heraus wie nötig, höchstens bis die ganze Weide zu sehen ist.
+- **Übersicht:** Gedrückt halten von Q oder LB zoomt heraus auf die ganze Weide, zum Planen. Loslassen holt die Kamera zurück.
+- **Wo ist das andere Tier?** Ist es außerhalb des Bildes, zeigt ein kleines Porträt mit Pfeil am Bildrand in seine Richtung. Ein Klick darauf wechselt zu ihm. Dasselbe gibt es für ein Schaf, das mit „Bahn halten“ aus dem Bild läuft.
+- **Kamera im Modell:** Kein eigener Marker nötig, die Kamera rechnet aus der Weide.
+
+## Der Zeit-Bot
+
+Ein Bot spielt jeden Garten mit der echten Spiellogik durch, ohne Fenster und in Sekunden. Er misst, wann das Ziel erreicht ist und wann 95 % geschafft sind. Er spielt einmal „solo“ (erst räumt die Ziege, dann mäht das Schaf) und einmal „im Koop“ (beide gleichzeitig). Aus der Solo-Zeit ergibt sich ein Vorschlag für die Zielzeit. Für die Alm braucht er später Regeln für Kühe, Heuballen und Wind: Kühe wegscheuchen, Ballen nach der Lösungsfolge schieben, bei Böen im Windschatten warten.
 
 Legende der Skizzen (oben im Bild ist hinten, hinter dem Zaun liegen die Berge):
 `~` Bach, `:` schmale Bachstelle, die die Ziege überspringt, `=` Steg, `X` Gestrüpp, `#` Zaun oder Fels, `*` Enzian, `"` hohes Gras, `^` Disteln, `O` Heuballen, `K` Kuh mit Weg `.`, `H` Hütte, `G` Glocke, `B` Stall, `T` Lärche, `S` Schaf, `Z` Ziege.
@@ -43,6 +60,7 @@ Ein klarer Bach zieht in einer Kurve von oben nach unten durch die Wiese. Das Sc
 +--------------------------------------------+
 ```
 
+- **Größe:** 28 × 16 m. Die Skizzen zeigen die Aufteilung, nicht den Maßstab.
 - **Neue Mechanik, Bach:** Wasser hält beide Tiere auf. Schmale Abschnitte überspringt die Ziege wie eine niedrige Mauer, breite nicht. Der Steg ist eine Lücke im Bach, die das Gestrüpp schließt, genau wie die Brombeeren in der Mauer der Obstwiese.
 - **Warum zuerst:** Die Regeln sind fast bekannt (Mauer, Lücke, Blumen), nur in neuem Kleid. So lernt man die Alm kennen, ohne gleich umzulernen.
 - **Tipps:** Schaf „Über den Bach kommst du nur auf dem Steg.“ Ziege „Friss das Gestrüpp vom Steg. Schmale Stellen kannst du überspringen.“
@@ -67,6 +85,7 @@ Zwei Kühe ziehen gemächlich ihre Runden über die Weide, eine dritte steht an 
 +--------------------------------------------+
 ```
 
+- **Größe:** 32 × 18 m.
 - **Neue Mechanik, Kühe:** Eine Kuh folgt reihum ihren Wegpunkten im Schritttempo. Sie ist ein bewegliches Hindernis, das das Schaf wegschiebt statt es festzuhalten. Ist die Ziege näher als etwa 1,5 m, läuft die Kuh 4 Sekunden lang vor ihr weg und kehrt danach auf ihren Weg zurück. Enzian unter einer Kuh zählt als gefressen.
 - **Zusammenspiel:** Das Schaf mäht, die Ziege hütet. Das ist das erste Level, in dem die Ziege nichts frisst, sondern nur Platz schafft.
 - **Tipps:** Schaf „Kühe schieben dich weg. Mäh, wo sie gerade nicht sind.“ Ziege „Scheuch die Kühe von den Enzianbeeten weg.“
@@ -91,6 +110,7 @@ Die Wiese ist durch Zäune in drei Koppeln geteilt. In den Durchgängen liegen r
 +--------------------------------------------+
 ```
 
+- **Größe:** 30 × 18 m.
 - **Neue Mechanik, Heuballen:** Ballen sind feste Hindernisse für beide, die die Ziege zellenweise schieben kann (A, wenn sie davorsteht und darauf zuschaut). Sie rollen sichtbar und machen dabei ein dumpfes Geräusch.
 - **Rätsel:** drei bis vier Ballen, eine kleine Schiebe-Aufgabe pro Durchgang. Leicht genug, dass man sie beim ersten Hinsehen versteht.
 - **Tipps:** Schaf „Hohes Gras braucht zwei Bahnen.“ Ziege „Schieb die Heuballen aus den Durchgängen. Pass auf, dass keiner klemmt.“
@@ -116,6 +136,7 @@ Ein offener Hang unter dem Gipfel. Alle paar Sekunden fegt eine warme Föhnböe 
          Föhn weht von hier oben nach unten
 ```
 
+- **Größe:** 34 × 18 m.
 - **Neue Mechanik, Föhnböen:** Eine Böe kommt im Takt (etwa alle 8 Sekunden für 2 Sekunden) aus einer festen Richtung und schiebt die Tiere mit. Sie warnt eine Sekunde vorher wie die Rasensprenger. Windschatten entsteht von selbst hinter Felsen und Gebäuden in Windrichtung, bis etwa 2,5 m weit.
 - **Zusammenspiel:** Man mäht in den Pausen zwischen den Böen oder im Windschatten. Die Ziege frisst die Disteln auf der windigen Seite und muss dabei gegen den Wind ankommen.
 - **Tipps:** Schaf „Der Föhn treibt dich weg. Mäh in den Pausen oder im Windschatten.“ Ziege „Friss die Disteln am Hang. Hinter Felsen weht kein Wind.“
@@ -140,6 +161,7 @@ Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, dre
 +--------------------------------------------+
 ```
 
+- **Größe:** 40 × 24 m, die größte Weide des Spiels.
 - **Neue Mechanik, Kuhglocke:** Ein Schalter, den die Ziege auslöst. Er schickt alle Kühe zum Stall, vorausgesetzt, der Weg dorthin ist frei. Sonst bleiben sie stehen und muhen.
 - **Reihenfolge:** Gestrüpp vom Steg fressen, Ballen aus dem Durchgang schieben, Glocke läuten und dabei die Böen abpassen. Das Schaf mäht nebenher, wo die Kühe gerade nicht sind. Wer schnell und sauber sein will, muss die Reihenfolge gut planen.
 - **Tipps:** Schaf „Mäh, wo die Kühe nicht sind, bis die Glocke läutet.“ Ziege „Mach den Weg zum Stall frei und läute die Glocke.“
@@ -155,19 +177,21 @@ Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, dre
 
 ## Reihenfolge der Umsetzung
 
-1. **Welt-Rahmen:** zwei Welten in `level.rs`, Reiter auf der Karte, Kulisse und Himmel je Welt. Garten 6 zuerst als Platzhalter aus einfachen Formen.
-2. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests, Platzhalter-Optik.
-3. **Garten 7, Kühe:** die größte neue Spiellogik, mit Tests für Wege, Schieben, Erschrecken und Trampeln. Protokollversion 3.
-4. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten.
-5. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen.
-6. **Garten 10, Glocke und Finale:** dazu der Almabtrieb als Abschluss.
-7. **Anspielen und Zielzeiten festlegen.** Dann die Platzhalter durch die gelieferten Modelle ersetzen.
+1. **Zeit-Bot:** misst die Dorfgärten jetzt schon und schlägt Zielzeiten vor.
+2. **Größere Weiden:** Weide-Marker, wachsende Raster, mitlaufende Kamera, Übersicht, Zeiger auf das andere Tier, alles mit Tests. An den Dorfgärten ändert sich dabei nichts.
+3. **Welt-Rahmen:** zwei Welten in `level.rs`, Reiter auf der Karte, Kulisse und Himmel je Welt. Garten 6 zuerst als Platzhalter aus einfachen Formen.
+4. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests, Platzhalter-Optik.
+5. **Garten 7, Kühe:** die größte neue Spiellogik, mit Tests für Wege, Schieben, Erschrecken und Trampeln. Protokollversion 3.
+6. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten.
+7. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen.
+8. **Garten 10, Glocke und Finale:** dazu der Almabtrieb als Abschluss.
+9. **Zielzeiten mit dem Bot messen, anspielen, nachstellen.** Dann die Platzhalter durch die gelieferten Modelle ersetzen.
 
 Jeder Schritt kommt mit Tests und läuft weiter durch `every_garden_is_playable`. Für Kühe und Ballen prüft der Test die Weide einmal ohne sie und einmal mit der Lösungsfolge.
 
 ## Aufträge für Zeichnen, Blender und Klang
 
-Sobald der Plan steht, kommen diese Aufträge nach [zeichnen.md](zeichnen.md):
+Diese Aufträge stehen in [zeichnen.md](zeichnen.md) (Nummer 16 bis 25):
 
 1. Gartenmodelle 6 bis 10 mit allen Markern: `alm_wiese.glb`, `kuhweg.glb`, `heuwiese.glb`, `foehnhang.glb`, `gipfelalm.glb`.
 2. Bergkulisse hinter dem Zaun: `alm_kulisse.glb`.
@@ -180,8 +204,8 @@ Sobald der Plan steht, kommen diese Aufträge nach [zeichnen.md](zeichnen.md):
 9. Vorschaubilder `garden6.png` bis `garden10.png`.
 10. Klang: Bachrauschen, Kuhglocken, Muhen, Föhnrauschen, Glockenläuten, ein dumpfes Rollen für die Ballen und ein Almstück als Musik.
 
-## Offene Fragen
+## Entschieden
 
-- **Umgebung:** Die Alm ist ein Vorschlag. Andere Welten wären die Küste mit Dünen, Ebbe und Flut sowie Möwen, oder ein Bauernhof mit Hühnern, Matsch und Toren. Die Mechaniken lassen sich jeweils übertragen.
-- **Scheitern:** Bisher kann man einen Garten nicht verlieren. Die Alm böte sich für ein Gewitter an, das bei deutlich überschrittener Zielzeit aufzieht und den Garten beendet. Ob das passt, sollte das Anspielen zeigen.
-- **Größe:** Sollen spätere Welten größere Weiden bekommen? Das hieße eine mitlaufende Kamera, also ein eigener Umbau.
+- **Umgebung:** die Alm.
+- **Scheitern:** keines. Man kann einen Garten nicht verlieren.
+- **Größe:** größere Weiden mit mitlaufender Kamera.
