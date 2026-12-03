@@ -6,6 +6,8 @@ mod hud;
 #[cfg(windows)]
 mod icon;
 mod meadow;
+mod net;
+mod online;
 
 use bevy::{
     audio::Volume, picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button,
@@ -14,6 +16,8 @@ use bevy::{
 use garden::{Garden, Kind};
 
 fn main() {
+    // Steam has to start before the renderer, see online::Steam::init.
+    let steam = online::Steam::init();
     let mut app = App::new();
     app.insert_resource(Garden::default())
         .init_resource::<WalkOrder>()
@@ -37,9 +41,19 @@ fn main() {
         .add_systems(Startup, (meadow::setup, hud::setup))
         .add_systems(
             Update,
-            (actions, point_to_walk, play, meadow::animate, hud::refresh).chain(),
+            (
+                online::pump,
+                actions,
+                point_to_walk,
+                play,
+                online::flush,
+                meadow::animate,
+                hud::refresh,
+            )
+                .chain(),
         )
         .add_systems(Update, (meadow::clippings, hud::scale));
+    online::install(&mut app, steam);
     #[cfg(windows)]
     app.add_systems(Update, icon::set_window_icon);
     app.run();
@@ -78,30 +92,75 @@ fn actions(
     mut garden: ResMut<Garden>,
     mut order: ResMut<WalkOrder>,
     mut clicked: ResMut<hud::Clicked>,
+    mut online: ResMut<online::Online>,
     sounds: Res<Sounds>,
     mut commands: Commands,
 ) {
     use hud::Action;
+    use net::{Command, ToHost};
     let clicks = std::mem::take(&mut clicked.0);
     let pressed = |action| clicks.contains(&action);
+    if pressed(Action::Online) {
+        online.toggle = true;
+    }
     if pressed(Action::Sound) || keys.just_pressed(KeyCode::KeyM) {
         garden.sound = !garden.sound;
     }
-    if (pressed(Action::Pause)
+    let pause = (pressed(Action::Pause)
         || keys.just_pressed(KeyCode::Escape)
         || keys.just_pressed(KeyCode::KeyP))
-        && !garden.finished
-    {
+        && !garden.finished;
+    let restart = |garden: &Garden| {
+        (garden.paused || garden.finished)
+            && (pressed(Action::Restart) || keys.just_pressed(KeyCode::KeyR))
+    };
+    let trick = keys.just_pressed(KeyCode::Space) || pressed(Action::Trick);
+    if let Some(kind) = online.plays() {
+        // Online each player keeps their own animal, so no switching and no local co-op.
+        garden.active = kind;
+        garden.coop = false;
+    }
+    if online.is_guest() {
+        // The host runs the garden; the guest only asks.
+        let playing = !garden.paused && !garden.finished;
+        for (wanted, command) in [
+            (pause, Command::Pause),
+            (restart(&garden), Command::Restart),
+            (trick && playing, Command::Jump),
+        ] {
+            if wanted {
+                online.outbox.push(ToHost::Command(command));
+            }
+        }
+        if trick {
+            order.clear();
+        }
+        return;
+    }
+    for command in std::mem::take(&mut online.commands) {
+        match command {
+            Command::Jump => garden.command(Kind::Goat),
+            Command::Pause if !garden.finished => garden.paused = !garden.paused,
+            Command::Restart if garden.paused || garden.finished => garden.reset(),
+            _ => {}
+        }
+    }
+    if pause {
         garden.paused = !garden.paused;
     }
-    if (garden.paused || garden.finished)
-        && (pressed(Action::Restart) || keys.just_pressed(KeyCode::KeyR))
-    {
+    if restart(&garden) {
         garden.reset();
         order.clear();
         return;
     }
     if garden.paused || garden.finished {
+        return;
+    }
+    if let Some(kind) = online.plays() {
+        if trick {
+            order.clear();
+            garden.command(kind);
+        }
         return;
     }
     if pressed(Action::Mode) || keys.just_pressed(KeyCode::F2) {
@@ -127,7 +186,7 @@ fn actions(
             }
         }
     }
-    if keys.just_pressed(KeyCode::Space) || pressed(Action::Trick) {
+    if trick {
         let kind = if garden.coop {
             Kind::Sheep
         } else {
@@ -191,33 +250,70 @@ fn direction(keys: &ButtonInput<KeyCode>, controls: [KeyCode; 4]) -> Vec2 {
     Vec2::new((right - left) as f32, (down - up) as f32).normalize_or_zero()
 }
 
+// Bevy systems take one parameter per resource or query they touch.
+#[allow(clippy::too_many_arguments)]
 fn play(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     mut garden: ResMut<Garden>,
     mut order: ResMut<WalkOrder>,
+    mut online: ResMut<online::Online>,
     feedback: (Res<Sounds>, Res<meadow::Effects>),
     mut commands: Commands,
     mut next_rustle: Local<f32>,
 ) {
     use KeyCode::*;
     let (sounds, art) = feedback;
-    if garden.finished || garden.paused {
-        return;
-    }
     let wasd = direction(&keys, [KeyA, KeyD, KeyW, KeyS]);
     let arrows = direction(&keys, [ArrowLeft, ArrowRight, ArrowUp, ArrowDown]);
-    let active = garden.active.index();
-    let mut manual = [Vec2::ZERO; 2];
-    if garden.coop {
-        manual = [wasd, arrows];
+    let dt = time.delta_secs().min(0.25);
+    let harvested = if online.is_guest() {
+        let keys = (wasd + arrows).normalize_or_zero();
+        steer_for_host(&garden, &mut order, &mut online, keys);
+        online
+            .take_snapshot()
+            .map(|snapshot| snapshot.apply(&mut garden))
+            .unwrap_or_default()
+    } else if garden.finished || garden.paused {
+        return;
     } else {
-        manual[active] = (wasd + arrows).normalize_or_zero();
-        if manual[active] != Vec2::ZERO {
-            order.clear();
+        let active = garden.active.index();
+        let mut manual = [Vec2::ZERO; 2];
+        if garden.coop {
+            manual = [wasd, arrows];
+        } else {
+            manual[active] = (wasd + arrows).normalize_or_zero();
+            if manual[active] != Vec2::ZERO {
+                order.clear();
+            }
+        }
+        if online.plays() == Some(Kind::Sheep) {
+            manual[Kind::Goat.index()] = online.goat_input;
+        }
+        step(&mut garden, &mut order, manual, dt)
+    };
+    *next_rustle -= dt;
+    if let Some(pos) = harvested.grass {
+        meadow::scatter(&mut commands, &art, pos, false);
+        if garden.sound && *next_rustle <= 0. {
+            sound(&mut commands, &sounds.grass, 0.20);
+            *next_rustle = 0.17;
         }
     }
-    let dt = time.delta_secs().min(0.25);
+    if let Some(pos) = harvested.berry {
+        meadow::scatter(&mut commands, &art, pos, true);
+        if garden.sound {
+            sound(&mut commands, &sounds.berries, 0.32);
+        }
+    }
+    if harvested.won && garden.sound {
+        sound(&mut commands, &sounds.finish, 0.40);
+    }
+}
+
+/// Advances the garden in small steps and steers the selected animal along its walk order.
+fn step(garden: &mut Garden, order: &mut WalkOrder, manual: [Vec2; 2], dt: f32) -> garden::Harvest {
+    let active = garden.active.index();
     let steps = (dt * 30.0).ceil().max(1.0) as usize;
     let step = dt / steps as f32;
     let mut harvested = garden::Harvest::default();
@@ -245,21 +341,26 @@ fn play(
             order.clear();
         }
     }
-    *next_rustle -= dt;
-    if let Some(pos) = harvested.grass {
-        meadow::scatter(&mut commands, &art, pos, false);
-        if garden.sound && *next_rustle <= 0. {
-            sound(&mut commands, &sounds.grass, 0.20);
-            *next_rustle = 0.17;
+    harvested
+}
+
+/// Online guest: sends the goat's direction to the host, from the keys or the clicked route.
+fn steer_for_host(garden: &Garden, order: &mut WalkOrder, online: &mut online::Online, keys: Vec2) {
+    if garden.paused || garden.finished {
+        return;
+    }
+    let mut goat = keys;
+    if goat != Vec2::ZERO {
+        order.clear();
+    } else if order.animal == Some(Kind::Goat)
+        && let Some(&next) = order.points.last()
+    {
+        let offset = next - garden.animals[Kind::Goat.index()].pos;
+        if offset.length() < 0.14 {
+            order.points.pop();
+        } else {
+            goat = offset.normalize();
         }
     }
-    if let Some(pos) = harvested.berry {
-        meadow::scatter(&mut commands, &art, pos, true);
-        if garden.sound {
-            sound(&mut commands, &sounds.berries, 0.32);
-        }
-    }
-    if harvested.won && garden.sound {
-        sound(&mut commands, &sounds.finish, 0.40);
-    }
+    online.outbox.push(net::ToHost::Input { goat });
 }

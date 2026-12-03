@@ -30,7 +30,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Animal {
     pub pos: Vec2,
     pub facing: Vec2,

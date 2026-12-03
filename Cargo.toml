@@ -13,6 +13,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "bevy_ui_render", "bevy_ui_widgets", "ui_picking", "default_font",
     "bevy_audio", "wav",
 ] }
+# Friend invites and online co-op, see src/online.rs.
+steamworks = "0.13.1"
 
 # Only for the window icon in src/icon.rs. Keep it on the winit version Bevy uses.
 [target.'cfg(windows)'.dependencies]

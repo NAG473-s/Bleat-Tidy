@@ -1,4 +1,7 @@
-use crate::garden::{GOAL_PERCENT, Garden, Kind};
+use crate::{
+    garden::{GOAL_PERCENT, Garden, Kind},
+    online::{Mode, Online},
+};
 use bevy::{
     picking::hover::Hovered,
     prelude::*,
@@ -18,6 +21,7 @@ const CLAY: Color = Color::srgb(0.76, 0.38, 0.25);
 pub enum Action {
     Sheep,
     Goat,
+    Online,
     Mode,
     Sound,
     Pause,
@@ -28,6 +32,7 @@ pub enum Action {
 pub enum Label {
     Grass,
     Berries,
+    Online,
     Mode,
     Sound,
     Hint,
@@ -225,6 +230,13 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                 ..default()
             })
             .with_children(|p| {
+                toolbar_button(
+                    p,
+                    &fonts,
+                    Action::Online,
+                    "Freund einladen",
+                    Some(Label::Online),
+                );
                 toolbar_button(p, &fonts, Action::Mode, "Koop starten", Some(Label::Mode));
                 toolbar_button(p, &fonts, Action::Sound, "Ton an", Some(Label::Sound));
                 toolbar_button(p, &fonts, Action::Pause, "Pause", None);
@@ -327,13 +339,23 @@ pub fn scale(window: Single<&Window, With<PrimaryWindow>>, mut scale: ResMut<UiS
     }
 }
 
-#[allow(clippy::type_complexity)]
+// Bevy systems take one parameter per resource or query they touch.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn refresh(
     g: Res<Garden>,
+    online: Res<Online>,
     mut texts: Query<(&Label, &mut Text)>,
     mut overlays: Query<&mut Node, (With<Overlay>, Without<ProgressBar>, Without<ResumeButton>)>,
     mut resume: Query<&mut Node, (With<ResumeButton>, Without<ProgressBar>)>,
     mut progress: Query<&mut Node, With<ProgressBar>>,
+    mut toolbar: Query<
+        (&Action, &mut Node),
+        (
+            Without<Overlay>,
+            Without<ResumeButton>,
+            Without<ProgressBar>,
+        ),
+    >,
     mut buttons: Query<(
         &Action,
         &Hovered,
@@ -347,6 +369,12 @@ pub fn refresh(
         let value = match label {
             Label::Grass => format!("Wiese   {pc} / {GOAL_PERCENT} %"),
             Label::Berries => format!("Brombeeren   {} / 3", g.cleared()),
+            Label::Online => match online.mode {
+                Mode::Offline => "Freund einladen",
+                Mode::Creating | Mode::Joining => "Verbinde …",
+                Mode::Hosting { .. } | Mode::Guest { .. } => "Online beenden",
+            }
+            .into(),
             Label::Mode => if g.coop {
                 "Zum Solospiel"
             } else {
@@ -354,6 +382,16 @@ pub fn refresh(
             }
             .into(),
             Label::Sound => if g.sound { "Ton an" } else { "Ton aus" }.into(),
+            Label::Hint if online.notice().is_some() => online.notice().unwrap_or_default().into(),
+            Label::Hint if online.plays().is_none() && online.mode != Mode::Offline => {
+                match online.mode {
+                    Mode::Creating => "Steam bereitet die Einladung vor …",
+                    Mode::Joining => "Du trittst dem Garten deines Freundes bei …",
+                    Mode::Guest { .. } => "Verbinde mit deinem Freund …",
+                    _ => "Warte auf deinen Freund …",
+                }
+                .into()
+            }
             Label::Hint => if g.coop {
                 "Gemeinsam auf der Obstwiese"
             } else if g.active == Kind::Goat && g.cleared() < 3 {
@@ -366,6 +404,15 @@ pub fn refresh(
                 "Grase eine Bahn durch das hohe Gras."
             }
             .into(),
+            Label::Controls if online.plays().is_some() => format!(
+                "Online mit {}  ·  Du bist {}  ·  WASD, Pfeile oder Ziel anklicken",
+                online.friend.as_deref().unwrap_or("deinem Freund"),
+                if online.is_guest() {
+                    "die Ziege"
+                } else {
+                    "das Schaf"
+                },
+            ),
             Label::Controls => if g.coop {
                 "Schaf: WASD + Leertaste    ·    Ziege: Pfeile + Strg rechts"
             } else {
@@ -418,6 +465,17 @@ pub fn refresh(
         } else {
             Display::Flex
         };
+        if n.display != style {
+            n.display = style;
+        }
+    }
+    for (action, mut n) in &mut toolbar {
+        let shown = match action {
+            Action::Online => online.available,
+            Action::Mode => online.mode == Mode::Offline,
+            _ => continue,
+        };
+        let style = if shown { Display::Flex } else { Display::None };
         if n.display != style {
             n.display = style;
         }

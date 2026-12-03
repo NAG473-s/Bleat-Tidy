@@ -24,5 +24,11 @@ $exe = Join-Path $meta.target_directory 'dist\bleat-and-tidy.exe'
 Copy-Item -LiteralPath $exe -Destination (Join-Path $folder 'Bleat & Tidy.exe')
 Copy-Item -LiteralPath 'assets' -Destination $folder -Recurse
 
+# The exe loads the Steam API from its own folder. steamworks-sys leaves it in its build output.
+$steamApi = Get-ChildItem -LiteralPath (Join-Path $meta.target_directory 'dist\build') -Recurse -Filter 'steam_api64.dll' |
+    Sort-Object LastWriteTime -Descending | Select-Object -First 1
+if (-not $steamApi) { throw 'steam_api64.dll is missing from the dist build output.' }
+Copy-Item -LiteralPath $steamApi.FullName -Destination $folder
+
 Compress-Archive -LiteralPath $folder -DestinationPath $zip -Force
 Write-Host "Packed $zip"
