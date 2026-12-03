@@ -1,6 +1,6 @@
 # Bleat & Tidy
 
-Ein kleines 3D-Rasenmähspiel mit Schaf und Ziege, gebaut mit Rust, Bevy und Blender. Auf der Obstwiese soll ein Picknick stattfinden. Das Schaf frisst sichtbare Bahnen ins Gras. Die Ziege knabbert die drei Brombeerranken in der Trockenmauer ab und öffnet so die zweite Wiesenhälfte. Sind der Durchgang frei und mindestens 80 Prozent der Wiese gemäht, ist der Auftrag geschafft.
+Ein kleines 3D-Rasenmähspiel mit Schaf und Ziege, gebaut mit Rust, Bevy und Blender. Das Schaf frisst sichtbare Bahnen ins Gras, die Ziege frisst Brombeeren und Disteln weg, die dem Schaf den Weg versperren. Sind alle Ranken und Disteln weg und mindestens 80 Prozent der Wiese gemäht, ist der Gartenauftrag erfüllt.
 
 ![Schaf und Ziege mähen die Obstwiese](art/obstwiese.webp)
 
@@ -23,11 +23,25 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 | Spielmodus wechseln | F2 oder Schaltfläche oben rechts | F2 oder Schaltfläche oben rechts |
 | Pause, Ton umschalten | Esc oder P, M für Ton | Dieselben Tasten |
 
-Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu.
+Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu, **N** öffnet den nächsten Garten.
+
+## Gärten und Sterne
+
+| Garten | Neu darin |
+| --- | --- |
+| 1 Die Obstwiese | Brombeeren in der Mauerlücke, die Ziege springt über die Mauer |
+| 2 Der Pfarrgarten | Blumenbeete, die das Schaf nicht fressen darf |
+| 3 Der Schrebergarten | Disteln, an denen das Schaf nicht vorbeikommt, bis die Ziege sie frisst |
+| 4 Der Schlosspark | Hohes Gras, über das das Schaf zweimal muss |
+| 5 Der Vorgarten | Rasensprenger, vor denen das Schaf flieht, solange sie laufen |
+
+Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück. Ab Garten 2 bestehen die Gärten noch aus einfachen Platzhalter-Formen, die Blender-Modelle sind in [zeichnen.md](zeichnen.md) bestellt.
+
+`cargo run -- --garden 3` startet direkt in einem Garten.
 
 ## Online-Koop über Steam
 
-**Freund einladen** oben rechts öffnet das Steam-Overlay mit deiner Freundesliste. Wer einlädt, ist Gastgeber und spielt das Schaf. Der Freund spielt die Ziege und tritt über die Einladung bei oder in der Steam-Freundesliste über „Spiel beitreten“. Beide laufen mit WASD, den Pfeiltasten oder per Klick. Die Leertaste hält beim Schaf die Bahn und lässt die Ziege springen. Pause und Neustart gelten für beide. **Online beenden** verlässt die Partie.
+**Einladen** oben rechts öffnet das Steam-Overlay mit deiner Freundesliste. Wer einlädt, ist Gastgeber und spielt das Schaf. Der Freund spielt die Ziege und tritt über die Einladung bei oder in der Steam-Freundesliste über „Spiel beitreten“. Beide laufen mit WASD, den Pfeiltasten oder per Klick. Die Leertaste hält beim Schaf die Bahn und lässt die Ziege springen. Pause, Neustart, Fertig und der nächste Garten gelten für beide. **Verlassen** beendet die Partie.
 
 Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Rest des Spiels läuft wie gewohnt. Solange das Spiel keine eigene Steam-App-ID hat, verwendet es Valves Test-App 480. Steam zeigt dann „Spacewar“ als laufendes Spiel an, und der Freund muss Bleat & Tidy schon gestartet haben, bevor er die Einladung annimmt. Die App-ID steht als `STEAM_APP_ID` in [src/online.rs](src/online.rs). Ob die Verbindung zum laufenden Steam-Client klappt, prüft `cargo test --locked -- --ignored steam`.
 

@@ -1,5 +1,6 @@
 use crate::{
-    garden::{GOAL_PERCENT, Garden, Kind},
+    garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
+    level::WeedKind,
     online::{Mode, Online},
 };
 use bevy::{
@@ -26,12 +27,18 @@ pub enum Action {
     Sound,
     Pause,
     Restart,
+    Next,
+    Finish,
     Trick,
 }
+
 #[derive(Component, Clone, Copy)]
 pub enum Label {
+    Level,
     Grass,
-    Berries,
+    Weeds,
+    Flowers,
+    Time,
     Online,
     Mode,
     Sound,
@@ -40,11 +47,27 @@ pub enum Label {
     Trick,
     OverlayTitle,
     OverlayCopy,
+    Restart,
+    Star(usize),
 }
+
+/// A node that is only shown in some situations.
+#[derive(Component, Clone, Copy)]
+pub enum Show {
+    Overlay,
+    Paused,
+    Finished,
+    GoalReached,
+    Weeds,
+    Flowers,
+    Online,
+    Mode,
+}
+
+/// Placeholder for a star icon in the finish dialog (ordered in zeichnen.md).
 #[derive(Component)]
-pub struct Overlay;
-#[derive(Component)]
-pub struct ResumeButton;
+pub struct StarSlot(usize);
+
 #[derive(Component)]
 pub struct ProgressBar;
 
@@ -91,7 +114,8 @@ fn button(action: Action) -> impl Bundle {
         action,
         Node {
             height: px(38),
-            padding: UiRect::horizontal(px(13)),
+            flex_shrink: 0.,
+            padding: UiRect::horizontal(px(12)),
             border: UiRect::all(px(1)),
             border_radius: BorderRadius::all(px(8)),
             align_items: AlignItems::Center,
@@ -104,19 +128,21 @@ fn button(action: Action) -> impl Bundle {
     )
 }
 
-fn toolbar_button(
-    p: &mut ChildSpawnerCommands,
+fn toolbar_button<'a>(
+    p: &'a mut ChildSpawnerCommands,
     fonts: &Typefaces,
     action: Action,
     name: &str,
     label: Option<Label>,
-) {
-    p.spawn(button(action)).with_children(|p| {
+) -> EntityCommands<'a> {
+    let mut b = p.spawn(button(action));
+    b.with_children(|p| {
         let mut t = p.spawn(text_label(name, &fonts.body, 16., INK));
         if let Some(label) = label {
             t.insert(label);
         }
     });
+    b
 }
 
 fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, kind: Kind) {
@@ -131,6 +157,7 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
         Node {
             width: px(121),
             height: px(54),
+            flex_shrink: 0.,
             align_items: AlignItems::Center,
             border: UiRect::all(px(1.5)),
             border_radius: BorderRadius::all(px(10)),
@@ -154,6 +181,13 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
     });
 }
 
+fn stat(p: &mut ChildSpawnerCommands, fonts: &Typefaces, label: Label, show: Option<Show>) {
+    let mut s = p.spawn((label, text_label("", &fonts.body, 16., INK)));
+    if let Some(show) = show {
+        s.insert(show);
+    }
+}
+
 pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
     let fonts = Typefaces {
         title: assets.load("fonts/DMSerifText-Regular.ttf"),
@@ -166,7 +200,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                 top: px(0),
                 width: percent(100),
                 height: px(88),
-                padding: UiRect::horizontal(px(27)),
+                padding: UiRect::horizontal(px(24)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
                 border: UiRect::bottom(px(1)),
@@ -177,68 +211,53 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
         ))
         .with_children(|p| {
             p.spawn(column(0.)).with_children(|p| {
-                p.spawn(text_label("Bleat & Tidy", &fonts.title, 38., INK));
-                p.spawn(text_label(
-                    "Gartenauftrag  /  Die Obstwiese",
-                    &fonts.body,
-                    15.,
-                    MUTED,
-                ));
+                p.spawn(text_label("Bleat & Tidy", &fonts.title, 36., INK));
+                p.spawn((Label::Level, text_label("", &fonts.body, 15., MUTED)));
             });
-            p.spawn((Node {
-                align_items: AlignItems::Center,
-                column_gap: px(26),
-                ..default()
-            },))
-                .with_children(|p| {
-                    p.spawn(column(1.)).with_children(|p| {
-                        p.spawn((
-                            Label::Grass,
-                            text_label("Wiese   0 / 80 %", &fonts.body, 18., INK),
-                        ));
-                        p.spawn((
-                            Node {
-                                width: px(153),
-                                height: px(5),
-                                border_radius: BorderRadius::MAX,
-                                ..default()
-                            },
-                            BackgroundColor(LINE),
-                        ))
-                        .with_children(|p| {
-                            p.spawn((
-                                ProgressBar,
-                                Node {
-                                    width: px(0),
-                                    height: percent(100),
-                                    border_radius: BorderRadius::MAX,
-                                    ..default()
-                                },
-                                BackgroundColor(CLAY),
-                            ));
-                        });
-                    });
-                    p.spawn(column(0.)).with_children(|p| {
-                        p.spawn((
-                            Label::Berries,
-                            text_label("Brombeeren   0 / 3", &fonts.body, 18., INK),
-                        ));
-                    });
-                });
             p.spawn(Node {
-                column_gap: px(7),
+                align_items: AlignItems::Center,
+                column_gap: px(16),
+                margin: UiRect::horizontal(px(12)),
                 ..default()
             })
             .with_children(|p| {
-                toolbar_button(
-                    p,
-                    &fonts,
-                    Action::Online,
-                    "Freund einladen",
-                    Some(Label::Online),
-                );
-                toolbar_button(p, &fonts, Action::Mode, "Koop starten", Some(Label::Mode));
-                toolbar_button(p, &fonts, Action::Sound, "Ton an", Some(Label::Sound));
+                p.spawn(column(1.)).with_children(|p| {
+                    stat(p, &fonts, Label::Grass, None);
+                    p.spawn((
+                        Node {
+                            width: px(130),
+                            height: px(5),
+                            border_radius: BorderRadius::MAX,
+                            ..default()
+                        },
+                        BackgroundColor(LINE),
+                    ))
+                    .with_children(|p| {
+                        p.spawn((
+                            ProgressBar,
+                            Node {
+                                width: px(0),
+                                height: percent(100),
+                                border_radius: BorderRadius::MAX,
+                                ..default()
+                            },
+                            BackgroundColor(CLAY),
+                        ));
+                    });
+                });
+                stat(p, &fonts, Label::Weeds, Some(Show::Weeds));
+                stat(p, &fonts, Label::Flowers, Some(Show::Flowers));
+                stat(p, &fonts, Label::Time, None);
+            });
+            p.spawn(Node {
+                column_gap: px(6),
+                ..default()
+            })
+            .with_children(|p| {
+                toolbar_button(p, &fonts, Action::Online, "", Some(Label::Online))
+                    .insert(Show::Online);
+                toolbar_button(p, &fonts, Action::Mode, "", Some(Label::Mode)).insert(Show::Mode);
+                toolbar_button(p, &fonts, Action::Sound, "", Some(Label::Sound));
                 toolbar_button(p, &fonts, Action::Pause, "Pause", None);
             });
         });
@@ -249,10 +268,11 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                 bottom: px(0),
                 width: percent(100),
                 height: px(85),
-                padding: UiRect::horizontal(px(27)),
+                padding: UiRect::horizontal(px(24)),
                 border: UiRect::top(px(1)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceBetween,
+                column_gap: px(16),
                 ..default()
             },
             BackgroundColor(PAPER),
@@ -268,20 +288,22 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                 crew(p, &assets, &fonts, Kind::Goat);
             });
             p.spawn(column(1.)).with_children(|p| {
-                p.spawn((Label::Hint, text_label("", &fonts.title, 22., INK)));
+                p.spawn((Label::Hint, text_label("", &fonts.title, 21., INK)));
                 p.spawn((Label::Controls, text_label("", &fonts.body, 15., MUTED)));
             });
-            toolbar_button(
-                p,
-                &fonts,
-                Action::Trick,
-                "Leertaste · Bahn halten",
-                Some(Label::Trick),
-            );
+            p.spawn(Node {
+                column_gap: px(7),
+                ..default()
+            })
+            .with_children(|p| {
+                toolbar_button(p, &fonts, Action::Finish, "Enter · Fertig", None)
+                    .insert((Show::GoalReached, BorderColor::all(CLAY)));
+                toolbar_button(p, &fonts, Action::Trick, "", Some(Label::Trick));
+            });
         });
     commands
         .spawn((
-            Overlay,
+            Show::Overlay,
             Node {
                 display: Display::None,
                 position_type: PositionType::Absolute,
@@ -297,8 +319,8 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
         .with_children(|p| {
             p.spawn((
                 Node {
-                    width: px(465),
-                    padding: UiRect::all(px(34)),
+                    width: px(500),
+                    padding: UiRect::all(px(32)),
                     align_items: AlignItems::Center,
                     border: UiRect::all(px(2)),
                     border_radius: BorderRadius::all(px(17)),
@@ -311,20 +333,52 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                 p.spawn((Label::OverlayTitle, text_label("", &fonts.title, 40., INK)));
                 p.spawn((
                     Label::OverlayCopy,
-                    text_label("", &fonts.body, 19., MUTED),
+                    text_label("", &fonts.body, 18., MUTED),
                     TextLayout::justify(Justify::Center),
                 ));
+                p.spawn((
+                    Show::Finished,
+                    Node {
+                        column_gap: px(22),
+                        margin: UiRect::vertical(px(4)),
+                        ..default()
+                    },
+                ))
+                .with_children(|p| {
+                    for i in 0..3 {
+                        p.spawn(Node {
+                            align_items: AlignItems::Center,
+                            ..column(6.)
+                        })
+                        .with_children(|p| {
+                            p.spawn((
+                                StarSlot(i),
+                                Node {
+                                    width: px(34),
+                                    height: px(34),
+                                    border_radius: BorderRadius::MAX,
+                                    ..default()
+                                },
+                                BackgroundColor(LINE),
+                            ));
+                            p.spawn((
+                                Label::Star(i),
+                                text_label("", &fonts.body, 14., MUTED),
+                                TextLayout::justify(Justify::Center),
+                            ));
+                        });
+                    }
+                });
                 p.spawn(Node {
-                    column_gap: px(10),
-                    margin: UiRect::top(px(7)),
+                    column_gap: px(9),
+                    margin: UiRect::top(px(6)),
                     ..default()
                 })
                 .with_children(|p| {
-                    p.spawn((button(Action::Pause), ResumeButton))
-                        .with_children(|p| {
-                            p.spawn(text_label("Weiterspielen", &fonts.body, 17., INK));
-                        });
-                    toolbar_button(p, &fonts, Action::Restart, "Neu beginnen", None);
+                    toolbar_button(p, &fonts, Action::Pause, "Weiterspielen", None)
+                        .insert(Show::Paused);
+                    toolbar_button(p, &fonts, Action::Restart, "", Some(Label::Restart));
+                    toolbar_button(p, &fonts, Action::Next, "Nächster Garten", None);
                 });
             });
         });
@@ -339,23 +393,143 @@ pub fn scale(window: Single<&Window, With<PrimaryWindow>>, mut scale: ResMut<UiS
     }
 }
 
+/// Minutes and seconds, like 1:05.
+fn clock(seconds: f32) -> String {
+    let s = seconds.max(0.) as u32;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+fn texts(label: Label, g: &Garden, online: &Online) -> String {
+    let level = g.level();
+    let pc = g.percent();
+    let has_flowers = !level.flowers.is_empty();
+    let flowers = g
+        .cells
+        .iter()
+        .filter(|c| c.kind == CellKind::Flower)
+        .count();
+    match label {
+        Label::Level => format!("Gartenauftrag {}  /  {}", g.level + 1, level.name),
+        Label::Grass => format!("Wiese  {pc} / {} %", level.goal),
+        Label::Weeds => {
+            let brambles = level.weeds.iter().any(|w| w.kind == WeedKind::Bramble);
+            let thistles = level.weeds.iter().any(|w| w.kind == WeedKind::Thistle);
+            let name = match (brambles, thistles) {
+                (true, false) => "Brombeeren",
+                (false, true) => "Disteln",
+                _ => "Unkraut",
+            };
+            format!("{name}  {} / {}", g.cleared(), level.weeds.len())
+        }
+        Label::Flowers => format!("Blumen  {} / {flowers}", flowers - g.flowers_eaten),
+        Label::Time => format!("Zeit  {} / {}", clock(g.time), clock(level.par)),
+        Label::Online => match online.mode {
+            Mode::Offline => "Einladen",
+            Mode::Creating | Mode::Joining => "Verbinde …",
+            Mode::Hosting { .. } | Mode::Guest { .. } => "Verlassen",
+        }
+        .into(),
+        Label::Mode => if g.coop { "Solo" } else { "Koop" }.into(),
+        Label::Sound => if g.sound { "Ton an" } else { "Ton aus" }.into(),
+        Label::Hint => {
+            if let Some(notice) = online.notice() {
+                return notice.into();
+            }
+            if online.plays().is_none() && online.mode != Mode::Offline {
+                return match online.mode {
+                    Mode::Creating => "Steam bereitet die Einladung vor …",
+                    Mode::Joining => "Du trittst dem Garten deines Freundes bei …",
+                    Mode::Guest { .. } => "Verbinde mit deinem Freund …",
+                    _ => "Warte auf deinen Freund …",
+                }
+                .into();
+            }
+            if g.goal_reached() && !g.finished {
+                return format!("Geschafft! Enter beendet, {CLEAN_PERCENT} % geben einen Stern.");
+            }
+            let goat_busy = !g.weeds_cleared();
+            if g.coop {
+                level.sheep_tip
+            } else if g.active == Kind::Goat && goat_busy {
+                level.goat_tip
+            } else if g.active == Kind::Goat && level.weeds.is_empty() {
+                "Die Ziege hat hier frei. Wechsle zum Schaf."
+            } else if g.active == Kind::Goat {
+                "Alles abgeknabbert. Jetzt ist das Schaf dran."
+            } else if g.lane.is_some() {
+                "Das Schaf folgt seiner Bahn."
+            } else {
+                level.sheep_tip
+            }
+            .into()
+        }
+        Label::Controls if online.plays().is_some() => format!(
+            "Online mit {}  ·  Du bist {}  ·  WASD, Pfeile oder Ziel anklicken",
+            online.friend.as_deref().unwrap_or("deinem Freund"),
+            if online.is_guest() {
+                "die Ziege"
+            } else {
+                "das Schaf"
+            },
+        ),
+        Label::Controls => if g.coop {
+            "Schaf: WASD + Leertaste    ·    Ziege: Pfeile + Strg rechts"
+        } else {
+            "WASD, Pfeile oder Ziel anklicken    ·    Tab wechselt das Tier"
+        }
+        .into(),
+        Label::Trick => if g.coop || g.active == Kind::Sheep {
+            if g.lane.is_some() {
+                "Leertaste · Bahn stoppen"
+            } else {
+                "Leertaste · Bahn halten"
+            }
+        } else {
+            "Leertaste · Springen"
+        }
+        .into(),
+        Label::OverlayTitle => if g.finished {
+            "Auftrag erfüllt!"
+        } else {
+            "Weidepause"
+        }
+        .into(),
+        Label::OverlayCopy if g.finished => {
+            let flowers_note = match (has_flowers, g.flowers_eaten) {
+                (false, _) => String::new(),
+                (true, 0) => " Keine Blume gefressen.".into(),
+                (true, 1) => " Eine Blume gefressen.".into(),
+                (true, n) => format!(" {n} Blumen gefressen."),
+            };
+            format!(
+                "{}: {pc} % gemäht in {}.{flowers_note}",
+                level.name,
+                clock(g.time)
+            )
+        }
+        Label::OverlayCopy => "Schaf und Ziege warten im Garten.".into(),
+        Label::Restart => if g.finished {
+            "Nochmal"
+        } else {
+            "Neu beginnen"
+        }
+        .into(),
+        Label::Star(0) => "Geschafft".into(),
+        Label::Star(1) => format!("Unter {}", clock(level.par)),
+        Label::Star(_) if has_flowers => format!("{CLEAN_PERCENT} % gemäht,\nBlumen heil"),
+        Label::Star(_) => format!("{CLEAN_PERCENT} % gemäht"),
+    }
+}
+
 // Bevy systems take one parameter per resource or query they touch.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn refresh(
     g: Res<Garden>,
     online: Res<Online>,
-    mut texts: Query<(&Label, &mut Text)>,
-    mut overlays: Query<&mut Node, (With<Overlay>, Without<ProgressBar>, Without<ResumeButton>)>,
-    mut resume: Query<&mut Node, (With<ResumeButton>, Without<ProgressBar>)>,
-    mut progress: Query<&mut Node, With<ProgressBar>>,
-    mut toolbar: Query<
-        (&Action, &mut Node),
-        (
-            Without<Overlay>,
-            Without<ResumeButton>,
-            Without<ProgressBar>,
-        ),
-    >,
+    mut labels: Query<(&Label, &mut Text)>,
+    mut shown: Query<(&Show, &mut Node), Without<ProgressBar>>,
+    mut progress: Query<&mut Node, (With<ProgressBar>, Without<Show>)>,
+    mut stars: Query<(&StarSlot, &mut BackgroundColor), Without<Action>>,
     mut buttons: Query<(
         &Action,
         &Hovered,
@@ -364,127 +538,43 @@ pub fn refresh(
         &mut BorderColor,
     )>,
 ) {
-    let pc = g.percent();
-    for (label, mut t) in &mut texts {
-        let value = match label {
-            Label::Grass => format!("Wiese   {pc} / {GOAL_PERCENT} %"),
-            Label::Berries => format!("Brombeeren   {} / 3", g.cleared()),
-            Label::Online => match online.mode {
-                Mode::Offline => "Freund einladen",
-                Mode::Creating | Mode::Joining => "Verbinde …",
-                Mode::Hosting { .. } | Mode::Guest { .. } => "Online beenden",
-            }
-            .into(),
-            Label::Mode => if g.coop {
-                "Zum Solospiel"
-            } else {
-                "Koop starten"
-            }
-            .into(),
-            Label::Sound => if g.sound { "Ton an" } else { "Ton aus" }.into(),
-            Label::Hint if online.notice().is_some() => online.notice().unwrap_or_default().into(),
-            Label::Hint if online.plays().is_none() && online.mode != Mode::Offline => {
-                match online.mode {
-                    Mode::Creating => "Steam bereitet die Einladung vor …",
-                    Mode::Joining => "Du trittst dem Garten deines Freundes bei …",
-                    Mode::Guest { .. } => "Verbinde mit deinem Freund …",
-                    _ => "Warte auf deinen Freund …",
-                }
-                .into()
-            }
-            Label::Hint => if g.coop {
-                "Gemeinsam auf der Obstwiese"
-            } else if g.active == Kind::Goat && g.cleared() < 3 {
-                "Knabbere die drei Brombeerranken am Tor ab."
-            } else if g.active == Kind::Goat {
-                "Der Durchgang zur Obstwiese ist frei."
-            } else if g.lane.is_some() {
-                "Das Schaf folgt seiner Bahn."
-            } else {
-                "Grase eine Bahn durch das hohe Gras."
-            }
-            .into(),
-            Label::Controls if online.plays().is_some() => format!(
-                "Online mit {}  ·  Du bist {}  ·  WASD, Pfeile oder Ziel anklicken",
-                online.friend.as_deref().unwrap_or("deinem Freund"),
-                if online.is_guest() {
-                    "die Ziege"
-                } else {
-                    "das Schaf"
-                },
-            ),
-            Label::Controls => if g.coop {
-                "Schaf: WASD + Leertaste    ·    Ziege: Pfeile + Strg rechts"
-            } else {
-                "WASD, Pfeile oder Ziel anklicken    ·    Tab wechselt das Tier"
-            }
-            .into(),
-            Label::Trick => if g.coop || g.active == Kind::Sheep {
-                if g.lane.is_some() {
-                    "Leertaste · Bahn stoppen"
-                } else {
-                    "Leertaste · Bahn halten"
-                }
-            } else {
-                "Leertaste · Springen"
-            }
-            .into(),
-            Label::OverlayTitle => if g.finished {
-                "Die Wiese ist bereit!"
-            } else {
-                "Weidepause"
-            }
-            .into(),
-            Label::OverlayCopy => {
-                if g.finished {
-                    format!(
-                        "{pc} % gemäht, alle drei Ranken abgeknabbert. Das Picknick kann beginnen."
-                    )
-                } else {
-                    "Schaf und Ziege warten im Garten.".into()
-                }
-            }
-        };
+    for (label, mut t) in &mut labels {
+        let value = texts(*label, &g, &online);
         if t.0 != value {
             t.0 = value;
         }
     }
-    for mut n in &mut overlays {
-        let style = if g.paused || g.finished {
+    let level = g.level();
+    for (show, mut n) in &mut shown {
+        let visible = match show {
+            Show::Overlay => g.paused || g.finished,
+            Show::Paused => g.paused && !g.finished,
+            Show::Finished => g.finished,
+            Show::GoalReached => g.goal_reached() && !g.finished && !g.paused,
+            Show::Weeds => !level.weeds.is_empty(),
+            Show::Flowers => !level.flowers.is_empty(),
+            Show::Online => online.available,
+            Show::Mode => online.mode == Mode::Offline,
+        };
+        let style = if visible {
             Display::Flex
         } else {
             Display::None
         };
-        if n.display != style {
-            n.display = style;
-        }
-    }
-    for mut n in &mut resume {
-        let style = if g.finished {
-            Display::None
-        } else {
-            Display::Flex
-        };
-        if n.display != style {
-            n.display = style;
-        }
-    }
-    for (action, mut n) in &mut toolbar {
-        let shown = match action {
-            Action::Online => online.available,
-            Action::Mode => online.mode == Mode::Offline,
-            _ => continue,
-        };
-        let style = if shown { Display::Flex } else { Display::None };
         if n.display != style {
             n.display = style;
         }
     }
     for mut n in &mut progress {
-        let width = percent((pc as f32 / GOAL_PERCENT as f32 * 100.).min(100.));
+        let width = percent((g.percent() as f32 / level.goal as f32 * 100.).min(100.));
         if n.width != width {
             n.width = width;
         }
+    }
+    let earned = g.stars();
+    for (slot, mut bg) in &mut stars {
+        let lit = [earned.done, earned.fast, earned.clean][slot.0];
+        bg.set_if_neq(BackgroundColor(if lit { CLAY } else { LINE }));
     }
     for (action, hovered, pressed, mut bg, mut border) in &mut buttons {
         let selected = (*action == Action::Sheep && (g.coop || g.active == Kind::Sheep))
@@ -497,7 +587,12 @@ pub fn refresh(
             PAPER
         };
         bg.set_if_neq(BackgroundColor(base));
-        border.set_if_neq(BorderColor::all(if selected { CLAY } else { LINE }));
+        let edge = if selected || *action == Action::Finish {
+            CLAY
+        } else {
+            LINE
+        };
+        border.set_if_neq(BorderColor::all(edge));
     }
 }
 
@@ -514,5 +609,25 @@ mod tests {
         app.world_mut().trigger(Activate { entity: pause });
         app.world_mut().trigger(Activate { entity: label });
         assert_eq!(app.world().resource::<Clicked>().0, vec![Action::Pause]);
+    }
+
+    #[test]
+    fn every_label_has_text_in_every_garden() {
+        let online = Online::default();
+        for level in 0..crate::level::LEVELS.len() {
+            let g = Garden::new(level);
+            for label in [
+                Label::Level,
+                Label::Grass,
+                Label::Time,
+                Label::Hint,
+                Label::Controls,
+                Label::Trick,
+                Label::Star(2),
+            ] {
+                assert!(!texts(label, &g, &online).is_empty());
+            }
+        }
+        assert_eq!(clock(65.4), "1:05");
     }
 }

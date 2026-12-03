@@ -1,12 +1,20 @@
+use crate::level::{HALF, LEVELS, Level, WeedKind};
 use bevy::prelude::*;
 
-pub const GOAL_PERCENT: usize = 80;
-pub const BERRIES: [Vec2; 3] = [Vec2::new(0., -0.92), Vec2::ZERO, Vec2::new(0., 0.92)];
-const HALF_WIDTH: f32 = 9.68;
-const HALF_DEPTH: f32 = 5.47;
-const WALL_EDGE: f32 = 0.73;
-const GAP_HALF: f32 = 1.24;
 const JUMP_TIME: f32 = 0.76;
+/// The goat clears a low wall while higher than this.
+const JUMP_CLEAR: f32 = 0.46;
+/// Grass keeps this far from wall stones.
+const WALL_MARGIN: f32 = 0.1;
+/// The sheep's mouth sits this far in front of it and bites this far around.
+const MUZZLE: f32 = 0.43;
+const BITE: f32 = 0.86;
+/// Tall grass takes its second bite only after this rest, so one quick pass is one bite.
+const TALL_REST: f32 = 0.8;
+/// A sprinkler warns this many seconds before it starts.
+const SPRINKLER_WARNING: f32 = 1.;
+/// The share of the lawn that earns the clean star.
+pub const CLEAN_PERCENT: usize = 95;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -41,7 +49,7 @@ pub struct Animal {
 }
 
 impl Animal {
-    fn new(pos: Vec2, facing: Vec2) -> Self {
+    fn new((pos, facing): (Vec2, Vec2)) -> Self {
         Self {
             pos,
             facing: facing.normalize(),
@@ -60,13 +68,56 @@ impl Animal {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CellKind {
+    Grass,
+    /// Needs two bites.
+    Tall,
+    /// Must not be eaten.
+    Flower,
+}
+
 pub struct Cell {
     pub pos: Vec2,
-    pub cut: bool,
+    pub kind: CellKind,
+    /// Bites until mown, or until eaten for a flower.
+    pub bites: u8,
+    rest: f32,
+}
+
+impl Cell {
+    fn new(pos: Vec2, kind: CellKind) -> Self {
+        Self {
+            pos,
+            kind,
+            bites: if kind == CellKind::Tall { 2 } else { 1 },
+            rest: 0.,
+        }
+    }
+
+    pub fn cut(&self) -> bool {
+        self.bites == 0
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Spray {
+    Off,
+    /// About to start.
+    Soon,
+    On,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Stars {
+    pub done: bool,
+    pub fast: bool,
+    pub clean: bool,
 }
 
 #[derive(Resource)]
 pub struct Garden {
+    pub level: usize,
     pub animals: [Animal; 2],
     pub active: Kind,
     pub coop: bool,
@@ -74,56 +125,63 @@ pub struct Garden {
     pub finished: bool,
     pub sound: bool,
     pub cells: Vec<Cell>,
+    /// Mown lawn cells. Flowers are not lawn.
     pub cut: usize,
-    pub brambles: [f32; 3],
+    pub lawn: usize,
+    pub flowers_eaten: usize,
+    /// What is left of each weed of the level: 1 untouched, 0 eaten.
+    pub weeds: Vec<f32>,
     pub lane: Option<Vec2>,
-}
-
-fn in_flowerbed(p: Vec2) -> bool {
-    [
-        (-9.05, 4.5, 0.78),
-        (5.5, -1.55, 0.90),
-        (1.57, 4.8, 0.69),
-        (-1.7, -4.67, 0.68),
-    ]
-    .iter()
-    .any(|&(x, z, r)| p.distance_squared(Vec2::new(x, z)) < r * r)
-}
-
-// Trunks and garden furniture have the same footprints as the Blender scene.
-fn solid_prop(p: Vec2) -> bool {
-    [
-        (-8.57, -4.63, 0.69),
-        (7.51, -4.26, 0.78),
-        (9., -2.92, 0.58),
-        (8.47, 4.32, 0.56),
-        (2.12, -4.85, 0.29),
-        (3.72, -4.85, 0.29),
-    ]
-    .iter()
-    .any(|&(x, z, r)| p.distance_squared(Vec2::new(x, z)) < r * r)
-        || ((p.x + 8.60).abs() < 1.05 && (p.y + 3.48).abs() < 0.65)
+    /// Seconds played, pauses not counted.
+    pub time: f32,
 }
 
 impl Default for Garden {
     fn default() -> Self {
+        Self::new(0)
+    }
+}
+
+#[derive(Default)]
+pub struct Harvest {
+    pub grass: Option<Vec2>,
+    pub flower: Option<Vec2>,
+    pub weed: Option<Vec2>,
+    pub won: bool,
+}
+
+impl Garden {
+    pub fn new(level: usize) -> Self {
+        let def = &LEVELS[level];
         let mut cells = Vec::new();
         for row in 0..12 {
             for col in 0..22 {
-                let x = (col as f32 - 10.5) * 0.87;
-                let z = (row as f32 - 5.5) * 0.87;
-                let p = Vec2::new(x, z);
-                let picnic = x > 6.7 && z > 3.48;
-                if x.abs() > 0.83 && !solid_prop(p) && !in_flowerbed(p) && !picnic {
-                    cells.push(Cell { pos: p, cut: false });
+                let p = Vec2::new((col as f32 - 10.5) * 0.87, (row as f32 - 5.5) * 0.87);
+                let blocked = def
+                    .walls
+                    .iter()
+                    .any(|w| w.body.grown(WALL_MARGIN).contains(p))
+                    || def.trees.iter().any(|c| c.contains(p))
+                    || def.blocks.iter().any(|r| r.contains(p))
+                    || def.beds.iter().any(|c| c.contains(p))
+                    || def.bare.iter().any(|r| r.contains(p));
+                if blocked {
+                    continue;
                 }
+                let kind = if def.flowers.iter().any(|c| c.contains(p)) {
+                    CellKind::Flower
+                } else if def.tall.iter().any(|r| r.contains(p)) {
+                    CellKind::Tall
+                } else {
+                    CellKind::Grass
+                };
+                cells.push(Cell::new(p, kind));
             }
         }
+        let lawn = cells.iter().filter(|c| c.kind != CellKind::Flower).count();
         Self {
-            animals: [
-                Animal::new(Vec2::new(-5.65, 1.5), Vec2::new(0.7, 1.)),
-                Animal::new(Vec2::new(-2.2, -0.55), Vec2::new(-0.45, 1.)),
-            ],
+            level,
+            animals: def.spawns.map(Animal::new),
             active: Kind::Sheep,
             coop: false,
             paused: false,
@@ -131,35 +189,82 @@ impl Default for Garden {
             sound: true,
             cells,
             cut: 0,
-            brambles: [1.; 3],
+            lawn,
+            flowers_eaten: 0,
+            weeds: vec![1.; def.weeds.len()],
             lane: None,
+            time: 0.,
         }
     }
-}
 
-#[derive(Default)]
-pub struct Harvest {
-    pub grass: Option<Vec2>,
-    pub berry: Option<Vec2>,
-    pub won: bool,
-}
+    pub fn level(&self) -> &'static Level {
+        &LEVELS[self.level]
+    }
 
-impl Garden {
+    /// Starts this garden over, keeping the player's mode and sound.
     pub fn reset(&mut self) {
+        self.switch_level(self.level);
+    }
+
+    pub fn switch_level(&mut self, level: usize) {
         let (coop, sound) = (self.coop, self.sound);
         *self = Self {
             coop,
             sound,
-            ..Self::default()
+            ..Self::new(level)
         };
     }
 
+    pub fn next_level(&mut self) {
+        self.switch_level((self.level + 1) % LEVELS.len());
+    }
+
+    /// Weeds eaten so far.
     pub fn cleared(&self) -> usize {
-        self.brambles.iter().filter(|v| **v <= 0.).count()
+        self.weeds.iter().filter(|w| **w <= 0.).count()
+    }
+
+    pub fn weeds_cleared(&self) -> bool {
+        self.weeds.iter().all(|w| *w <= 0.)
     }
 
     pub fn percent(&self) -> usize {
-        self.cut * 100 / self.cells.len()
+        (self.cut * 100).checked_div(self.lawn).unwrap_or(100)
+    }
+
+    /// The job is done: the player may finish now or keep mowing for the clean star.
+    pub fn goal_reached(&self) -> bool {
+        self.weeds_cleared() && self.percent() >= self.level().goal
+    }
+
+    /// Ends the garden if the job is done. Returns whether it ended.
+    pub fn finish(&mut self) -> bool {
+        if self.finished || self.paused || !self.goal_reached() {
+            return false;
+        }
+        self.finished = true;
+        self.lane = None;
+        true
+    }
+
+    pub fn stars(&self) -> Stars {
+        Stars {
+            done: self.finished,
+            fast: self.time <= self.level().par,
+            clean: self.flowers_eaten == 0 && self.percent() >= CLEAN_PERCENT,
+        }
+    }
+
+    pub fn spray(&self, sprinkler: usize) -> Spray {
+        let s = &self.level().sprinklers[sprinkler];
+        let t = (self.time + s.phase).rem_euclid(s.period);
+        if t < s.on {
+            Spray::On
+        } else if t > s.period - SPRINKLER_WARNING {
+            Spray::Soon
+        } else {
+            Spray::Off
+        }
     }
 
     pub fn command(&mut self, kind: Kind) {
@@ -179,45 +284,84 @@ impl Garden {
         }
     }
 
-    pub fn route_to(&self, kind: Kind, target: Vec2) -> Vec<Vec2> {
-        use std::collections::VecDeque;
-        const COLS: usize = 47;
-        const ROWS: usize = 27;
-        const STEP: f32 = 0.42;
-        let start = self.animals[kind.index()].pos;
-        let gate_open = self.cleared() == BERRIES.len();
-        let passable = |p: Vec2| {
-            p.x.abs() <= HALF_WIDTH
-                && p.y.abs() <= HALF_DEPTH
-                && !solid_prop(p)
-                && (p.x.abs() >= WALL_EDGE || (gate_open && p.y.abs() < GAP_HALF))
+    fn gate_open(&self, wall: usize) -> bool {
+        let Some(gap) = self.level().walls[wall].gap else {
+            return true;
         };
-        let clear_line = |from: Vec2, to: Vec2| {
-            let steps = (from.distance(to) / 0.10).ceil().max(1.0) as usize;
-            (1..=steps).all(|s| passable(from.lerp(to, s as f32 / steps as f32)))
-        };
-        if clear_line(start, target) {
-            return vec![target];
-        }
+        let weeds = self.level().weeds.iter().zip(&self.weeds);
+        weeds
+            .filter(|(w, _)| w.kind == WeedKind::Bramble && gap.contains(w.spot.pos))
+            .all(|(_, left)| *left <= 0.)
+    }
 
-        let position =
-            |id: usize| Vec2::new((id % COLS) as f32 - 23.0, (id / COLS) as f32 - 13.0) * STEP;
+    /// Everything that stops `kind` at `p`, as (obstacle id, how deep `p` is inside it).
+    /// Running sprinklers count only with `wet`, since they stop again soon.
+    fn blockers(&self, kind: Kind, height: f32, p: Vec2, wet: bool) -> Vec<(usize, f32)> {
+        let level = self.level();
+        let mut found = Vec::new();
+        for (i, wall) in level.walls.iter().enumerate() {
+            if !wall.body.contains(p) {
+                continue;
+            }
+            let blocks = match wall.gap {
+                Some(gap) if gap.contains(p) => !self.gate_open(i),
+                _ => !(kind == Kind::Goat && height > JUMP_CLEAR),
+            };
+            if blocks {
+                found.push((i, wall.body.depth(p)));
+            }
+        }
+        let solids = level.trees.iter().map(|c| c.depth(p));
+        let solids = solids.chain(level.blocks.iter().map(|r| r.depth(p)));
+        for (i, depth) in solids.enumerate() {
+            if depth > 0. {
+                found.push((1000 + i, depth));
+            }
+        }
+        if kind == Kind::Sheep {
+            for (i, (weed, left)) in level.weeds.iter().zip(&self.weeds).enumerate() {
+                if weed.kind == WeedKind::Thistle && *left > 0. && weed.spot.contains(p) {
+                    found.push((2000 + i, weed.spot.depth(p)));
+                }
+            }
+            for (i, s) in level.sprinklers.iter().enumerate() {
+                if wet && self.spray(i) == Spray::On && s.spot.contains(p) {
+                    found.push((3000 + i, s.spot.depth(p)));
+                }
+            }
+        }
+        found
+    }
+
+    /// Where routes may lead. Sprinklers are ignored: by the time the animal arrives they may be off.
+    fn passable(&self, kind: Kind, p: Vec2) -> bool {
+        p.x.abs() <= HALF.x && p.y.abs() <= HALF.y && self.blockers(kind, 0., p, false).is_empty()
+    }
+
+    /// Nothing may move deeper into what blocks it. An animal that ends up inside anyway (a goat
+    /// landing on a wall, a sheep caught by a sprinkler) can always walk back out.
+    fn can_move(&self, kind: Kind, height: f32, from: Vec2, to: Vec2) -> bool {
+        let before = self.blockers(kind, height, from, true);
+        self.blockers(kind, height, to, true)
+            .iter()
+            .all(|(id, depth)| before.iter().any(|(was, deep)| was == id && depth < deep))
+    }
+
+    /// Breadth-first search over a coarse grid of walkable points, starting next to `start`.
+    /// Returns the start point and the predecessor of every point it reached.
+    fn flood(&self, kind: Kind, start: Vec2) -> (usize, Vec<usize>) {
         let source = (0..COLS * ROWS)
-            .filter(|&id| passable(position(id)))
+            .filter(|&id| self.passable(kind, grid_point(id)))
             .min_by(|&a, &b| {
-                position(a)
+                grid_point(a)
                     .distance_squared(start)
-                    .total_cmp(&position(b).distance_squared(start))
+                    .total_cmp(&grid_point(b).distance_squared(start))
             })
-            .expect("the orchard contains walkable ground");
+            .expect("every garden has walkable ground");
         let mut previous = vec![usize::MAX; COLS * ROWS];
         previous[source] = source;
-        let mut queue = VecDeque::from([source]);
-        let mut closest = source;
+        let mut queue = std::collections::VecDeque::from([source]);
         while let Some(id) = queue.pop_front() {
-            if position(id).distance_squared(target) < position(closest).distance_squared(target) {
-                closest = id;
-            }
             for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
                 let x = (id % COLS) as isize + dx;
                 let z = (id / COLS) as isize + dz;
@@ -225,20 +369,41 @@ impl Garden {
                     continue;
                 }
                 let next = z as usize * COLS + x as usize;
-                if previous[next] == usize::MAX && passable(position(next)) {
+                if previous[next] == usize::MAX && self.passable(kind, grid_point(next)) {
                     previous[next] = id;
                     queue.push_back(next);
                 }
             }
         }
+        (source, previous)
+    }
+
+    pub fn route_to(&self, kind: Kind, target: Vec2) -> Vec<Vec2> {
+        let start = self.animals[kind.index()].pos;
+        let clear_line = |from: Vec2, to: Vec2| {
+            let steps = (from.distance(to) / 0.10).ceil().max(1.0) as usize;
+            (1..=steps).all(|s| self.passable(kind, from.lerp(to, s as f32 / steps as f32)))
+        };
+        if clear_line(start, target) {
+            return vec![target];
+        }
+        let (source, previous) = self.flood(kind, start);
+        let closest = (0..COLS * ROWS)
+            .filter(|&id| previous[id] != usize::MAX)
+            .min_by(|&a, &b| {
+                grid_point(a)
+                    .distance_squared(target)
+                    .total_cmp(&grid_point(b).distance_squared(target))
+            })
+            .unwrap_or(source);
         // Keep the list in reverse so a completed waypoint can be popped without shifting it.
         let mut route = Vec::new();
-        if clear_line(position(closest), target) {
+        if clear_line(grid_point(closest), target) {
             route.push(target);
         }
         let mut id = closest;
         while id != source {
-            let p = position(id);
+            let p = grid_point(id);
             if route.len() >= 2 && clear_line(p, route[route.len() - 2]) {
                 route.pop();
             }
@@ -251,28 +416,24 @@ impl Garden {
         route
     }
 
+    /// Where a sheep caught in a running sprinkler runs to.
+    fn flee(&self, p: Vec2) -> Option<Vec2> {
+        let level = self.level();
+        (0..level.sprinklers.len())
+            .find(|&i| self.spray(i) == Spray::On && level.sprinklers[i].spot.contains(p))
+            .map(|i| (p - level.sprinklers[i].spot.pos).normalize_or(Vec2::X))
+    }
+
     fn walk(&mut self, kind: Kind, dir: Vec2, dt: f32) {
-        let gate_open = self.cleared() == BERRIES.len();
-        let a = &mut self.animals[kind.index()];
+        let mut a = self.animals[kind.index()].clone();
         let speed = if kind == Kind::Goat { 4.65 } else { 4.05 };
         a.jump_left = (a.jump_left - dt).max(0.);
         a.nibble = (a.nibble - dt).max(0.);
         let start = a.pos;
         let delta = dir.clamp_length_max(1.) * speed * dt;
         for shift in [Vec2::new(delta.x, 0.), Vec2::new(0., delta.y)] {
-            let p = (a.pos + shift).clamp(
-                Vec2::new(-HALF_WIDTH, -HALF_DEPTH),
-                Vec2::new(HALF_WIDTH, HALF_DEPTH),
-            );
-            let closed = !gate_open || p.y.abs() >= GAP_HALF;
-            let jumping_wall = kind == Kind::Goat && a.height() > 0.46 && p.y.abs() > GAP_HALF;
-            if p.x.abs() < WALL_EDGE && closed && !jumping_wall {
-                // A goat landing astride the wall can always step back off it.
-                if a.pos.x.abs() >= WALL_EDGE || p.x.abs() <= a.pos.x.abs() {
-                    continue;
-                }
-            }
-            if !solid_prop(p) {
+            let p = (a.pos + shift).clamp(-HALF, HALF);
+            if self.can_move(kind, a.height(), a.pos, p) {
                 a.pos = p;
             }
         }
@@ -285,6 +446,7 @@ impl Garden {
         if kind == Kind::Sheep && self.lane.is_some() && distance < delta.length() * 0.45 {
             self.lane = None;
         }
+        self.animals[kind.index()] = a;
     }
 
     pub fn tick(&mut self, dt: f32, sheep_input: Vec2, goat_input: Vec2) -> Harvest {
@@ -293,70 +455,118 @@ impl Garden {
             return harvest;
         }
         let dt = dt.min(0.05);
+        self.time += dt;
         if let Some(lane) = self.lane
             && sheep_input.length_squared() > 0.
             && lane.dot(sheep_input.normalize()) < 0.94
         {
             self.lane = None;
         }
-        self.walk(Kind::Sheep, self.lane.unwrap_or(sheep_input), dt);
+        let mut sheep_dir = self.lane.unwrap_or(sheep_input);
+        if let Some(away) = self.flee(self.animals[0].pos) {
+            sheep_dir = away;
+            self.lane = None;
+        }
+        self.walk(Kind::Sheep, sheep_dir, dt);
         self.walk(Kind::Goat, goat_input, dt);
+
         let sheep = &mut self.animals[0];
-        let muzzle = sheep.pos + sheep.facing * 0.43;
+        let muzzle = sheep.pos + sheep.facing * MUZZLE;
         for cell in &mut self.cells {
-            if !cell.cut && cell.pos.distance_squared(muzzle) < 0.86 * 0.86 {
-                cell.cut = true;
-                self.cut += 1;
-                sheep.nibble = 0.25;
+            cell.rest = (cell.rest - dt).max(0.);
+            if cell.bites == 0 || cell.rest > 0. || cell.pos.distance_squared(muzzle) >= BITE * BITE
+            {
+                continue;
+            }
+            cell.bites -= 1;
+            cell.rest = TALL_REST;
+            sheep.nibble = 0.25;
+            if cell.kind == CellKind::Flower {
+                self.flowers_eaten += 1;
+                harvest.flower = Some(cell.pos);
+            } else {
+                if cell.bites == 0 {
+                    self.cut += 1;
+                }
                 harvest.grass = Some(cell.pos);
             }
         }
+
+        let level = &LEVELS[self.level];
         let goat = &mut self.animals[1];
         if goat.height() < 0.25
-            && let Some((idx, _)) = BERRIES
+            && let Some((i, _)) = level
+                .weeds
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| self.brambles[*i] > 0.)
-                .map(|(i, p)| (i, p.distance_squared(goat.pos)))
-                .filter(|(_, d)| *d < 1.43 * 1.43)
+                .filter(|(i, w)| self.weeds[*i] > 0. && w.spot.pos.distance(goat.pos) < w.reach)
+                .map(|(i, w)| (i, w.spot.pos.distance_squared(goat.pos)))
                 .min_by(|a, b| a.1.total_cmp(&b.1))
         {
-            self.brambles[idx] = (self.brambles[idx] - dt / 0.74).max(0.);
+            self.weeds[i] = (self.weeds[i] - dt / level.weeds[i].chew).max(0.);
             goat.nibble = 0.15;
-            if self.brambles[idx] <= 0. {
-                harvest.berry = Some(BERRIES[idx]);
+            if self.weeds[i] <= 0. {
+                harvest.weed = Some(level.weeds[i].spot.pos);
             }
         }
-        if self.cleared() == BERRIES.len() && self.percent() >= GOAL_PERCENT {
-            self.finished = true;
-            self.lane = None;
+        // Mowing every last blade ends the garden by itself.
+        if self.cut == self.lawn && self.finish() {
             harvest.won = true;
         }
         harvest
     }
 }
 
+const COLS: usize = 47;
+const ROWS: usize = 27;
+const STEP: f32 = 0.42;
+
+fn grid_point(id: usize) -> Vec2 {
+    Vec2::new((id % COLS) as f32 - 23.0, (id / COLS) as f32 - 13.0) * STEP
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DT: f32 = 1. / 60.;
+
+    fn run(g: &mut Garden, seconds: f32, sheep: Vec2, goat: Vec2) {
+        for _ in 0..(seconds / DT).round() as usize {
+            g.tick(DT, sheep, goat);
+        }
+    }
+
+    /// Puts the sheep so its mouth is right on `spot`.
+    fn mouth_on(g: &mut Garden, spot: Vec2) {
+        g.animals[0].pos = spot - Vec2::X * MUZZLE;
+        g.animals[0].facing = Vec2::X;
+    }
 
     #[test]
     fn goat_opens_the_same_passage_that_blocks_the_sheep() {
         let mut g = Garden::default();
         g.animals[0].pos = Vec2::new(-1., 0.);
-        for _ in 0..90 {
-            g.tick(1. / 60., Vec2::X, Vec2::ZERO);
-        }
+        run(&mut g, 1.5, Vec2::X, Vec2::ZERO);
         assert!(g.animals[0].pos.x < 0.);
         g.animals[1].pos = Vec2::new(-0.8, 0.);
-        for _ in 0..180 {
-            g.tick(1. / 60., Vec2::ZERO, Vec2::ZERO);
-        }
+        run(&mut g, 3., Vec2::ZERO, Vec2::ZERO);
         assert_eq!(g.cleared(), 3);
-        for _ in 0..40 {
-            g.tick(1. / 60., Vec2::X, Vec2::ZERO);
-        }
+        run(&mut g, 0.67, Vec2::X, Vec2::ZERO);
         assert!(g.animals[0].pos.x > 1.);
+    }
+
+    #[test]
+    fn the_goat_jumps_the_wall_but_not_the_brambles() {
+        let jump_from = |z: f32| {
+            let mut g = Garden::default();
+            g.animals[1].pos = Vec2::new(-1.0, z);
+            g.command(Kind::Goat);
+            run(&mut g, 0.8, Vec2::ZERO, Vec2::X);
+            g.animals[1].pos.x
+        };
+        assert!(jump_from(3.) > 0.73, "the goat should clear the wall");
+        assert!(jump_from(0.) < 0., "the goat jumped the brambles");
     }
 
     #[test]
@@ -366,37 +576,62 @@ mod tests {
         g.animals[0].facing = Vec2::NEG_X;
         g.command(Kind::Sheep);
         g.active = Kind::Goat;
-        for _ in 0..240 {
-            g.tick(1. / 60., Vec2::ZERO, Vec2::ZERO);
-        }
+        run(&mut g, 4., Vec2::ZERO, Vec2::ZERO);
         assert!(g.cut > 8 && g.lane.is_none());
-        assert!((g.animals[0].pos.x + HALF_WIDTH).abs() < 0.05);
+        assert!((g.animals[0].pos.x + HALF.x).abs() < 0.05);
     }
 
     #[test]
-    fn both_objectives_are_required_and_reset_preserves_player_preferences() {
+    fn mowing_everything_finishes_and_reset_keeps_player_preferences() {
         let mut g = Garden {
             coop: true,
             sound: false,
             ..Garden::default()
         };
         for c in &mut g.cells {
-            c.cut = true;
+            c.bites = 0;
         }
-        g.cut = g.cells.len();
+        g.cut = g.lawn;
         assert!(!g.tick(0.02, Vec2::ZERO, Vec2::ZERO).won);
-        g.brambles = [0.; 3];
+        g.weeds.fill(0.);
         assert!(g.tick(0.02, Vec2::ZERO, Vec2::ZERO).won);
         g.reset();
         assert!(g.coop && !g.sound && !g.finished && g.cut == 0 && g.cleared() == 0);
+        g.next_level();
+        assert!(g.coop && !g.sound && g.level == 1);
     }
+
+    #[test]
+    fn the_job_is_done_at_the_goal_and_finishing_scores_stars() {
+        let mut g = Garden::default();
+        assert!(!g.finish());
+        g.weeds.fill(0.);
+        let mown = g.lawn * 85 / 100;
+        for cell in &mut g.cells[..mown] {
+            cell.bites = 0;
+        }
+        g.cut = mown;
+        assert!(g.goal_reached() && !g.finished);
+        g.time = 30.;
+        assert!(g.finish());
+        assert!(!g.finish(), "finished twice");
+        assert_eq!(
+            g.stars(),
+            Stars {
+                done: true,
+                fast: true,
+                clean: false
+            }
+        );
+        g.cut = g.lawn;
+        g.time = 999.;
+        assert!(g.stars().clean && !g.stars().fast);
+    }
+
     #[test]
     fn both_animals_can_finish_the_orchard_from_their_spawn_points() {
         fn walk_to(g: &mut Garden, kind: Kind, target: Vec2) {
             for _ in 0..400 {
-                if g.finished {
-                    return;
-                }
                 let delta = target - g.animals[kind.index()].pos;
                 if delta.length() < 0.09 {
                     return;
@@ -412,9 +647,7 @@ mod tests {
         }
         let mut game = Garden::default();
         walk_to(&mut game, Kind::Goat, Vec2::new(-0.88, 0.0));
-        for _ in 0..160 {
-            game.tick(1.0 / 60.0, Vec2::ZERO, Vec2::ZERO);
-        }
+        run(&mut game, 160. * DT, Vec2::ZERO, Vec2::ZERO);
         assert_eq!(game.cleared(), 3);
         for side in [-1.0, 1.0] {
             walk_to(&mut game, Kind::Sheep, Vec2::new(-1.35, 0.0));
@@ -439,15 +672,17 @@ mod tests {
                 walk_to(&mut game, Kind::Sheep, Vec2::new(side * to, z));
             }
         }
-        assert!(game.finished, "Mown area: {}%", game.percent());
+        assert!(game.goal_reached(), "Mown area: {}%", game.percent());
+        assert!(game.finish());
     }
+
     #[test]
     fn click_route_uses_the_opening_and_respects_a_closed_gate() {
         let mut game = Garden::default();
         let target = Vec2::new(6.7, -3.4);
         let closed = game.route_to(Kind::Sheep, target);
         assert!(closed.iter().all(|p| p.x < 0.));
-        game.brambles = [0.; 3];
+        game.weeds.fill(0.);
         let mut path = game.route_to(Kind::Sheep, target);
         for _ in 0..900 {
             let Some(&next) = path.last() else {
@@ -461,5 +696,135 @@ mod tests {
             }
         }
         assert!(path.is_empty() && game.animals[0].pos.distance(target) < 0.2);
+    }
+
+    /// Every garden must be winnable: both animals stand free, the goat reaches every weed, and
+    /// once the weeds are gone the sheep reaches every bit of lawn.
+    #[test]
+    fn every_garden_is_playable() {
+        for (index, level) in LEVELS.iter().enumerate() {
+            let mut g = Garden::new(index);
+            let name = level.name;
+            for kind in [Kind::Sheep, Kind::Goat] {
+                let pos = g.animals[kind.index()].pos;
+                assert!(
+                    g.passable(kind, pos),
+                    "{name}: {kind:?} starts stuck at {pos:?}"
+                );
+            }
+            assert!(g.lawn >= 100, "{name}: only {} lawn cells", g.lawn);
+            let (_, goat_reach) = g.flood(Kind::Goat, g.animals[1].pos);
+            for weed in level.weeds {
+                let reachable = (0..COLS * ROWS).any(|id| {
+                    goat_reach[id] != usize::MAX
+                        && grid_point(id).distance(weed.spot.pos) < weed.reach - 0.05
+                });
+                assert!(
+                    reachable,
+                    "{name}: the goat can't reach the weed at {:?}",
+                    weed.spot.pos
+                );
+            }
+            for wall in level.walls {
+                if let Some(gap) = wall.gap {
+                    let plugged = level.weeds.iter().any(|w| gap.contains(w.spot.pos));
+                    assert!(plugged, "{name}: a wall gap has no brambles");
+                }
+            }
+            g.weeds.fill(0.);
+            let (_, sheep_reach) = g.flood(Kind::Sheep, g.animals[0].pos);
+            for cell in g.cells.iter().filter(|c| c.kind != CellKind::Flower) {
+                let reachable = (0..COLS * ROWS).any(|id| {
+                    sheep_reach[id] != usize::MAX
+                        && grid_point(id).distance(cell.pos) < MUZZLE + BITE - 0.05
+                });
+                assert!(reachable, "{name}: the sheep can't mow {:?}", cell.pos);
+            }
+        }
+    }
+
+    #[test]
+    fn eaten_flowers_cost_the_clean_star_and_are_no_lawn() {
+        let mut g = Garden::new(1);
+        let flower = g
+            .cells
+            .iter()
+            .position(|c| c.kind == CellKind::Flower)
+            .unwrap();
+        let spot = g.cells[flower].pos;
+        mouth_on(&mut g, spot);
+        let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(harvest.flower, Some(spot));
+        assert_eq!((g.flowers_eaten, g.cut), (1, 0));
+        g.cut = g.lawn;
+        assert!(!g.stars().clean);
+    }
+
+    #[test]
+    fn tall_grass_needs_a_second_bite() {
+        let mut g = Garden::new(3);
+        let tall = g
+            .cells
+            .iter()
+            .position(|c| c.kind == CellKind::Tall)
+            .unwrap();
+        let spot = g.cells[tall].pos;
+        mouth_on(&mut g, spot);
+        g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!((g.cells[tall].bites, g.cut), (1, 0));
+        // A quick pass takes one bite, the second comes only after a rest.
+        run(&mut g, 0.5, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(g.cells[tall].bites, 1);
+        run(&mut g, 0.5, Vec2::ZERO, Vec2::ZERO);
+        assert!(g.cells[tall].cut());
+        assert_eq!(g.cut, 1);
+    }
+
+    #[test]
+    fn thistles_stop_the_sheep_until_the_goat_eats_them() {
+        let mut g = Garden::new(2);
+        let thistle = &g.level().weeds[0];
+        let (spot, r) = (thistle.spot.pos, thistle.spot.r);
+        g.animals[0].pos = spot - Vec2::X * (r + 0.3);
+        run(&mut g, 1., Vec2::X, Vec2::ZERO);
+        assert!(
+            g.animals[0].pos.x < spot.x - r + 0.01,
+            "sheep walked into the thistles"
+        );
+        g.animals[1].pos = spot + Vec2::Y * 0.2;
+        run(&mut g, 1.5, Vec2::ZERO, Vec2::ZERO);
+        assert!(g.weeds[0] <= 0.);
+        run(&mut g, 1., Vec2::X, Vec2::ZERO);
+        assert!(
+            g.animals[0].pos.x > spot.x,
+            "sheep still stuck at {:?}",
+            g.animals[0].pos
+        );
+    }
+
+    #[test]
+    fn running_sprinklers_chase_the_sheep_out() {
+        let mut g = Garden::new(4);
+        let s = &g.level().sprinklers[0];
+        let (spot, r) = (s.spot.pos, s.spot.r);
+        assert_eq!(g.spray(0), Spray::On);
+        g.animals[0].pos = spot + Vec2::X * 0.5;
+        run(&mut g, 0.8, Vec2::ZERO, Vec2::ZERO);
+        assert!(
+            g.animals[0].pos.distance(spot) >= r - 0.05,
+            "sheep stayed in the water"
+        );
+        let outside = g.animals[0].pos;
+        run(&mut g, 0.5, (spot - outside).normalize(), Vec2::ZERO);
+        assert!(
+            g.animals[0].pos.distance(spot) >= r - 0.05,
+            "sheep walked into the water"
+        );
+        // Once it stops, the sheep may go in and mow.
+        g.time = s.on + 0.5 * (s.period - s.on) - 0.5;
+        assert_eq!(g.spray(0), Spray::Off);
+        let towards = (spot - g.animals[0].pos).normalize();
+        run(&mut g, 0.4, towards, Vec2::ZERO);
+        assert!(g.animals[0].pos.distance(spot) < r - 1.);
     }
 }

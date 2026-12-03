@@ -3,18 +3,31 @@
 //! The host runs the garden and plays the sheep. The guest plays the goat: it sends its input
 //! to the host and mirrors the garden from the snapshots the host sends back every frame.
 
-use crate::garden::{Animal, BERRIES, Garden, Harvest};
+use crate::{
+    garden::{Animal, CellKind, Garden, Harvest},
+    level::LEVELS,
+};
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     Jump,
     Pause,
     Restart,
+    Finish,
+    Next,
 }
+
+const COMMANDS: [Command; 5] = [
+    Command::Jump,
+    Command::Pause,
+    Command::Restart,
+    Command::Finish,
+    Command::Next,
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToHost {
@@ -35,9 +48,12 @@ pub enum ToGuest {
 pub struct Snapshot {
     /// Counts up with every snapshot, so the guest can drop ones that arrive out of order.
     pub tick: u32,
+    pub level: u8,
+    pub time: f32,
     pub animals: [Animal; 2],
-    pub cut: Vec<bool>,
-    pub brambles: [f32; 3],
+    /// Bites left per cell, 0 to 2.
+    pub bites: Vec<u8>,
+    pub weeds: Vec<f32>,
     pub lane: Option<Vec2>,
     pub paused: bool,
     pub finished: bool,
@@ -47,9 +63,11 @@ impl Snapshot {
     pub fn capture(garden: &Garden, tick: u32) -> Self {
         Self {
             tick,
+            level: garden.level as u8,
+            time: garden.time,
             animals: garden.animals.clone(),
-            cut: garden.cells.iter().map(|c| c.cut).collect(),
-            brambles: garden.brambles,
+            bites: garden.cells.iter().map(|c| c.bites).collect(),
+            weeds: garden.weeds.clone(),
             lane: garden.lane,
             paused: garden.paused,
             finished: garden.finished,
@@ -57,27 +75,45 @@ impl Snapshot {
     }
 
     /// Copies the host's garden into the guest's and reports what changed, so the guest can
-    /// play the same clippings and sounds the host sees.
+    /// play the same clippings and sounds the host sees. Follows the host into another garden.
     pub fn apply(&self, garden: &mut Garden) -> Harvest {
         let mut harvest = Harvest::default();
-        if self.cut.len() != garden.cells.len() {
+        let level = self.level as usize;
+        if level >= LEVELS.len() {
+            return harvest;
+        }
+        if garden.level != level {
+            garden.switch_level(level);
+        }
+        if self.bites.len() != garden.cells.len() || self.weeds.len() != garden.weeds.len() {
             return harvest;
         }
         garden.animals = self.animals.clone();
-        for (cell, &cut) in garden.cells.iter_mut().zip(&self.cut) {
-            if cut && !cell.cut {
-                harvest.grass = Some(cell.pos);
+        for (cell, &bites) in garden.cells.iter_mut().zip(&self.bites) {
+            if bites < cell.bites {
+                match cell.kind {
+                    CellKind::Flower => harvest.flower = Some(cell.pos),
+                    _ => harvest.grass = Some(cell.pos),
+                }
             }
-            cell.cut = cut;
+            cell.bites = bites;
         }
-        garden.cut = self.cut.iter().filter(|c| **c).count();
-        for (i, (old, new)) in garden.brambles.iter().zip(self.brambles).enumerate() {
-            if *old > 0. && new <= 0. {
-                harvest.berry = Some(BERRIES[i]);
+        let eaten = |flower: bool| {
+            let cells = garden.cells.iter();
+            cells
+                .filter(|c| (c.kind == CellKind::Flower) == flower && c.cut())
+                .count()
+        };
+        (garden.cut, garden.flowers_eaten) = (eaten(false), eaten(true));
+        let spots = garden.level().weeds.iter().map(|w| w.spot.pos);
+        for ((old, new), spot) in garden.weeds.iter().zip(&self.weeds).zip(spots) {
+            if *old > 0. && *new <= 0. {
+                harvest.weed = Some(spot);
             }
         }
         harvest.won = self.finished && !garden.finished;
-        garden.brambles = self.brambles;
+        garden.weeds.clone_from(&self.weeds);
+        garden.time = self.time;
         garden.lane = self.lane;
         garden.paused = self.paused;
         garden.finished = self.finished;
@@ -101,14 +137,10 @@ impl ToHost {
                 w.push(INPUT);
                 put_vec2(&mut w, *goat);
             }
-            Self::Command(command) => w.extend([
-                COMMAND,
-                match command {
-                    Command::Jump => 0,
-                    Command::Pause => 1,
-                    Command::Restart => 2,
-                },
-            ]),
+            Self::Command(command) => {
+                let index = COMMANDS.iter().position(|c| c == command).unwrap_or(0);
+                w.extend([COMMAND, index as u8]);
+            }
         }
         w
     }
@@ -118,12 +150,7 @@ impl ToHost {
         let message = match r.u8()? {
             HELLO => Self::Hello { version: r.u8()? },
             INPUT => Self::Input { goat: r.vec2()? },
-            COMMAND => Self::Command(match r.u8()? {
-                0 => Command::Jump,
-                1 => Command::Pause,
-                2 => Command::Restart,
-                _ => return None,
-            }),
+            COMMAND => Self::Command(*COMMANDS.get(r.u8()? as usize)?),
             _ => return None,
         };
         r.0.is_empty().then_some(message)
@@ -138,6 +165,8 @@ impl ToGuest {
             Self::Snapshot(s) => {
                 w.push(SNAPSHOT);
                 w.extend(s.tick.to_le_bytes());
+                w.push(s.level);
+                w.extend(s.time.to_le_bytes());
                 for a in &s.animals {
                     put_vec2(&mut w, a.pos);
                     put_vec2(&mut w, a.facing);
@@ -145,16 +174,14 @@ impl ToGuest {
                         w.extend(v.to_le_bytes());
                     }
                 }
-                w.extend((s.cut.len() as u16).to_le_bytes());
-                for chunk in s.cut.chunks(8) {
-                    w.push(
-                        chunk
-                            .iter()
-                            .rev()
-                            .fold(0, |byte, &cut| byte << 1 | cut as u8),
-                    );
+                // Two bits per cell, four cells per byte.
+                w.extend((s.bites.len() as u16).to_le_bytes());
+                for chunk in s.bites.chunks(4) {
+                    let byte = chunk.iter().rev().fold(0, |byte, &b| byte << 2 | b.min(3));
+                    w.push(byte);
                 }
-                for v in s.brambles {
+                w.push(s.weeds.len() as u8);
+                for v in &s.weeds {
                     w.extend(v.to_le_bytes());
                 }
                 w.push(s.lane.is_some() as u8 | (s.paused as u8) << 1 | (s.finished as u8) << 2);
@@ -172,6 +199,8 @@ impl ToGuest {
             WELCOME => Self::Welcome { version: r.u8()? },
             SNAPSHOT => {
                 let tick = r.u32()?;
+                let level = r.u8()?;
+                let time = r.f32()?;
                 let mut animal = || {
                     Some(Animal {
                         pos: r.vec2()?,
@@ -184,11 +213,11 @@ impl ToGuest {
                 };
                 let animals = [animal()?, animal()?];
                 let cells = r.u16()? as usize;
-                let packed = r.take(cells.div_ceil(8))?;
-                let cut = (0..cells)
-                    .map(|i| packed[i / 8] >> (i % 8) & 1 == 1)
+                let packed = r.take(cells.div_ceil(4))?;
+                let bites = (0..cells)
+                    .map(|i| packed[i / 4] >> (i % 4 * 2) & 3)
                     .collect();
-                let brambles = [r.f32()?, r.f32()?, r.f32()?];
+                let weeds = (0..r.u8()?).map(|_| r.f32()).collect::<Option<_>>()?;
                 let flags = r.u8()?;
                 let lane = if flags & 1 == 1 {
                     Some(r.vec2()?)
@@ -197,9 +226,11 @@ impl ToGuest {
                 };
                 Self::Snapshot(Snapshot {
                     tick,
+                    level,
+                    time,
                     animals,
-                    cut,
-                    brambles,
+                    bites,
+                    weeds,
                     lane,
                     paused: flags & 2 != 0,
                     finished: flags & 4 != 0,
@@ -252,33 +283,42 @@ impl<'a> Reader<'a> {
 mod tests {
     use super::*;
 
+    /// The park has tall grass, so cells with two bites left are in the snapshot too.
     fn busy_garden() -> Garden {
-        let mut g = Garden::default();
+        let mut g = Garden::new(3);
         g.animals[0].pos = Vec2::new(-3.5, 1.25);
         g.animals[1].jump_left = 0.3;
-        g.cells[0].cut = true;
-        g.cells[7].cut = true;
+        g.cells[0].bites = 0;
+        g.cells[7].bites = 0;
         g.cut = 2;
-        g.brambles = [0., 0.4, 1.];
+        g.weeds = vec![0., 0.4];
         g.lane = Some(Vec2::NEG_X);
         g.paused = true;
+        g.time = 12.5;
         g
     }
 
     #[test]
     fn messages_survive_the_round_trip() {
-        for m in [
+        let mut messages = vec![
             ToHost::Hello { version: VERSION },
             ToHost::Input {
                 goat: Vec2::new(0.6, -0.8),
             },
-            ToHost::Command(Command::Jump),
-            ToHost::Command(Command::Restart),
-        ] {
+        ];
+        messages.extend(COMMANDS.map(ToHost::Command));
+        for m in messages {
             assert_eq!(ToHost::decode(&m.encode()), Some(m));
         }
-        let snapshot = ToGuest::Snapshot(Snapshot::capture(&busy_garden(), 41));
-        for m in [ToGuest::Welcome { version: VERSION }, snapshot] {
+        let snapshot = Snapshot::capture(&busy_garden(), 41);
+        assert!(
+            snapshot.bites.contains(&2),
+            "no tall grass in the test garden"
+        );
+        for m in [
+            ToGuest::Welcome { version: VERSION },
+            ToGuest::Snapshot(snapshot),
+        ] {
             assert_eq!(ToGuest::decode(&m.encode()), Some(m));
         }
     }
@@ -301,6 +341,7 @@ mod tests {
             ToHost::decode(&ToGuest::Welcome { version: 1 }.encode()),
             None
         );
+        assert_eq!(ToHost::decode(&[COMMAND, 99]), None);
         let nan = [INPUT]
             .into_iter()
             .chain(f32::NAN.to_le_bytes())
@@ -309,29 +350,49 @@ mod tests {
     }
 
     #[test]
-    fn the_guest_mirrors_the_garden_and_hears_what_happened() {
+    fn the_guest_follows_the_host_into_its_garden_and_hears_what_happened() {
         let host = busy_garden();
         let mut guest = Garden {
             sound: false,
             active: crate::garden::Kind::Goat,
             ..Garden::default()
         };
-        guest.brambles = [0.2, 0.4, 1.];
-        let harvest = Snapshot::capture(&host, 1).apply(&mut guest);
+        Snapshot::capture(&Garden::new(3), 1).apply(&mut guest);
+        assert_eq!(guest.level, 3);
+        guest.weeds = vec![0.2, 0.4];
+        let harvest = Snapshot::capture(&host, 2).apply(&mut guest);
         assert_eq!(guest.animals, host.animals);
         assert_eq!(guest.cut, 2);
-        assert!(guest.cells[7].cut && !guest.cells[1].cut);
-        assert_eq!((guest.lane, guest.paused), (host.lane, host.paused));
+        assert!(guest.cells[7].cut() && !guest.cells[1].cut());
+        assert_eq!(
+            (guest.lane, guest.paused, guest.time),
+            (host.lane, host.paused, host.time)
+        );
         assert_eq!(harvest.grass, Some(guest.cells[7].pos));
-        assert_eq!(harvest.berry, Some(BERRIES[0]));
+        assert_eq!(harvest.weed, Some(guest.level().weeds[0].spot.pos));
         assert!(!harvest.won);
         // The guest keeps its own preferences.
-        assert!(!guest.sound && guest.active == crate::garden::Kind::Goat);
+        assert!(!guest.sound);
 
         let mut done = host;
         done.finished = true;
-        assert!(Snapshot::capture(&done, 2).apply(&mut guest).won);
-        assert!(!Snapshot::capture(&done, 3).apply(&mut guest).won);
+        assert!(Snapshot::capture(&done, 3).apply(&mut guest).won);
+        assert!(!Snapshot::capture(&done, 4).apply(&mut guest).won);
+    }
+
+    #[test]
+    fn eaten_flowers_reach_the_guest() {
+        let mut host = Garden::new(1);
+        let flower = host
+            .cells
+            .iter()
+            .position(|c| c.kind == CellKind::Flower)
+            .unwrap();
+        host.cells[flower].bites = 0;
+        let mut guest = Garden::default();
+        let harvest = Snapshot::capture(&host, 1).apply(&mut guest);
+        assert_eq!(guest.flowers_eaten, 1);
+        assert_eq!(harvest.flower, Some(host.cells[flower].pos));
     }
 
     #[test]
@@ -356,7 +417,7 @@ mod tests {
             let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
                 panic!("snapshot lost on the way");
             };
-            berries_heard += snapshot.apply(&mut guest).berry.is_some() as usize;
+            berries_heard += snapshot.apply(&mut guest).weed.is_some() as usize;
         }
         assert_eq!(guest.cleared(), 3);
         assert_eq!(berries_heard, 3);
@@ -364,12 +425,15 @@ mod tests {
     }
 
     #[test]
-    fn a_snapshot_for_a_different_garden_is_ignored() {
+    fn a_snapshot_that_does_not_fit_is_ignored() {
         let mut snapshot = Snapshot::capture(&busy_garden(), 1);
-        snapshot.cut.pop();
-        let mut guest = Garden::default();
+        snapshot.bites.pop();
+        let mut guest = Garden::new(3);
         let before = guest.animals.clone();
         snapshot.apply(&mut guest);
         assert_eq!(guest.animals, before);
+        snapshot.level = 200;
+        snapshot.apply(&mut guest);
+        assert_eq!(guest.level, 3);
     }
 }

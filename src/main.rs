@@ -5,6 +5,7 @@ mod garden;
 mod hud;
 #[cfg(windows)]
 mod icon;
+mod level;
 mod meadow;
 mod net;
 mod online;
@@ -19,7 +20,7 @@ fn main() {
     // Steam has to start before the renderer, see online::Steam::init.
     let steam = online::Steam::init();
     let mut app = App::new();
-    app.insert_resource(Garden::default())
+    app.insert_resource(Garden::new(start_garden(std::env::args())))
         .init_resource::<WalkOrder>()
         .init_resource::<hud::Clicked>()
         .add_plugins(
@@ -47,6 +48,7 @@ fn main() {
                 point_to_walk,
                 play,
                 online::flush,
+                meadow::build_level,
                 meadow::animate,
                 hud::refresh,
             )
@@ -57,6 +59,17 @@ fn main() {
     #[cfg(windows)]
     app.add_systems(Update, icon::set_window_icon);
     app.run();
+}
+
+/// `cargo run -- --garden 3` starts in the third garden, handy for trying one out.
+fn start_garden(args: impl IntoIterator<Item = String>) -> usize {
+    let mut args = args.into_iter();
+    args.find(|a| a == "--garden");
+    let number = args
+        .next()
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(1);
+    number.clamp(1, level::LEVELS.len()) - 1
 }
 
 #[derive(Resource, Default)]
@@ -115,6 +128,11 @@ fn actions(
             && (pressed(Action::Restart) || keys.just_pressed(KeyCode::KeyR))
     };
     let trick = keys.just_pressed(KeyCode::Space) || pressed(Action::Trick);
+    let finish = keys.just_pressed(KeyCode::Enter) || pressed(Action::Finish);
+    let next = |garden: &Garden| {
+        (garden.paused || garden.finished)
+            && (pressed(Action::Next) || keys.just_pressed(KeyCode::KeyN))
+    };
     if let Some(kind) = online.plays() {
         // Online each player keeps their own animal, so no switching and no local co-op.
         garden.active = kind;
@@ -126,6 +144,8 @@ fn actions(
         for (wanted, command) in [
             (pause, Command::Pause),
             (restart(&garden), Command::Restart),
+            (next(&garden), Command::Next),
+            (finish && playing, Command::Finish),
             (trick && playing, Command::Jump),
         ] {
             if wanted {
@@ -137,11 +157,14 @@ fn actions(
         }
         return;
     }
+    let mut finished = false;
     for command in std::mem::take(&mut online.commands) {
         match command {
             Command::Jump => garden.command(Kind::Goat),
             Command::Pause if !garden.finished => garden.paused = !garden.paused,
             Command::Restart if garden.paused || garden.finished => garden.reset(),
+            Command::Next if garden.paused || garden.finished => garden.next_level(),
+            Command::Finish => finished |= garden.finish(),
             _ => {}
         }
     }
@@ -152,6 +175,17 @@ fn actions(
         garden.reset();
         order.clear();
         return;
+    }
+    if next(&garden) {
+        garden.next_level();
+        order.clear();
+        return;
+    }
+    if finish {
+        finished |= garden.finish();
+    }
+    if finished && garden.sound {
+        sound(&mut commands, &sounds.finish, 0.40);
     }
     if garden.paused || garden.finished {
         return;
@@ -294,14 +328,17 @@ fn play(
     };
     *next_rustle -= dt;
     if let Some(pos) = harvested.grass {
-        meadow::scatter(&mut commands, &art, pos, false);
+        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Grass);
         if garden.sound && *next_rustle <= 0. {
             sound(&mut commands, &sounds.grass, 0.20);
             *next_rustle = 0.17;
         }
     }
-    if let Some(pos) = harvested.berry {
-        meadow::scatter(&mut commands, &art, pos, true);
+    if let Some(pos) = harvested.flower {
+        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Petal);
+    }
+    if let Some(pos) = harvested.weed {
+        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Berry);
         if garden.sound {
             sound(&mut commands, &sounds.berries, 0.32);
         }
@@ -332,7 +369,8 @@ fn step(garden: &mut Garden, order: &mut WalkOrder, manual: [Vec2; 2], dt: f32) 
         }
         let bite = garden.tick(step, input[0], input[1]);
         harvested.grass = bite.grass.or(harvested.grass);
-        harvested.berry = bite.berry.or(harvested.berry);
+        harvested.flower = bite.flower.or(harvested.flower);
+        harvested.weed = bite.weed.or(harvested.weed);
         harvested.won |= bite.won;
         if !order.points.is_empty()
             && input[active] != Vec2::ZERO
@@ -363,4 +401,25 @@ fn steer_for_host(garden: &Garden, order: &mut WalkOrder, online: &mut online::O
         }
     }
     online.outbox.push(net::ToHost::Input { goat });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_start_garden_comes_from_the_command_line() {
+        let args = |line: &str| {
+            line.split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(start_garden(args("game.exe")), 0);
+        assert_eq!(start_garden(args("game.exe --garden 3")), 2);
+        assert_eq!(
+            start_garden(args("game.exe --garden 99")),
+            level::LEVELS.len() - 1
+        );
+        assert_eq!(start_garden(args("game.exe --garden zwei")), 0);
+    }
 }
