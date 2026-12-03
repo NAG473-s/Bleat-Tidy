@@ -2,9 +2,7 @@
 //! from each garden's Blender file, as markers (see layout.rs). This file only adds what is
 //! easier to say in code: the name, the goal, the par time and the tips.
 //!
-//! Only the orchard has a Blender model so far. The other gardens are drawn from simple shapes
-//! until their models arrive (ordered in zeichnen.md), which is enough to find out whether they
-//! are fun.
+//! The Blender scenery and the individually drawn plants share these measurements.
 
 use crate::layout::{self, Layout};
 use bevy::{asset::io::file::FileAssetReader, math::Vec2};
@@ -90,11 +88,12 @@ pub struct Sprinkler {
     pub phase: f32,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub enum Look {
     /// A finished Blender model of the whole garden.
     Model(&'static str),
     /// Drawn from simple shapes until the model is made.
+    #[default]
     Shapes,
 }
 
@@ -127,7 +126,7 @@ const GARDENS: [Info; 5] = [
     Info {
         name: "Der Pfarrgarten",
         about: "Beete, die das Schaf nicht fressen darf",
-        look: Look::Shapes,
+        look: Look::Model("models/vicarage.glb#Mesh0/Primitive0"),
         markers: "gardens/pfarrgarten.gltf",
         goal: 80,
         par: 100.,
@@ -137,7 +136,7 @@ const GARDENS: [Info; 5] = [
     Info {
         name: "Der Schrebergarten",
         about: "Disteln, die nur die Ziege frisst",
-        look: Look::Shapes,
+        look: Look::Model("models/allotment.glb#Mesh0/Primitive0"),
         markers: "gardens/schrebergarten.gltf",
         goal: 80,
         par: 100.,
@@ -147,7 +146,7 @@ const GARDENS: [Info; 5] = [
     Info {
         name: "Der Schlosspark",
         about: "Hohes Gras braucht zwei Bahnen",
-        look: Look::Shapes,
+        look: Look::Model("models/palace_park.glb#Mesh0/Primitive0"),
         markers: "gardens/schlosspark.gltf",
         goal: 80,
         par: 110.,
@@ -157,7 +156,7 @@ const GARDENS: [Info; 5] = [
     Info {
         name: "Der Vorgarten",
         about: "Rasensprenger verscheuchen das Schaf",
-        look: Look::Shapes,
+        look: Look::Model("models/front_garden.glb#Mesh0/Primitive0"),
         markers: "gardens/vorgarten.gltf",
         goal: 80,
         par: 110.,

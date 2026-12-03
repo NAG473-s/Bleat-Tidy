@@ -1,13 +1,17 @@
 """Rebuild the editable orchard and the game meshes with Blender 4.3 or later."""
 
-from pathlib import Path
 import math
 import random
+import sys
+from pathlib import Path
 
 import bpy
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "art"))
+from mesh_parts import Part, export_model
+
 OUT = ROOT / "assets" / "models"
 OUT.mkdir(parents=True, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -21,126 +25,6 @@ def collection(name):
     result = bpy.data.collections.new(name)
     scene.collection.children.link(result)
     return result
-
-
-def linear(hex_color):
-    values = [int(hex_color[i : i + 2], 16) / 255 for i in (0, 2, 4)]
-    return tuple(v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in values) + (1,)
-
-
-paint = bpy.data.materials.new("Hand-painted orchard colours")
-paint.use_nodes = True
-bsdf = paint.node_tree.nodes.get("Principled BSDF")
-bsdf.inputs["Roughness"].default_value = 0.92
-attribute = paint.node_tree.nodes.new("ShaderNodeVertexColor")
-attribute.layer_name = "Paint"
-paint.node_tree.links.new(attribute.outputs["Color"], bsdf.inputs["Base Color"])
-
-
-class Part:
-    """An editable, named mesh, with a colour for each face."""
-
-    def __init__(self, group, name):
-        self.group, self.name = group, name
-        self.vertices, self.faces, self.colours = [], [], []
-
-    def face(self, indices, colour):
-        self.faces.append(indices)
-        self.colours.append(colour)
-
-    def loops(self, rings, colour):
-        start = len(self.vertices)
-        n = len(rings[0])
-        for ring in rings:
-            self.vertices.extend(ring)
-        self.face(tuple(start + i for i in reversed(range(n))), colour)
-        for k in range(len(rings) - 1):
-            for i in range(n):
-                j = (i + 1) % n
-                base = start + k * n
-                self.face((base + i, base + j, base + j + n, base + i + n), colour)
-        end = start + (len(rings) - 1) * n
-        self.face(tuple(end + i for i in range(n)), colour)
-
-    def egg(self, pos, size, colour, sides=10, tiers=5, angle=0):
-        x, y, z = pos
-        sx, sy, sz = size
-        rings = []
-        for j in range(tiers + 1):
-            lat = -1.53 + 3.06 * j / tiers
-            rings.append(
-                [
-                    (
-                        x + sx * math.cos(lat) * math.cos(TAU * i / sides + angle),
-                        y + sy * math.cos(lat) * math.sin(TAU * i / sides + angle),
-                        z + sz * math.sin(lat),
-                    )
-                    for i in range(sides)
-                ]
-            )
-        self.loops(rings, colour)
-
-    def limb(self, start, end, r1, r2, colour, sides=7):
-        a, b = Vector(start), Vector(end)
-        axis = (b - a).normalized()
-        base = Vector((0, 0, 1)) if abs(axis.z) < 0.92 else Vector((0, 1, 0))
-        u = axis.cross(base).normalized()
-        v = axis.cross(u)
-        self.loops(
-            [
-                [
-                    tuple(p + r * (math.cos(TAU * i / sides) * u + math.sin(TAU * i / sides) * v))
-                    for i in range(sides)
-                ]
-                for p, r in ((a, r1), (b, r2))
-            ],
-            colour,
-        )
-
-    def board(self, pos, size, colour, bevel=0.05):
-        x, y, z = pos
-        w, d, h = (s / 2 for s in size)
-        c = min(bevel, w * 0.45, d * 0.45)
-
-        def ring(w, d, height):
-            return [
-                (x + px, y + py, z + height)
-                for px, py in [
-                    (-w + c, -d),
-                    (w - c, -d),
-                    (w, -d + c),
-                    (w, d - c),
-                    (w - c, d),
-                    (-w + c, d),
-                    (-w, d - c),
-                    (-w, -d + c),
-                ]
-            ]
-
-        rim = min(c * 0.6, h * 0.5)
-        self.loops(
-            [
-                ring(w - rim, d - rim, -h),
-                ring(w, d, -h + rim),
-                ring(w, d, h - rim),
-                ring(w - rim, d - rim, h),
-            ],
-            colour,
-        )
-
-    def finish(self):
-        mesh = bpy.data.meshes.new(self.name)
-        mesh.from_pydata(self.vertices, [], self.faces)
-        mesh.update()
-        colours = mesh.color_attributes.new(name="Paint", type="FLOAT_COLOR", domain="CORNER")
-        palette = {c: linear(c) for c in set(self.colours)}
-        for poly, c in zip(mesh.polygons, self.colours):
-            for idx in poly.loop_indices:
-                colours.data[idx].color = palette[c]
-        mesh.materials.append(paint)
-        obj = bpy.data.objects.new(self.name, mesh)
-        self.group.objects.link(obj)
-        return obj
 
 
 def animal(goat):
@@ -407,28 +291,7 @@ for group, filename in [
     (sheep, "sheep"),
     (goat, "goat"),
 ]:
-    # Export a single draw mesh. The named pieces stay editable in the .blend file.
-    bpy.ops.object.select_all(action="DESELECT")
-    copies = []
-    for original in group.objects:
-        copy = original.copy()
-        copy.data = original.data.copy()
-        scene.collection.objects.link(copy)
-        copy.select_set(True)
-        copies.append(copy)
-    bpy.context.view_layer.objects.active = copies[0]
-    bpy.ops.object.join()
-    merged = bpy.context.view_layer.objects.active
-    merged.name = filename
-    bpy.ops.export_scene.gltf(
-        filepath=str(OUT / (filename + ".glb")),
-        export_format="GLB",
-        use_selection=True,
-        export_yup=True,
-        export_cameras=False,
-        export_lights=False,
-    )
-    bpy.data.objects.remove(merged, do_unlink=True)
+    export_model(group, OUT / (filename + ".glb"))
 for group in (bramble, tuft, sheep, goat):
     scene.collection.children.unlink(group)
 display = collection("Aufstellung")

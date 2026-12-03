@@ -84,9 +84,12 @@ pub enum Show {
     Mode,
 }
 
-/// Placeholder for a star icon in the finish dialog (ordered in zeichnen.md).
 #[derive(Component)]
-pub struct StarSlot(usize);
+pub struct StarSlot {
+    criterion: usize,
+    on: Handle<Image>,
+    off: Handle<Image>,
+}
 
 #[derive(Component)]
 pub struct ProgressBar;
@@ -213,6 +216,8 @@ fn stat(p: &mut ChildSpawnerCommands, fonts: &Typefaces, label: Label, show: Opt
 }
 
 pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
+    let star_on = assets.load("ui/star_on.png");
+    let star_off = assets.load("ui/star_off.png");
     let fonts = Typefaces {
         title: assets.load("fonts/DMSerifText-Regular.ttf"),
         body: assets.load("fonts/Barlow-Medium.ttf"),
@@ -378,14 +383,17 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                         })
                         .with_children(|p| {
                             p.spawn((
-                                StarSlot(i),
+                                StarSlot {
+                                    criterion: i,
+                                    on: star_on.clone(),
+                                    off: star_off.clone(),
+                                },
+                                ImageNode::new(star_off.clone()),
                                 Node {
                                     width: px(34),
                                     height: px(34),
-                                    border_radius: BorderRadius::MAX,
                                     ..default()
                                 },
-                                BackgroundColor(LINE),
                             ));
                             p.spawn((
                                 Label::Star(i),
@@ -562,7 +570,7 @@ pub fn refresh(
     mut labels: Query<(&Label, &mut Text)>,
     mut shown: Query<(&Show, &mut Node), Without<ProgressBar>>,
     mut bar: Query<&mut Node, (With<ProgressBar>, Without<Show>)>,
-    mut stars: Query<(&StarSlot, &mut BackgroundColor), Without<Action>>,
+    mut stars: Query<(&StarSlot, &mut ImageNode)>,
     mut buttons: Query<(
         &Action,
         &Hovered,
@@ -611,9 +619,12 @@ pub fn refresh(
         }
     }
     let earned = g.stars();
-    for (slot, mut bg) in &mut stars {
-        let lit = [earned.done, earned.fast, earned.clean][slot.0];
-        bg.set_if_neq(BackgroundColor(if lit { CLAY } else { LINE }));
+    for (slot, mut icon) in &mut stars {
+        let lit = [earned.done, earned.fast, earned.clean][slot.criterion];
+        let image = if lit { &slot.on } else { &slot.off };
+        if icon.image != *image {
+            icon.image = image.clone();
+        }
     }
     for (action, hovered, pressed, mut bg, mut border) in &mut buttons {
         let selected = (*action == Action::Sheep && (g.coop || g.active == Kind::Sheep))

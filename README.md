@@ -37,7 +37,9 @@ Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und akt
 | 4 Der Schlosspark | Hohes Gras, über das das Schaf zweimal muss |
 | 5 Der Vorgarten | Rasensprenger, vor denen das Schaf flieht, solange sie laufen |
 
-Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück. Ab Garten 2 bestehen die Gärten noch aus einfachen Platzhalter-Formen, die Blender-Modelle sind in [zeichnen.md](zeichnen.md) bestellt.
+![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
+
+Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 
 `cargo run -- --garden 3` startet direkt in einem Garten, `cargo run -- --unlock-all` öffnet alle Gärten zum Ausprobieren, ohne das im Spielstand zu speichern.
 
@@ -49,10 +51,13 @@ Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Re
 
 ## Modelle bearbeiten
 
-[Obstwiese.blend](art/Obstwiese.blend) enthält den Garten, die Tiere, das Gras und die Brombeeren als eigene Collections. Bevy lädt ihre glTF-Exporte aus [assets/models](assets/models). [build_garden.py](art/build_garden.py) erzeugt die Blender-Quelldatei und die fünf Spielmodelle neu und überschreibt diese Dateien. [render_portraits.py](art/render_portraits.py) rendert die beiden Tierporträts aus der geöffneten Quelldatei.
+Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in der ersten Blender-Datei. Die zweite enthält die vier weiteren Gärten, die drei Blumen, den Distelbusch, das hohe Gras und den Sprengerkopf. Über das Szenenmenü oben rechts lässt sich jedes neue Modell einzeln öffnen. [Obstwiese.blend](art/Obstwiese.blend) · [Gaerten.blend](art/Gaerten.blend)
+
+Die beiden Garten-Skripte erzeugen jeweils die Blender-Datei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 
 ```sh
 blender --background --python-exit-code 1 --python art/build_garden.py
+blender --background --python-exit-code 1 --python art/build_gardens.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
 ```
 

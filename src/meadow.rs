@@ -22,7 +22,10 @@ pub struct LevelPiece;
 #[derive(Component)]
 pub struct Tuft(usize);
 #[derive(Component)]
-pub struct WeedPiece(usize);
+pub struct WeedPiece {
+    index: usize,
+    radius: f32,
+}
 #[derive(Component)]
 pub struct WetZone(usize);
 #[derive(Component)]
@@ -52,7 +55,7 @@ pub struct Kit {
     pigment: Handle<StandardMaterial>,
     grass: Handle<Mesh>,
     grass_paint: Handle<StandardMaterial>,
-    tall_paint: Handle<StandardMaterial>,
+    tall_grass: Handle<Mesh>,
     bramble: Handle<Mesh>,
     cube: Handle<Mesh>,
     cylinder: Handle<Mesh>,
@@ -66,10 +69,10 @@ pub struct Kit {
     crown: Handle<StandardMaterial>,
     gravel: Handle<StandardMaterial>,
     gnome: Handle<StandardMaterial>,
-    thistle: Handle<StandardMaterial>,
-    metal: Handle<StandardMaterial>,
+    thistle: Handle<Mesh>,
+    sprinkler: Handle<Mesh>,
     water: Handle<StandardMaterial>,
-    blossoms: [Handle<StandardMaterial>; 3],
+    blossoms: [Handle<Mesh>; 3],
 }
 
 fn matte(hex: u32) -> StandardMaterial {
@@ -174,13 +177,7 @@ pub fn setup(
             cull_mode: None,
             ..default()
         }),
-        // Tall grass keeps a deeper green until it is mown away, so a missing second pass shows.
-        tall_paint: materials.add(StandardMaterial {
-            base_color: Color::srgb(0.72, 0.86, 0.5),
-            unlit: true,
-            cull_mode: None,
-            ..default()
-        }),
+        tall_grass: assets.load("models/tall_grass.glb#Mesh0/Primitive0"),
         bramble: assets.load("models/bramble.glb#Mesh0/Primitive0"),
         cube: meshes.add(Cuboid::new(1., 1., 1.)),
         cylinder: meshes.add(Cylinder::new(0.5, 1.)),
@@ -194,15 +191,19 @@ pub fn setup(
         crown: materials.add(matte(0x87ad62)),
         gravel: materials.add(matte(0xd9cfb4)),
         gnome: materials.add(matte(0xc4553a)),
-        thistle: materials.add(matte(0x8e6aa0)),
-        metal: materials.add(matte(0x7c8288)),
+        thistle: assets.load("models/thistle.glb#Mesh0/Primitive0"),
+        sprinkler: assets.load("models/sprinkler.glb#Mesh0/Primitive0"),
         water: materials.add(StandardMaterial {
             base_color: Color::srgba(0.45, 0.70, 0.95, 0.45),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
         }),
-        blossoms: [0xe79bb3, 0xf2d26b, 0xf7f3ea].map(|c| materials.add(matte(c))),
+        blossoms: [
+            assets.load("models/flower_pink.glb#Mesh0/Primitive0"),
+            assets.load("models/flower_yellow.glb#Mesh0/Primitive0"),
+            assets.load("models/flower_white.glb#Mesh0/Primitive0"),
+        ],
     });
     commands.insert_resource(Sounds {
         grass: assets.load("audio/grass.wav"),
@@ -270,76 +271,33 @@ pub fn build_level(
         Look::Shapes => shapes(&mut commands, &kit, &garden),
     }
     for (i, weed) in level.weeds.iter().enumerate() {
-        let at = Transform::from_xyz(weed.spot.pos.x, 0.02, weed.spot.pos.y);
-        match weed.kind {
-            WeedKind::Bramble => {
-                commands.spawn((
-                    WeedPiece(i),
-                    piece(
-                        &kit.bramble,
-                        &kit.pigment,
-                        at.with_rotation(Quat::from_rotation_y(i as f32 * 2.3)),
-                    ),
-                ));
-            }
-            // Placeholder thistles: a cluster of cones until the model arrives.
-            WeedKind::Thistle => {
-                commands
-                    .spawn((WeedPiece(i), LevelPiece, at, Visibility::default()))
-                    .with_children(|p| {
-                        let count = (weed.spot.r * 7.) as usize;
-                        for k in 0..count {
-                            let angle = k as f32 * 2.4;
-                            let reach =
-                                weed.spot.r * 0.75 * ((k as f32 + 0.5) / count as f32).sqrt();
-                            let height = 0.55 + 0.25 * ((k * 7) % 3) as f32;
-                            p.spawn((
-                                Mesh3d(kit.cone.clone()),
-                                MeshMaterial3d(kit.thistle.clone()),
-                                Transform::from_xyz(
-                                    angle.cos() * reach,
-                                    height / 2.,
-                                    angle.sin() * reach,
-                                )
-                                .with_scale(Vec3::new(0.32, height, 0.32)),
-                            ));
-                        }
-                    });
-            }
-        }
+        let (mesh, radius) = match weed.kind {
+            WeedKind::Bramble => (&kit.bramble, 1.),
+            WeedKind::Thistle => (&kit.thistle, weed.spot.r),
+        };
+        let at = Transform::from_xyz(weed.spot.pos.x, 0.02, weed.spot.pos.y)
+            .with_rotation(Quat::from_rotation_y(i as f32 * 2.3));
+        commands.spawn((
+            WeedPiece { index: i, radius },
+            piece(mesh, &kit.pigment, at),
+        ));
     }
     for (i, cell) in garden.cells.iter().enumerate() {
-        let at = Transform::from_xyz(cell.pos.x, 0.028, cell.pos.y);
-        let bundle = match cell.kind {
-            CellKind::Grass | CellKind::Tall => {
-                let angle = ((i * 13 + i / 7) % 4) as f32 * std::f32::consts::FRAC_PI_2;
-                let paint = if cell.kind == CellKind::Tall {
-                    &kit.tall_paint
-                } else {
-                    &kit.grass_paint
-                };
-                piece(
-                    &kit.grass,
-                    paint,
-                    at.with_rotation(Quat::from_rotation_y(angle)),
-                )
-            }
-            // Placeholder flowers: one coloured ball each.
-            CellKind::Flower => piece(
-                &kit.sphere,
-                &kit.blossoms[i % 3],
-                at.with_translation(Vec3::new(cell.pos.x, 0.2, cell.pos.y))
-                    .with_scale(Vec3::splat(0.34)),
-            ),
+        let angle = ((i * 13 + i / 7) % 4) as f32 * std::f32::consts::FRAC_PI_2;
+        let (mesh, paint, height) = match cell.kind {
+            CellKind::Tall => (&kit.tall_grass, &kit.grass_paint, 0.028),
+            CellKind::Grass => (&kit.grass, &kit.grass_paint, 0.028),
+            CellKind::Flower => (&kit.blossoms[i % kit.blossoms.len()], &kit.pigment, 0.072),
         };
-        commands.spawn((Tuft(i), NotShadowCaster, bundle));
+        let at = Transform::from_xyz(cell.pos.x, height, cell.pos.y)
+            .with_rotation(Quat::from_rotation_y(angle));
+        commands.spawn((Tuft(i), NotShadowCaster, piece(mesh, paint, at)));
     }
     for (i, s) in level.sprinklers.iter().enumerate() {
         commands.spawn(piece(
-            &kit.cylinder,
-            &kit.metal,
-            Transform::from_xyz(s.spot.pos.x, 0.15, s.spot.pos.y)
-                .with_scale(Vec3::new(0.22, 0.3, 0.22)),
+            &kit.sprinkler,
+            &kit.pigment,
+            Transform::from_xyz(s.spot.pos.x, 0.028, s.spot.pos.y),
         ));
         commands.spawn((
             WetZone(i),
@@ -478,9 +436,11 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
 pub fn animate(
     garden: Res<Garden>,
     time: Res<Time>,
+    kit: Res<Kit>,
     mut parts: Query<(
         &mut Transform,
         &mut Visibility,
+        &mut Mesh3d,
         AnyOf<(&Model, &Tuft, &WeedPiece, &WetZone, &Marker, &Shadow)>,
     )>,
 ) {
@@ -492,7 +452,7 @@ pub fn animate(
             Visibility::Hidden
         }
     };
-    for (mut t, mut v, parts) in &mut parts {
+    for (mut t, mut v, mut mesh, parts) in &mut parts {
         match parts {
             (Some(model), ..) => {
                 let a = &garden.animals[model.0.index()];
@@ -518,17 +478,20 @@ pub fn animate(
                 };
                 v.set_if_neq(shown(!cell.cut()));
                 if cell.kind == CellKind::Tall {
-                    t.scale = if cell.bites == 2 {
-                        Vec3::new(1.3, 2.4, 1.3)
+                    let stage = if cell.bites == 2 {
+                        &kit.tall_grass
                     } else {
-                        Vec3::ONE
+                        &kit.grass
                     };
+                    if mesh.0 != *stage {
+                        mesh.0 = stage.clone();
+                    }
                 }
             }
             (_, _, Some(weed), ..) => {
-                let left = garden.weeds.get(weed.0).copied().unwrap_or(0.);
+                let left = garden.weeds.get(weed.index).copied().unwrap_or(0.);
                 v.set_if_neq(shown(left > 0.));
-                t.scale = Vec3::splat(0.30 + 0.70 * left);
+                t.scale = Vec3::new(weed.radius, 1., weed.radius) * (0.30 + 0.70 * left);
             }
             (_, _, _, Some(zone), ..) => {
                 if zone.0 >= garden.level().sprinklers.len() {

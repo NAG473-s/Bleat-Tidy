@@ -2,71 +2,9 @@
 
 Hier steht alles, was gezeichnet oder in Blender gebaut werden muss. Bis ein Auftrag geliefert ist, verwendet das Spiel einen Platzhalter. Ist er erledigt, wandert er nach unten zu „Erledigt“, und der Platzhalter fliegt raus.
 
+Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je Modell gibt es eine Blender-Collection. Der Export enthält ein zusammengefügtes Mesh mit Vertex-Farben im binären glTF-Format mit Y nach oben. Ein Meter in Blender entspricht einem Meter im Spiel. Lage und Größe von Mauern, Beeten und Hindernissen folgen den Gartendaten. [Palette der Obstwiese](art/build_garden.py) · [Gartendaten](src/level.rs)
+
 ## Offen
-
-Alle Modelle bitte wie die Obstwiese bauen: eine Collection je Modell in [Obstwiese.blend](art/Obstwiese.blend) oder einer eigenen .blend-Datei daneben, Farben als Vertex-Farben aus der Palette in [build_garden.py](art/build_garden.py), beim Export zu einem einzigen Mesh zusammengefügt, glTF-Binärdatei mit Y nach oben nach `assets/models/`. Ein Meter in Blender ist ein Meter im Spiel. Wo etwas im Garten steht und wie groß es ist, legt [src/level.rs](src/level.rs) fest, denn danach richten sich die Kollisionen. Das Modell muss dazu passen, nicht umgekehrt.
-
-### 2. Gartenmodell „Der Pfarrgarten“
-
-- **Wofür:** Garten 2, die Blumen-Mechanik. Das Schaf muss um die Beete herummähen.
-- **Platzhalter jetzt:** Quader, Zylinder und Kugeln (`Look::Shapes` in `LEVELS[1]`).
-- **Liefern:** `assets/models/vicarage.glb`.
-- **Inhalt:** Rasenplatte 20,26 × 11,84 m mit Erdkante wie die Obstwiese, Holzzaun rundum, eine niedrige Trockenmauer quer durch den Garten mit Lücke in der Mitte (Lage aus `walls`), zwei Bäume, eine Bank, ein kurzer Kiesweg und fünf Beete mit dunkler Erde (Lage und Radius aus `flowers`). In die Beete keine Blumen setzen, die stellt das Spiel einzeln auf (siehe Auftrag 6). Gern eine kleine Kirchen- oder Pfarrhauswand am oberen Rand als Kulisse.
-
-### 3. Gartenmodell „Der Schrebergarten“
-
-- **Wofür:** Garten 3, die Disteln-Mechanik.
-- **Platzhalter jetzt:** Quader und Zylinder (`LEVELS[2]`).
-- **Liefern:** `assets/models/allotment.glb`.
-- **Inhalt:** Rasenplatte und Zaun wie oben, zwei Hecken mit je einer Lücke (`blocks`, die schmalen langen Rechtecke, etwa 0,9 m hoch), eine Gartenlaube, zwei Hochbeete und ein Komposthaufen (die übrigen `blocks` und `trees`). Keine Disteln einbauen, die kommen aus Auftrag 7.
-
-### 4. Gartenmodell „Der Schlosspark“
-
-- **Wofür:** Garten 4, die Mechanik mit dem hohen Gras.
-- **Platzhalter jetzt:** Quader, Kegel und ein Zylinder als Brunnen (`LEVELS[3]`).
-- **Liefern:** `assets/models/palace_park.glb`.
-- **Inhalt:** Rasenplatte und Zaun, ein runder Brunnen mit Wasser in der Mitte (Radius 1,3 m), vier niedrige geschnittene Hecken und vier kleine Statuen auf Sockeln (Lage aus `blocks` und `trees`). Das hohe Gras kommt aus Auftrag 8, nicht ins Gartenmodell.
-
-### 5. Gartenmodell „Der Vorgarten“
-
-- **Wofür:** Garten 5, die Rasensprenger-Mechanik.
-- **Platzhalter jetzt:** Quader, Kegel und Kugeln (`LEVELS[4]`).
-- **Liefern:** `assets/models/front_garden.glb`.
-- **Inhalt:** Rasenplatte und Zaun, eine Hausfront mit Terrasse am oberen Rand (der breite `block`), ein Plattenweg durch die Mitte (`bare`), zwei Bäume und zwei Gartenzwerge (die kleinen `trees`). Die Rasensprenger kommen aus Auftrag 9.
-
-### 6. Blume
-
-- **Wofür:** die Blumen in den Beeten des Pfarrgartens. Frisst das Schaf eine, ist der Sauber-Stern weg.
-- **Platzhalter jetzt:** eine bunte Kugel je Blume.
-- **Liefern:** drei Farbvarianten als `assets/models/flower_pink.glb`, `flower_yellow.glb` und `flower_white.glb`.
-- **Gestaltung:** eine kleine Staude mit Blüten, etwa 0,35 m hoch und 0,5 m breit, Ursprung am Boden in der Mitte. Muss von oben schräg gut lesbar sein und sich klar vom Gras abheben.
-
-### 7. Distelbusch
-
-- **Wofür:** die Distelfelder, die das Schaf aufhalten und die Ziege frisst.
-- **Platzhalter jetzt:** eine Gruppe violetter Kegel.
-- **Liefern:** `assets/models/thistle.glb`.
-- **Gestaltung:** ein Distelfeld mit 1 m Radius, mehrere stachelige Stängel mit violetten Köpfen, 0,6 bis 0,9 m hoch, Ursprung am Boden in der Mitte. Das Spiel skaliert es auf den Radius aus `level.rs` und lässt es beim Fressen schrumpfen.
-
-### 8. Hohes Gras
-
-- **Wofür:** die Flächen im Schlosspark, über die das Schaf zweimal muss.
-- **Platzhalter jetzt:** der normale Grasbüschel, 2,4-mal so hoch und dunkler gefärbt.
-- **Liefern:** `assets/models/tall_grass.glb`.
-- **Gestaltung:** ein Büschel wie `grass.glb`, aber etwa doppelt so hoch, dichter und satter grün. Gleiche Grundfläche von 0,87 × 0,87 m, damit die Büschel lückenlos nebeneinanderstehen. Nach dem ersten Biss zeigt das Spiel den normalen Büschel.
-
-### 9. Rasensprenger
-
-- **Wofür:** die Sprenger im Vorgarten.
-- **Platzhalter jetzt:** ein grauer Zylinder als Kopf, das Wasser als halbdurchsichtige blaue Scheibe.
-- **Liefern:** `assets/models/sprinkler.glb` mit dem Sprengerkopf, etwa 0,3 m hoch. Das Wasser bleibt vorerst eine Scheibe aus dem Spiel. Wer Lust hat, liefert zusätzlich `sprinkler_spray.glb`: einen Wasserfächer mit 1 m Radius, den das Spiel auf den Radius des Sprengers skaliert.
-
-### 10. Sterne im Abschlussbild
-
-- **Wofür:** die Wertung nach einem Garten: geschafft, unter der Zielzeit, sauber.
-- **Platzhalter jetzt:** Kreise, tonrot für verdient und grau für verpasst.
-- **Liefern:** `assets/ui/star_on.png` und `assets/ui/star_off.png`, je 128 × 128 px mit transparentem Hintergrund.
-- **Gestaltung:** ein Stern in Tonrot `#C26140` mit dunkelgrüner Kontur `#21382E`, der verpasste Stern als Umriss in der Linienfarbe `#C9CCB3`. Passend zur Schrift DM Serif Text in der Oberfläche. Die Sterne erscheinen auch klein (15 px) auf den Karten der Gartenauswahl.
 
 ### 11. Titel-Logo
 
@@ -93,3 +31,41 @@ Das Windows-Spielsymbol zeigt einen Schafkopf mit cremefarbener Wollhaube, dunke
 - [Windows-Icon](art/icon.ico) mit 16, 24, 32, 48, 64, 128 und 256 Pixeln
 
 Nach einer Änderung am PNG erzeugt `python art/make_icon.py art/icon.png` die ICO-Datei neu. Der nächste Windows-Build übernimmt sie in die EXE.
+
+### 2. Gartenmodell „Der Pfarrgarten“
+
+Die Trockenmauer lässt in der Mitte Platz für die Brombeeren. Eine kleine Kapelle mit Glocke, zwei Bäume, die Bank und der Kiesweg rahmen die fünf runden Blumenbeete ein. Das Spiel setzt jede Blume einzeln in die Erde. [Gartenmodell](assets/models/vicarage.glb)
+
+### 3. Gartenmodell „Der Schrebergarten“
+
+Zwei Hecken teilen die Kleingärten. In ihren Durchgängen wachsen die Disteln, die die Ziege abfrisst. Zur Laube gehören zwei Hochbeete mit Kohl und Möhren sowie ein Kompostkasten. [Gartenmodell](assets/models/allotment.glb)
+
+### 4. Gartenmodell „Der Schlosspark“
+
+Acht Wasserstrahlen fallen aus der oberen Brunnenschale ins Becken. Vier geschnittene Hecken und vier steinerne Widder auf Sockeln stehen symmetrisch um den Brunnen. [Gartenmodell](assets/models/palace_park.glb)
+
+### 5. Gartenmodell „Der Vorgarten“
+
+Vor dem Haus mit grünen Fensterläden liegen eine Terrasse und ein versetzter Plattenweg. Zwei Birnbäume und zwei Gartenzwerge stehen an den Positionen der Hindernisse. [Gartenmodell](assets/models/front_garden.glb)
+
+### 6. Blume
+
+Die drei Stauden tragen rosa, gelbe oder weiße Blüten. Sie sind rund 35 cm hoch. Frisst das Schaf eine Staude, verschwindet sie aus dem Beet. [Rosa](assets/models/flower_pink.glb) · [Gelb](assets/models/flower_yellow.glb) · [Weiß](assets/models/flower_white.glb)
+
+### 7. Distelbusch
+
+Der Busch hat gezähnte Blätter und violette Blütenköpfe. Sein Grundradius beträgt einen Meter. Das Spiel passt ihn an jedes Distelfeld an und lässt ihn beim Knabbern der Ziege schrumpfen. [Distelmodell](assets/models/thistle.glb)
+
+### 8. Hohes Gras
+
+Auf einer 87 × 87 cm großen Kachel wachsen lange, sattgrüne Halme mit Ähren. Nach dem ersten Biss erscheint der kurze Grasbüschel, nach dem zweiten die gemähte Fläche. [Hohes Gras](assets/models/tall_grass.glb)
+
+### 9. Rasensprenger
+
+Ein grüner Standfuß trägt den drehbaren Messingkopf mit zwei roten Düsen. Die blaue Wasserfläche zeigt im Spiel die Reichweite des laufenden Sprengers. [Sprengerkopf](assets/models/sprinkler.glb)
+
+### 10. Sterne im Abschlussbild
+
+Für den Gartenauftrag, die Zeit und die Sauberkeit erscheint je ein Stern. Der verdiente Stern ist tonrot mit dunkelgrüner Kontur, beim verpassten Stern bleibt die Mitte transparent. Beide PNGs messen 128 × 128 Pixel. [Verdient](assets/ui/star_on.png) · [Verpasst](assets/ui/star_off.png) · [Zeichenvorlage](art/make_stars.py)
+
+Die vier Gartenkulissen und die sechs einzeln gesetzten Modelle liegen in einer bearbeitbaren Blender-Datei mit einer Szene und einer Collection je Modell. Die Maße folgen den Positionen und Radien des Spiels. [Blender-Datei](art/Gaerten.blend) · [Blender-Skript](art/build_gardens.py) · [Gartendaten](src/level.rs)
