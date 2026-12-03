@@ -18,7 +18,7 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 
 | Aktion | Solo | Lokaler Koop an einer Tastatur |
 | --- | --- | --- |
-| Laufen | WASD, Pfeiltasten oder ein Ziel im Garten anklicken | Schaf mit WASD, Ziege mit Pfeiltasten |
+| Laufen | WASD, Pfeiltasten, linker Stick, ein Ziel anklicken oder die Maustaste gedrückt halten, dann läuft das Tier dem Zeiger nach | Schaf mit WASD oder Gamepad 1, Ziege mit Pfeiltasten oder Gamepad 2 |
 | Tier wechseln | Tab, 1 für das Schaf, 2 für die Ziege, oder Porträt anklicken | Jede Person spielt ein Tier |
 | Bahn halten oder stoppen | Leertaste als Schaf | Leertaste |
 | Über die niedrige Mauer springen | Leertaste als Ziege | Rechte Strg-Taste |

@@ -6,9 +6,10 @@ use crate::{
     progress::Progress,
 };
 use bevy::{
+    input_focus::{FocusCause, InputFocus},
     picking::hover::Hovered,
     prelude::*,
-    ui::Pressed,
+    ui::{Pressed, auto_directional_navigation::AutoDirectionalNavigation},
     ui_widgets::{Activate, Button},
     window::PrimaryWindow,
 };
@@ -111,6 +112,10 @@ impl StarIcons {
 
 #[derive(Component)]
 pub struct ProgressBar;
+
+/// A button of the pause and finish dialog, in the order the focus tries them.
+#[derive(Component)]
+pub struct DialogButton(usize);
 
 /// Buttons clicked since `actions` in main.rs last ran.
 #[derive(Resource, Default)]
@@ -421,15 +426,29 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                     ..default()
                 })
                 .with_children(|p| {
-                    toolbar_button(p, &fonts, Action::Pause, "Weiterspielen", None)
-                        .insert(Show::Paused);
-                    toolbar_button(p, &fonts, Action::Restart, "", Some(Label::Restart));
-                    toolbar_button(p, &fonts, Action::Next, "Nächster Garten", None)
-                        .insert(Show::NextOpen);
-                    toolbar_button(p, &fonts, Action::Gardens, "Gärten", None)
-                        .insert(Show::GardensButton);
-                    toolbar_button(p, &fonts, Action::Menu, "Hauptmenü", None)
-                        .insert(Show::MenuButton);
+                    let nav = AutoDirectionalNavigation::default();
+                    toolbar_button(p, &fonts, Action::Pause, "Weiterspielen", None).insert((
+                        Show::Paused,
+                        nav,
+                        DialogButton(0),
+                    ));
+                    toolbar_button(p, &fonts, Action::Next, "Nächster Garten", None).insert((
+                        Show::NextOpen,
+                        nav,
+                        DialogButton(1),
+                    ));
+                    toolbar_button(p, &fonts, Action::Restart, "", Some(Label::Restart))
+                        .insert((nav, DialogButton(2)));
+                    toolbar_button(p, &fonts, Action::Gardens, "Gärten", None).insert((
+                        Show::GardensButton,
+                        nav,
+                        DialogButton(3),
+                    ));
+                    toolbar_button(p, &fonts, Action::Menu, "Hauptmenü", None).insert((
+                        Show::MenuButton,
+                        nav,
+                        DialogButton(4),
+                    ));
                 });
             });
         });
@@ -515,7 +534,7 @@ fn texts(label: Label, g: &Garden, online: &Online) -> String {
             .into()
         }
         Label::Controls if online.plays().is_some() => format!(
-            "Online mit {}  ·  Du bist {}  ·  WASD, Pfeile oder Ziel anklicken",
+            "Online mit {}  ·  Du bist {}  ·  WASD, Pfeile oder Maus halten",
             online.friend.as_deref().unwrap_or("deinem Freund"),
             if online.is_guest() {
                 "die Ziege"
@@ -526,7 +545,7 @@ fn texts(label: Label, g: &Garden, online: &Online) -> String {
         Label::Controls => if g.coop {
             "Schaf: WASD + Leertaste    ·    Ziege: Pfeile + Strg rechts"
         } else {
-            "WASD, Pfeile oder Ziel anklicken    ·    Tab wechselt das Tier"
+            "WASD, Pfeile oder Maus halten    ·    Tab wechselt das Tier"
         }
         .into(),
         Label::Trick => if g.coop || g.active == Kind::Sheep {
@@ -585,12 +604,14 @@ pub fn refresh(
     mut bar: Query<&mut Node, (With<ProgressBar>, Without<Show>)>,
     mut stars: Query<(&StarSlot, &mut ImageNode)>,
     mut buttons: Query<(
+        Entity,
         &Action,
         &Hovered,
         Has<Pressed>,
         &mut BackgroundColor,
         &mut BorderColor,
     )>,
+    focus: Res<InputFocus>,
 ) {
     for (label, mut t) in &mut labels {
         let value = texts(*label, &g, &online);
@@ -639,24 +660,49 @@ pub fn refresh(
             icon.image = image.clone();
         }
     }
-    for (action, hovered, pressed, mut bg, mut border) in &mut buttons {
+    for (entity, action, hovered, pressed, mut bg, mut border) in &mut buttons {
         let selected = (*action == Action::Sheep && (g.coop || g.active == Kind::Sheep))
             || (*action == Action::Goat && (g.coop || g.active == Kind::Goat));
+        let focused = focus.get() == Some(entity);
         let base = if selected {
             Color::srgb(0.97, 0.85, 0.65)
-        } else if hovered.get() || pressed {
+        } else if hovered.get() || pressed || focused {
             SAGE
         } else {
             PAPER
         };
         bg.set_if_neq(BackgroundColor(base));
-        let edge = if selected || *action == Action::Finish {
+        let edge = if selected || focused || *action == Action::Finish {
             CLAY
         } else {
             LINE
         };
         border.set_if_neq(BorderColor::all(edge));
     }
+}
+
+/// When the pause or finish dialog opens, its first shown button takes the focus, so A, Enter
+/// and the arrow keys work on it. When it closes, the focus goes.
+pub fn overlay_focus(
+    g: Res<Garden>,
+    screen: Res<State<Screen>>,
+    buttons: Query<(Entity, &DialogButton, &Node)>,
+    mut focus: ResMut<InputFocus>,
+    mut was_open: Local<bool>,
+) {
+    let open = *screen.get() == Screen::Playing && (g.paused || g.finished);
+    if open && !*was_open {
+        let first = buttons
+            .iter()
+            .filter(|(.., node)| node.display != Display::None)
+            .min_by_key(|(_, order, _)| order.0);
+        if let Some((entity, ..)) = first {
+            focus.set(entity, FocusCause::Auto);
+        }
+    } else if !open && *was_open && buttons.iter().any(|(e, ..)| focus.get() == Some(e)) {
+        focus.clear();
+    }
+    *was_open = open;
 }
 
 #[cfg(test)]

@@ -8,7 +8,12 @@ use crate::{
     online::Online,
     progress::Progress,
 };
-use bevy::prelude::*;
+use bevy::{
+    input_focus::AutoFocus,
+    math::CompassOctant,
+    prelude::*,
+    ui::auto_directional_navigation::{AutoDirectionalNavigation, AutoDirectionalNavigator},
+};
 
 #[derive(States, Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
 pub enum Screen {
@@ -51,7 +56,9 @@ pub fn install(app: &mut App) {
         .add_systems(
             Update,
             (
-                navigate.run_if(not(in_state(Screen::Playing))),
+                navigate
+                    .run_if(not(in_state(Screen::Playing)))
+                    .after(steer_focus),
                 refresh_labels.run_if(in_state(Screen::Settings)),
                 keep_guest_playing,
             ),
@@ -92,22 +99,28 @@ fn backdrop(commands: &mut Commands, which: Screen, width: f32) -> Entity {
     card
 }
 
+/// A menu button that arrow keys and gamepads can reach. The first one of a screen gets the
+/// focus, so Enter or A works right away.
 fn menu_button(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     action: Action,
     name: &str,
     width: f32,
+    first: bool,
 ) {
-    p.spawn(button(action))
-        .insert(Node {
-            width: px(width),
-            height: px(44),
-            ..button_node()
-        })
-        .with_children(|p| {
-            p.spawn(text_label(name, &fonts.body, 18., INK));
-        });
+    let mut b = p.spawn((button(action), AutoDirectionalNavigation::default()));
+    b.insert(Node {
+        width: px(width),
+        height: px(44),
+        ..button_node()
+    })
+    .with_children(|p| {
+        p.spawn(text_label(name, &fonts.body, 18., INK));
+    });
+    if first {
+        b.insert(AutoFocus);
+    }
 }
 
 fn title(
@@ -147,14 +160,14 @@ fn title(
             ..column(10.)
         })
         .with_children(|p| {
-            menu_button(p, &fonts, Action::Continue, play, 260.);
-            menu_button(p, &fonts, Action::Gardens, "Gärten", 260.);
-            menu_button(p, &fonts, Action::Settings, "Einstellungen", 260.);
-            menu_button(p, &fonts, Action::Credits, "Abspann", 260.);
-            menu_button(p, &fonts, Action::Quit, "Beenden", 260.);
+            menu_button(p, &fonts, Action::Continue, play, 260., true);
+            menu_button(p, &fonts, Action::Gardens, "Gärten", 260., false);
+            menu_button(p, &fonts, Action::Settings, "Einstellungen", 260., false);
+            menu_button(p, &fonts, Action::Credits, "Abspann", 260., false);
+            menu_button(p, &fonts, Action::Quit, "Beenden", 260., false);
         });
         p.spawn(text_label(
-            "Enter spielt  ·  G Gärten  ·  E Einstellungen  ·  A Abspann",
+            "Pfeile oder Gamepad wählen  ·  Enter oder A bestätigt  ·  G Gärten  ·  E Einstellungen",
             &fonts.body,
             14.,
             MUTED,
@@ -201,8 +214,12 @@ fn gardens(
                 };
                 let mut card = if open {
                     // A garden card is a button; the HUD colours it on hover like any other.
-                    let mut card = p.spawn(button(Action::Play(i)));
+                    let nav = AutoDirectionalNavigation::default();
+                    let mut card = p.spawn((button(Action::Play(i)), nav));
                     card.insert(node);
+                    if i == 0 {
+                        card.insert(AutoFocus);
+                    }
                     card
                 } else {
                     p.spawn((node, BackgroundColor(LINE), BorderColor::all(LINE)))
@@ -264,7 +281,7 @@ fn gardens(
             14.,
             MUTED,
         ));
-        menu_button(p, &fonts, Action::Back, "Zurück", 200.);
+        menu_button(p, &fonts, Action::Back, "Zurück", 200., false);
     });
 }
 
@@ -277,9 +294,8 @@ fn key_actions(screen: Screen, keys: &ButtonInput<KeyCode>) -> Vec<Action> {
         }
     };
     match screen {
+        // Enter and Space work on the focused button by themselves.
         Screen::Title => {
-            on(KeyCode::Enter, Action::Continue);
-            on(KeyCode::Space, Action::Continue);
             on(KeyCode::KeyG, Action::Gardens);
             on(KeyCode::KeyE, Action::Settings);
             on(KeyCode::KeyA, Action::Credits);
@@ -300,11 +316,7 @@ fn key_actions(screen: Screen, keys: &ButtonInput<KeyCode>) -> Vec<Action> {
                 on(key, Action::Play(i));
             }
         }
-        Screen::Settings => {
-            on(KeyCode::ArrowLeft, Action::VolumeDown);
-            on(KeyCode::ArrowRight, Action::VolumeUp);
-        }
-        Screen::Credits | Screen::Playing => {}
+        Screen::Settings | Screen::Credits | Screen::Playing => {}
     }
     if screen != Screen::Title {
         on(KeyCode::Escape, Action::Back);
@@ -331,21 +343,24 @@ fn settings(mut commands: Commands, fonts: Local<Fonts>) {
                 ..default()
             })
             .with_children(|p| {
-                menu_button(p, &fonts, Action::VolumeDown, "−", 44.);
+                menu_button(p, &fonts, Action::VolumeDown, "−", 44., false);
                 p.spawn((MenuLabel::Volume, text_label("", &fonts.body, 19., INK)));
-                menu_button(p, &fonts, Action::VolumeUp, "+", 44.);
+                menu_button(p, &fonts, Action::VolumeUp, "+", 44., true);
             });
         });
         p.spawn(row()).with_children(|p| {
             p.spawn(text_label("Vollbild", &fonts.body, 19., INK));
-            p.spawn(button(Action::Fullscreen))
-                .insert(Node {
-                    width: px(110),
-                    ..button_node()
-                })
-                .with_children(|p| {
-                    p.spawn((MenuLabel::Fullscreen, text_label("", &fonts.body, 18., INK)));
-                });
+            p.spawn((
+                button(Action::Fullscreen),
+                AutoDirectionalNavigation::default(),
+            ))
+            .insert(Node {
+                width: px(110),
+                ..button_node()
+            })
+            .with_children(|p| {
+                p.spawn((MenuLabel::Fullscreen, text_label("", &fonts.body, 18., INK)));
+            });
         });
         p.spawn(text_label(
             "F11 schaltet jederzeit zwischen Fenster und Vollbild um.",
@@ -353,7 +368,7 @@ fn settings(mut commands: Commands, fonts: Local<Fonts>) {
             15.,
             MUTED,
         ));
-        menu_button(p, &fonts, Action::Back, "Zurück", 200.);
+        menu_button(p, &fonts, Action::Back, "Zurück", 200., false);
     });
 }
 
@@ -380,7 +395,7 @@ fn credits(mut commands: Commands, fonts: Local<Fonts>) {
             });
         }
         p.spawn(text_label("Danke fürs Spielen!", &fonts.title, 24., INK));
-        menu_button(p, &fonts, Action::Back, "Zurück", 200.);
+        menu_button(p, &fonts, Action::Back, "Zurück", 200., true);
     });
 }
 
@@ -442,6 +457,87 @@ fn navigate(
                 progress.save();
             }
             _ => {}
+        }
+    }
+}
+
+/// Arrow keys, the d-pad and the left stick move the focus between buttons in the menus and in
+/// the pause and finish dialogs. A presses the focused button, B goes back or resumes.
+#[allow(clippy::too_many_arguments)]
+pub fn steer_focus(
+    keys: Res<ButtonInput<KeyCode>>,
+    gamepads: Query<&Gamepad>,
+    screen: Res<State<Screen>>,
+    garden: Res<Garden>,
+    actions: Query<&Action>,
+    mut navigator: AutoDirectionalNavigator,
+    mut clicked: ResMut<crate::hud::Clicked>,
+    mut stick_ready: Local<bool>,
+) {
+    let menu = *screen.get() != Screen::Playing;
+    let dialog = !menu && (garden.paused || garden.finished);
+    if !menu && !dialog {
+        return;
+    }
+    let mut way = None;
+    for (key, octant) in [
+        (KeyCode::ArrowUp, CompassOctant::North),
+        (KeyCode::ArrowDown, CompassOctant::South),
+        (KeyCode::ArrowLeft, CompassOctant::West),
+        (KeyCode::ArrowRight, CompassOctant::East),
+    ] {
+        if keys.just_pressed(key) {
+            way = Some(octant);
+        }
+    }
+    let mut press = false;
+    let mut back = false;
+    for pad in &gamepads {
+        for (button, octant) in [
+            (GamepadButton::DPadUp, CompassOctant::North),
+            (GamepadButton::DPadDown, CompassOctant::South),
+            (GamepadButton::DPadLeft, CompassOctant::West),
+            (GamepadButton::DPadRight, CompassOctant::East),
+        ] {
+            if pad.just_pressed(button) {
+                way = Some(octant);
+            }
+        }
+        // The stick moves one step per push, not one per frame.
+        let stick = pad.left_stick();
+        if stick.length() > 0.6 && *stick_ready {
+            *stick_ready = false;
+            way = Some(if stick.x.abs() > stick.y.abs() {
+                if stick.x > 0. {
+                    CompassOctant::East
+                } else {
+                    CompassOctant::West
+                }
+            } else if stick.y > 0. {
+                CompassOctant::North
+            } else {
+                CompassOctant::South
+            });
+        } else if stick.length() < 0.3 {
+            *stick_ready = true;
+        }
+        press |= pad.just_pressed(GamepadButton::South);
+        back |= pad.just_pressed(GamepadButton::East);
+    }
+    if let Some(way) = way {
+        let _ = navigator.navigate(way);
+    }
+    if press
+        && let Some(focused) = navigator.input_focus()
+        && let Ok(action) = actions.get(focused)
+    {
+        clicked.0.push(*action);
+    }
+    if back {
+        if menu {
+            clicked.0.push(Action::Back);
+        } else if garden.paused && !garden.finished {
+            clicked.0.push(Action::Pause);
         }
     }
 }

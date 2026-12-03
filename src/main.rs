@@ -14,8 +14,8 @@ mod online;
 mod progress;
 
 use bevy::{
-    audio::Volume, picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button,
-    window::PrimaryWindow,
+    audio::Volume, input_focus::directional_navigation::DirectionalNavigationPlugin,
+    picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button, window::PrimaryWindow,
 };
 use garden::{Garden, Kind};
 use menu::Screen;
@@ -56,17 +56,20 @@ fn main() {
         } else {
             Screen::Title
         })
+        .add_plugins(DirectionalNavigationPlugin)
         .add_observer(hud::on_activate)
         .add_systems(Startup, (meadow::setup, hud::setup))
         .add_systems(
             Update,
             (
                 online::pump,
+                menu::steer_focus,
                 (actions, point_to_walk, play).run_if(in_state(Screen::Playing)),
                 online::flush,
                 meadow::build_level,
                 meadow::animate,
                 hud::refresh,
+                hud::overlay_focus,
             )
                 .chain(),
         )
@@ -96,6 +99,31 @@ fn start_garden(args: impl IntoIterator<Item = String>) -> Option<usize> {
         .and_then(|n| n.parse::<usize>().ok())
         .unwrap_or(1);
     Some(number.clamp(1, level::levels().len()) - 1)
+}
+
+/// Gamepads in the order they were connected.
+fn pads<'a>(gamepads: &'a Query<(Entity, &Gamepad)>) -> Vec<&'a Gamepad> {
+    let mut list: Vec<_> = gamepads.iter().collect();
+    list.sort_by_key(|(entity, _)| *entity);
+    list.into_iter().map(|(_, pad)| pad).collect()
+}
+
+/// Left stick and d-pad as a walking direction. Pushing the stick halfway walks at half speed.
+fn pad_direction(pad: &Gamepad) -> Vec2 {
+    let v = pad.left_stick() + pad.dpad();
+    Vec2::new(v.x, -v.y).clamp_length_max(1.)
+}
+
+/// In co-op the first gamepad steers the sheep and the second the goat. A single gamepad takes
+/// the goat, since the keyboard keeps WASD for the sheep. Otherwise every pad steers the
+/// selected animal.
+fn pad_animal(index: usize, count: usize, coop: bool, active: Kind) -> Kind {
+    match (coop, count, index) {
+        (false, ..) => active,
+        (true, 1, _) => Kind::Goat,
+        (true, _, 0) => Kind::Sheep,
+        _ => Kind::Goat,
+    }
 }
 
 #[derive(Resource, Default)]
@@ -135,11 +163,21 @@ fn actions(
     mut online: ResMut<online::Online>,
     progress: Res<progress::Progress>,
     mut screen: ResMut<NextState<Screen>>,
+    gamepads: Query<(Entity, &Gamepad)>,
     sounds: Res<Sounds>,
     mut commands: Commands,
 ) {
     use hud::Action;
     use net::{Command, ToHost};
+    let pads = pads(&gamepads);
+    let any_pad = |button| pads.iter().any(|p| p.just_pressed(button));
+    // Which animals a gamepad's A button commands this frame.
+    let mut pad_trick = [false; 2];
+    for (i, pad) in pads.iter().enumerate() {
+        if pad.just_pressed(GamepadButton::South) {
+            pad_trick[pad_animal(i, pads.len(), garden.coop, garden.active).index()] = true;
+        }
+    }
     let clicks = std::mem::take(&mut clicked.0);
     let pressed = |action| clicks.contains(&action);
     if pressed(Action::Online) {
@@ -150,14 +188,18 @@ fn actions(
     }
     let pause = (pressed(Action::Pause)
         || keys.just_pressed(KeyCode::Escape)
-        || keys.just_pressed(KeyCode::KeyP))
+        || keys.just_pressed(KeyCode::KeyP)
+        || any_pad(GamepadButton::Start))
         && !garden.finished;
     let restart = |garden: &Garden| {
         (garden.paused || garden.finished)
             && (pressed(Action::Restart) || keys.just_pressed(KeyCode::KeyR))
     };
+    // Space and the on-screen button command the selected animal (the sheep in co-op).
     let trick = keys.just_pressed(KeyCode::Space) || pressed(Action::Trick);
-    let finish = keys.just_pressed(KeyCode::Enter) || pressed(Action::Finish);
+    let finish = keys.just_pressed(KeyCode::Enter)
+        || pressed(Action::Finish)
+        || any_pad(GamepadButton::North);
     let next_open = |garden: &Garden| progress.unlocked((garden.level + 1) % level::levels().len());
     let next = |garden: &Garden| {
         (garden.paused || garden.finished)
@@ -177,13 +219,13 @@ fn actions(
             (restart(&garden), Command::Restart),
             (next(&garden), Command::Next),
             (finish && playing, Command::Finish),
-            (trick && playing, Command::Jump),
+            ((trick || pad_trick[1]) && playing, Command::Jump),
         ] {
             if wanted {
                 online.outbox.push(ToHost::Command(command));
             }
         }
-        if trick {
+        if trick || pad_trick[1] {
             order.clear();
         }
         return;
@@ -230,20 +272,20 @@ fn actions(
         return;
     }
     if let Some(kind) = online.plays() {
-        if trick {
+        if trick || pad_trick[kind.index()] {
             order.clear();
             garden.command(kind);
         }
         return;
     }
-    if pressed(Action::Mode) || keys.just_pressed(KeyCode::F2) {
+    if pressed(Action::Mode) || keys.just_pressed(KeyCode::F2) || any_pad(GamepadButton::Select) {
         garden.coop = !garden.coop;
         garden.lane = None;
         order.clear();
     }
     if !garden.coop {
         let old = garden.active;
-        if keys.just_pressed(KeyCode::Tab) {
+        if keys.just_pressed(KeyCode::Tab) || any_pad(GamepadButton::West) {
             garden.active = old.other();
         }
         if keys.just_pressed(KeyCode::Digit1) || pressed(Action::Sheep) {
@@ -259,43 +301,72 @@ fn actions(
             }
         }
     }
-    if trick {
-        let kind = if garden.coop {
-            Kind::Sheep
-        } else {
-            garden.active
-        };
-        order.clear();
-        garden.command(kind);
-    }
-    if garden.coop && keys.just_pressed(KeyCode::ControlRight) {
-        garden.command(Kind::Goat);
+    let keyboard_kind = if garden.coop {
+        Kind::Sheep
+    } else {
+        garden.active
+    };
+    let mut wanted = pad_trick;
+    wanted[keyboard_kind.index()] |= trick;
+    wanted[Kind::Goat.index()] |= garden.coop && keys.just_pressed(KeyCode::ControlRight);
+    for kind in [Kind::Sheep, Kind::Goat] {
+        if wanted[kind.index()] {
+            if kind == garden.active {
+                order.clear();
+            }
+            garden.command(kind);
+        }
     }
 }
 
+/// How often a held mouse button or finger aims the animal anew.
+const FOLLOW_INTERVAL: f32 = 0.1;
+
+/// A click sends the selected animal to that spot. Holding the button (or a finger) keeps it
+/// running after the pointer until it is let go.
+#[derive(Default)]
+struct Pointer {
+    held: bool,
+    clock: f32,
+}
+
+#[allow(clippy::too_many_arguments)]
 fn point_to_walk(
     mouse: Res<ButtonInput<MouseButton>>,
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
     ui: Query<(&Hovered, Has<Pressed>), With<Button>>,
+    time: Res<Time>,
     mut garden: ResMut<Garden>,
     mut order: ResMut<WalkOrder>,
+    mut pointer: Local<Pointer>,
 ) {
-    if garden.coop || garden.paused || garden.finished || ui.iter().any(|(h, p)| h.get() || p) {
+    if garden.coop || garden.paused || garden.finished {
+        pointer.held = false;
         return;
     }
+    let over_ui = ui.iter().any(|(h, p)| h.get() || p);
+    let started = (mouse.just_pressed(MouseButton::Left) || touches.any_just_pressed()) && !over_ui;
+    if started {
+        pointer.held = true;
+        pointer.clock = 0.;
+    }
+    let holding = mouse.pressed(MouseButton::Left) || touches.iter().next().is_some();
+    pointer.held &= holding;
+    if !pointer.held {
+        return;
+    }
+    pointer.clock -= time.delta_secs();
+    if pointer.clock > 0. {
+        return;
+    }
+    pointer.clock = FOLLOW_INTERVAL;
     let position = touches
-        .iter_just_pressed()
+        .iter()
         .next()
         .map(|t| t.position())
-        .or_else(|| {
-            if mouse.just_pressed(MouseButton::Left) {
-                window.cursor_position()
-            } else {
-                None
-            }
-        });
+        .or_else(|| window.cursor_position());
     let Some(position) = position else {
         return;
     };
@@ -331,6 +402,7 @@ fn play(
     mut garden: ResMut<Garden>,
     mut order: ResMut<WalkOrder>,
     mut online: ResMut<online::Online>,
+    gamepads: Query<(Entity, &Gamepad)>,
     feedback: (Res<Sounds>, Res<meadow::Effects>),
     mut commands: Commands,
     mut next_rustle: Local<f32>,
@@ -339,10 +411,18 @@ fn play(
     let (sounds, art) = feedback;
     let wasd = direction(&keys, [KeyA, KeyD, KeyW, KeyS]);
     let arrows = direction(&keys, [ArrowLeft, ArrowRight, ArrowUp, ArrowDown]);
+    // What the gamepads ask of each animal.
+    let pads = pads(&gamepads);
+    let mut pad_steer = [Vec2::ZERO; 2];
+    for (i, pad) in pads.iter().enumerate() {
+        let kind = pad_animal(i, pads.len(), garden.coop, garden.active);
+        pad_steer[kind.index()] += pad_direction(pad);
+    }
     let dt = time.delta_secs().min(0.25);
     let harvested = if online.is_guest() {
-        let keys = (wasd + arrows).normalize_or_zero();
-        steer_for_host(&garden, &mut order, &mut online, keys);
+        let goat = ((wasd + arrows).normalize_or_zero() + pad_steer[Kind::Goat.index()])
+            .clamp_length_max(1.);
+        steer_for_host(&garden, &mut order, &mut online, goat);
         online
             .take_snapshot()
             .map(|snapshot| snapshot.apply(&mut garden))
@@ -356,9 +436,12 @@ fn play(
             manual = [wasd, arrows];
         } else {
             manual[active] = (wasd + arrows).normalize_or_zero();
-            if manual[active] != Vec2::ZERO {
-                order.clear();
-            }
+        }
+        for (steer, pad) in manual.iter_mut().zip(pad_steer) {
+            *steer = (*steer + pad).clamp_length_max(1.);
+        }
+        if manual[active] != Vec2::ZERO {
+            order.clear();
         }
         if online.plays() == Some(Kind::Sheep) {
             manual[Kind::Goat.index()] = online.goat_input;
@@ -445,6 +528,16 @@ fn steer_for_host(garden: &Garden, order: &mut WalkOrder, online: &mut online::O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gamepads_get_their_animal() {
+        // Alone every pad steers the selected animal.
+        assert_eq!(pad_animal(1, 2, false, Kind::Goat), Kind::Goat);
+        // In co-op one pad joins the keyboard as the goat, two pads split the animals.
+        assert_eq!(pad_animal(0, 1, true, Kind::Sheep), Kind::Goat);
+        assert_eq!(pad_animal(0, 2, true, Kind::Goat), Kind::Sheep);
+        assert_eq!(pad_animal(1, 2, true, Kind::Sheep), Kind::Goat);
+    }
 
     #[test]
     fn the_start_garden_comes_from_the_command_line() {
