@@ -1,0 +1,246 @@
+{
+  "asset": {
+    "generator": "Bleat & Tidy",
+    "version": "2.0"
+  },
+  "nodes": [
+    {
+      "name": "Schaf.000",
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "translation": [
+        -7.4,
+        0.0,
+        0.2
+      ]
+    },
+    {
+      "name": "Ziege.001",
+      "rotation": [
+        0.0,
+        0.982,
+        0.0,
+        0.1891
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "translation": [
+        -1.9,
+        0.0,
+        -0.4
+      ]
+    },
+    {
+      "name": "Mauer.002",
+      "scale": [
+        10.0,
+        1.0,
+        0.35
+      ],
+      "translation": [
+        0.0,
+        0.0,
+        -1.75
+      ]
+    },
+    {
+      "name": "Luecke.003",
+      "scale": [
+        1.05,
+        1.0,
+        0.36
+      ],
+      "translation": [
+        0.0,
+        0.0,
+        -1.75
+      ]
+    },
+    {
+      "name": "Baum.004",
+      "scale": [
+        0.55,
+        1.0,
+        0.55
+      ],
+      "translation": [
+        -8.6,
+        0.0,
+        4.4
+      ]
+    },
+    {
+      "name": "Baum.005",
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ],
+      "translation": [
+        8.7,
+        0.0,
+        -4.5
+      ]
+    },
+    {
+      "name": "Blumen.006",
+      "scale": [
+        1.3,
+        1.0,
+        1.3
+      ],
+      "translation": [
+        -4.8,
+        0.0,
+        1.9
+      ]
+    },
+    {
+      "name": "Blumen.007",
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ],
+      "translation": [
+        0.4,
+        0.0,
+        2.9
+      ]
+    },
+    {
+      "name": "Blumen.008",
+      "scale": [
+        1.35,
+        1.0,
+        1.35
+      ],
+      "translation": [
+        5.2,
+        0.0,
+        1.3
+      ]
+    },
+    {
+      "name": "Blumen.009",
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "translation": [
+        -3.6,
+        0.0,
+        -4.1
+      ]
+    },
+    {
+      "name": "Blumen.010",
+      "scale": [
+        1.05,
+        1.0,
+        1.05
+      ],
+      "translation": [
+        4.0,
+        0.0,
+        -4.0
+      ]
+    },
+    {
+      "name": "Block.011",
+      "scale": [
+        0.95,
+        1.0,
+        0.35
+      ],
+      "translation": [
+        8.2,
+        0.0,
+        4.4
+      ]
+    },
+    {
+      "name": "Kies.012",
+      "scale": [
+        0.65,
+        1.0,
+        0.9
+      ],
+      "translation": [
+        -0.2,
+        0.0,
+        4.7
+      ]
+    },
+    {
+      "extras": {
+        "kauzeit": 0.74,
+        "reichweite": 1.25
+      },
+      "name": "Brombeere.013",
+      "scale": [
+        0.45,
+        1.0,
+        0.45
+      ],
+      "translation": [
+        -0.45,
+        0.0,
+        -1.75
+      ]
+    },
+    {
+      "extras": {
+        "kauzeit": 0.74,
+        "reichweite": 1.25
+      },
+      "name": "Brombeere.014",
+      "scale": [
+        0.45,
+        1.0,
+        0.45
+      ],
+      "translation": [
+        0.45,
+        0.0,
+        -1.75
+      ]
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Garten",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ]
+    }
+  ]
+}

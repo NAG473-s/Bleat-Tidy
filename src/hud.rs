@@ -1,6 +1,6 @@
 use crate::{
     garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
-    level::{LEVELS, WeedKind},
+    level::{WeedKind, levels},
     menu::Screen,
     online::{Mode, Online},
     progress::Progress,
@@ -584,7 +584,7 @@ pub fn refresh(
         let visible = match show {
             Show::Hud => playing,
             Show::Overlay => playing && (g.paused || g.finished),
-            Show::NextOpen => progress.unlocked((g.level + 1) % LEVELS.len()),
+            Show::NextOpen => progress.unlocked((g.level + 1) % levels().len()),
             Show::MenuButton => host && !g.finished,
             Show::GardensButton => host && g.finished,
             Show::Paused => g.paused && !g.finished,
@@ -653,7 +653,7 @@ mod tests {
     #[test]
     fn every_label_has_text_in_every_garden() {
         let online = Online::default();
-        for level in 0..crate::level::LEVELS.len() {
+        for level in 0..crate::level::levels().len() {
             let g = Garden::new(level);
             for label in [
                 Label::Level,

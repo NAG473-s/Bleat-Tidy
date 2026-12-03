@@ -1,4 +1,4 @@
-use crate::level::{HALF, LEVELS, Level, WeedKind};
+use crate::level::{HALF, Level, WeedKind, levels};
 use bevy::prelude::*;
 
 const JUMP_TIME: f32 = 0.76;
@@ -152,7 +152,7 @@ pub struct Harvest {
 
 impl Garden {
     pub fn new(level: usize) -> Self {
-        let def = &LEVELS[level];
+        let def = &levels()[level];
         let mut cells = Vec::new();
         for row in 0..12 {
             for col in 0..22 {
@@ -198,7 +198,7 @@ impl Garden {
     }
 
     pub fn level(&self) -> &'static Level {
-        &LEVELS[self.level]
+        &levels()[self.level]
     }
 
     /// Starts this garden over, keeping the player's mode and sound.
@@ -216,7 +216,7 @@ impl Garden {
     }
 
     pub fn next_level(&mut self) {
-        self.switch_level((self.level + 1) % LEVELS.len());
+        self.switch_level((self.level + 1) % levels().len());
     }
 
     /// Weeds eaten so far.
@@ -492,7 +492,7 @@ impl Garden {
             }
         }
 
-        let level = &LEVELS[self.level];
+        let level = &levels()[self.level];
         let goat = &mut self.animals[1];
         if goat.height() < 0.25
             && let Some((i, _)) = level
@@ -702,7 +702,7 @@ mod tests {
     /// once the weeds are gone the sheep reaches every bit of lawn.
     #[test]
     fn every_garden_is_playable() {
-        for (index, level) in LEVELS.iter().enumerate() {
+        for (index, level) in levels().iter().enumerate() {
             let mut g = Garden::new(index);
             let name = level.name;
             for kind in [Kind::Sheep, Kind::Goat] {
@@ -714,7 +714,7 @@ mod tests {
             }
             assert!(g.lawn >= 100, "{name}: only {} lawn cells", g.lawn);
             let (_, goat_reach) = g.flood(Kind::Goat, g.animals[1].pos);
-            for weed in level.weeds {
+            for weed in &level.weeds {
                 let reachable = (0..COLS * ROWS).any(|id| {
                     goat_reach[id] != usize::MAX
                         && grid_point(id).distance(weed.spot.pos) < weed.reach - 0.05
@@ -725,7 +725,7 @@ mod tests {
                     weed.spot.pos
                 );
             }
-            for wall in level.walls {
+            for wall in &level.walls {
                 if let Some(gap) = wall.gap {
                     let plugged = level.weeds.iter().any(|w| gap.contains(w.spot.pos));
                     assert!(plugged, "{name}: a wall gap has no brambles");

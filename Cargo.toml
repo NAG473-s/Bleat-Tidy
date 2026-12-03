@@ -15,6 +15,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
 ] }
 # Friend invites and online co-op, see src/online.rs.
 steamworks = "0.13.1"
+# Reads the garden markers out of Blender's glTF files, see src/layout.rs.
+serde_json = "1.0.154"
 
 # Only for the window icon in src/icon.rs. Keep it on the winit version Bevy uses.
 [target.'cfg(windows)'.dependencies]

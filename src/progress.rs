@@ -3,7 +3,7 @@
 
 use crate::{
     garden::{Garden, Stars},
-    level::LEVELS,
+    level::levels,
 };
 use bevy::{
     audio::{GlobalVolume, Volume},
@@ -40,7 +40,7 @@ pub struct Progress {
 impl Default for Progress {
     fn default() -> Self {
         Self {
-            gardens: vec![Record::default(); LEVELS.len()],
+            gardens: vec![Record::default(); levels().len()],
             volume: 0.8,
             fullscreen: false,
             unlock_all: false,
@@ -221,9 +221,9 @@ mod tests {
         p.record(0, FAST_AND_DONE, 70.);
         assert!(p.unlocked(1) && !p.unlocked(2));
         assert_eq!(p.next_garden(), 1);
-        assert!(!p.unlocked(LEVELS.len()));
+        assert!(!p.unlocked(levels().len()));
         p.unlock_all = true;
-        assert!(p.unlocked(LEVELS.len() - 1));
+        assert!(p.unlocked(levels().len() - 1));
     }
 
     #[test]

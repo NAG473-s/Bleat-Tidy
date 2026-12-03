@@ -1,0 +1,274 @@
+{
+  "asset": {
+    "generator": "Bleat & Tidy",
+    "version": "2.0"
+  },
+  "nodes": [
+    {
+      "name": "Schaf.000",
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "translation": [
+        -3.0,
+        0.0,
+        1.3
+      ]
+    },
+    {
+      "name": "Ziege.001",
+      "rotation": [
+        0.0,
+        -0.7071,
+        0.0,
+        0.7071
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "translation": [
+        3.0,
+        0.0,
+        -1.3
+      ]
+    },
+    {
+      "name": "Baum.002",
+      "scale": [
+        1.3,
+        1.0,
+        1.3
+      ],
+      "translation": [
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "Baum.003",
+      "scale": [
+        0.3,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        -2.7,
+        0.0,
+        -2.4
+      ]
+    },
+    {
+      "name": "Baum.004",
+      "scale": [
+        0.3,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        2.7,
+        0.0,
+        -2.4
+      ]
+    },
+    {
+      "name": "Baum.005",
+      "scale": [
+        0.3,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        -2.7,
+        0.0,
+        2.4
+      ]
+    },
+    {
+      "name": "Baum.006",
+      "scale": [
+        0.3,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        2.7,
+        0.0,
+        2.4
+      ]
+    },
+    {
+      "name": "Block.007",
+      "scale": [
+        1.8,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        -5.4,
+        0.0,
+        -3.0
+      ]
+    },
+    {
+      "name": "Block.008",
+      "scale": [
+        1.8,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        5.4,
+        0.0,
+        -3.0
+      ]
+    },
+    {
+      "name": "Block.009",
+      "scale": [
+        1.8,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        -5.4,
+        0.0,
+        3.0
+      ]
+    },
+    {
+      "name": "Block.010",
+      "scale": [
+        1.8,
+        1.0,
+        0.3
+      ],
+      "translation": [
+        5.4,
+        0.0,
+        3.0
+      ]
+    },
+    {
+      "name": "HohesGras.011",
+      "scale": [
+        1.9,
+        1.0,
+        2.3
+      ],
+      "translation": [
+        -7.7,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "HohesGras.012",
+      "scale": [
+        1.9,
+        1.0,
+        2.3
+      ],
+      "translation": [
+        7.7,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "name": "HohesGras.013",
+      "scale": [
+        2.4,
+        1.0,
+        0.9
+      ],
+      "translation": [
+        0.0,
+        0.0,
+        -4.5
+      ]
+    },
+    {
+      "name": "HohesGras.014",
+      "scale": [
+        2.4,
+        1.0,
+        0.9
+      ],
+      "translation": [
+        0.0,
+        0.0,
+        4.5
+      ]
+    },
+    {
+      "extras": {
+        "kauzeit": 1.1,
+        "reichweite": 1.2
+      },
+      "name": "Distel.015",
+      "scale": [
+        0.8,
+        1.0,
+        0.8
+      ],
+      "translation": [
+        -5.4,
+        0.0,
+        -4.4
+      ]
+    },
+    {
+      "extras": {
+        "kauzeit": 1.1,
+        "reichweite": 1.2
+      },
+      "name": "Distel.016",
+      "scale": [
+        0.8,
+        1.0,
+        0.8
+      ],
+      "translation": [
+        5.4,
+        0.0,
+        4.4
+      ]
+    }
+  ],
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "Garten",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ]
+    }
+  ]
+}

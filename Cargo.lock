@@ -1735,6 +1735,7 @@ name = "bleat-and-tidy"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "serde_json",
  "steamworks",
  "winit",
  "winresource",

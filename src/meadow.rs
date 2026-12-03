@@ -384,7 +384,7 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
     ] {
         commands.spawn(slab(kit, &kit.wood, Rect { pos, half }, 0.45));
     }
-    for wall in level.walls {
+    for wall in &level.walls {
         let body = wall.body;
         // Leave the gap open; the brambles fill it.
         let pieces = match wall.gap {
@@ -416,7 +416,7 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
             commands.spawn(slab(kit, &kit.stone, r, 0.55));
         }
     }
-    for &tree in level.trees {
+    for &tree in &level.trees {
         let at = Transform::from_xyz(tree.pos.x, 0., tree.pos.y);
         if tree.r >= 1. {
             // A fountain: stone basin with water.
@@ -458,7 +458,7 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
             ));
         }
     }
-    for &block in level.blocks {
+    for &block in &level.blocks {
         let hedge = block.half.min_element() < 0.4 && block.half.max_element() > 1.2;
         if hedge {
             commands.spawn(slab(kit, &kit.hedge, block, 0.9));
@@ -466,10 +466,10 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
             commands.spawn(slab(kit, &kit.wood, block, 0.7));
         }
     }
-    for &bed in level.flowers {
+    for &bed in &level.flowers {
         commands.spawn(disc(kit, &kit.soil, bed, 0.03));
     }
-    for &path in level.bare {
+    for &path in &level.bare {
         commands.spawn(slab(kit, &kit.gravel, path, 0.04));
     }
 }

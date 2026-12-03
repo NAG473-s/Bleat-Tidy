@@ -4,7 +4,7 @@
 use crate::{
     garden::Garden,
     hud::{Action, CLAY, INK, LINE, MUTED, PAPER, button, button_node, column, text_label},
-    level::LEVELS,
+    level::levels,
     online::Online,
     progress::Progress,
 };
@@ -171,7 +171,7 @@ fn gardens(mut commands: Commands, fonts: Local<Fonts>, progress: Res<Progress>)
             ..default()
         })
         .with_children(|p| {
-            for (i, level) in LEVELS.iter().enumerate() {
+            for (i, level) in levels().iter().enumerate() {
                 let record = progress.gardens[i];
                 let open = progress.unlocked(i);
                 let node = Node {
@@ -260,7 +260,7 @@ fn key_actions(screen: Screen, keys: &ButtonInput<KeyCode>) -> Vec<Action> {
                 KeyCode::Digit8,
                 KeyCode::Digit9,
             ];
-            for (i, key) in digits.into_iter().take(LEVELS.len()).enumerate() {
+            for (i, key) in digits.into_iter().take(levels().len()).enumerate() {
                 on(key, Action::Play(i));
             }
         }

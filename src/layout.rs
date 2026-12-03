@@ -1,0 +1,433 @@
+//! Garden layouts as Blender markers in glTF files.
+//!
+//! Everything the rules need (walls, obstacles, beds, weeds, sprinklers, start points) is an
+//! empty object in the garden's Blender file. Its name says what it is, its position and scale
+//! say where and how big. Blender exports them as glTF nodes without a mesh, which is what
+//! this module reads. Nodes with a mesh are the model itself and are ignored here.
+//!
+//! | Name        | What                         | Size from the empty's scale    | Custom properties              |
+//! | ----------- | ---------------------------- | ------------------------------ | ------------------------------ |
+//! | `Schaf`     | where the sheep starts       | (it faces the empty's +Y axis) |                                |
+//! | `Ziege`     | where the goat starts        | (same)                         |                                |
+//! | `Mauer`     | low wall, the goat jumps it  | half width and depth (cube)    |                                |
+//! | `Luecke`    | gap in the wall it lies on   | half width and depth (cube)    |                                |
+//! | `Baum`      | solid round obstacle         | radius (sphere)                |                                |
+//! | `Block`     | solid square obstacle        | half width and depth (cube)    |                                |
+//! | `Beet`      | bed without grass            | radius                         |                                |
+//! | `Blumen`    | flowerbed, must not be eaten | radius                         |                                |
+//! | `Kies`      | no grass: path, blanket      | half width and depth           |                                |
+//! | `HohesGras` | tall grass, mown twice       | half width and depth           |                                |
+//! | `Brombeere` | bramble in a wall gap        | radius                         | `reichweite`, `kauzeit`        |
+//! | `Distel`    | thistle patch                | radius                         | `reichweite`, `kauzeit`        |
+//! | `Sprenger`  | sprinkler                    | radius of the wet circle       | `takt`, `an`, `versatz` (s)    |
+//!
+//! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the two start points;
+//! everything else is axis-aligned.
+
+use crate::level::{Circle, Rect, Sprinkler, Wall, Weed, WeedKind};
+use bevy::math::{Mat4, Quat, Vec2, Vec3};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layout {
+    /// Position and facing of the sheep, then the goat.
+    pub spawns: [(Vec2, Vec2); 2],
+    pub walls: Vec<Wall>,
+    pub trees: Vec<Circle>,
+    pub blocks: Vec<Rect>,
+    pub beds: Vec<Circle>,
+    pub flowers: Vec<Circle>,
+    pub bare: Vec<Rect>,
+    pub tall: Vec<Rect>,
+    pub weeds: Vec<Weed>,
+    pub sprinklers: Vec<Sprinkler>,
+}
+
+// Defaults for markers without custom properties.
+const BRAMBLE_REACH: f32 = 1.3;
+const BRAMBLE_CHEW: f32 = 0.74;
+const THISTLE_MARGIN: f32 = 0.4;
+const THISTLE_CHEW: f32 = 1.1;
+
+/// The JSON part of a .gltf file, or of the JSON chunk of a .glb file.
+fn gltf_json(bytes: &[u8]) -> Result<&[u8], String> {
+    if !bytes.starts_with(b"glTF") {
+        return Ok(bytes);
+    }
+    let word = |at: usize| {
+        let b = bytes.get(at..at + 4).ok_or("the .glb file is cut off")?;
+        Ok::<u32, String>(u32::from_le_bytes(b.try_into().unwrap()))
+    };
+    let length = word(12)? as usize;
+    if word(16)? != 0x4E4F_534A {
+        return Err("the .glb file does not start with JSON".into());
+    }
+    bytes
+        .get(20..20 + length)
+        .ok_or_else(|| "the .glb file is cut off".into())
+}
+
+fn node_matrix(node: &Value) -> Mat4 {
+    let floats = |key: &str| -> Option<Vec<f32>> {
+        let list = node.get(key)?.as_array()?;
+        list.iter().map(|v| v.as_f64().map(|f| f as f32)).collect()
+    };
+    if let Some(m) = floats("matrix").filter(|m| m.len() == 16) {
+        return Mat4::from_cols_slice(&m);
+    }
+    let t = floats("translation").filter(|v| v.len() == 3);
+    let r = floats("rotation").filter(|v| v.len() == 4);
+    let s = floats("scale").filter(|v| v.len() == 3);
+    Mat4::from_scale_rotation_translation(
+        s.map_or(Vec3::ONE, |v| Vec3::from_slice(&v)),
+        r.map_or(Quat::IDENTITY, |v| Quat::from_slice(&v)),
+        t.map_or(Vec3::ZERO, |v| Vec3::from_slice(&v)),
+    )
+}
+
+/// `Baum.004` and `Baum_2` are both a `baum`.
+fn marker_kind(name: &str) -> String {
+    let base = name.split('.').next().unwrap_or(name);
+    let base = base.trim_end_matches(|c: char| c.is_ascii_digit() || c == '_' || c == ' ');
+    base.to_lowercase().replace('ü', "ue")
+}
+
+fn property(extras: &Value, key: &str, default: f32) -> f32 {
+    extras
+        .get(key)
+        .and_then(Value::as_f64)
+        .map_or(default, |v| v as f32)
+}
+
+pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
+    let doc: Value = serde_json::from_slice(gltf_json(bytes)?).map_err(|e| e.to_string())?;
+    let nodes = doc["nodes"].as_array().ok_or("the file has no nodes")?;
+    let scene = doc["scene"].as_u64().unwrap_or(0) as usize;
+    let roots: Vec<usize> = match doc["scenes"][scene]["nodes"].as_array() {
+        Some(list) => list
+            .iter()
+            .filter_map(|v| v.as_u64())
+            .map(|i| i as usize)
+            .collect(),
+        None => (0..nodes.len()).collect(),
+    };
+    let mut layout = Layout::default();
+    let mut spawns = [None, None];
+    let mut gaps = Vec::new();
+    let mut stack: Vec<(usize, Mat4)> = roots.into_iter().map(|i| (i, Mat4::IDENTITY)).collect();
+    let mut visited = vec![false; nodes.len()];
+    while let Some((index, parent)) = stack.pop() {
+        let Some(node) = nodes.get(index) else {
+            return Err(format!("node {index} does not exist"));
+        };
+        if std::mem::replace(&mut visited[index], true) {
+            continue;
+        }
+        let world = parent * node_matrix(node);
+        if let Some(children) = node["children"].as_array() {
+            for child in children.iter().filter_map(Value::as_u64) {
+                stack.push((child as usize, world));
+            }
+        }
+        // Only empties are markers; meshes are the garden model.
+        if node.get("mesh").is_some() {
+            continue;
+        }
+        let Some(name) = node["name"].as_str() else {
+            continue;
+        };
+        let (scale, rotation, t) = world.to_scale_rotation_translation();
+        let pos = Vec2::new(t.x, t.z);
+        let r = scale.x.abs();
+        let half = Vec2::new(scale.x.abs(), scale.z.abs());
+        let circle = Circle { pos, r };
+        let rect = Rect { pos, half };
+        let extras = &node["extras"];
+        match marker_kind(name).as_str() {
+            "schaf" | "ziege" => {
+                let ahead = rotation * Vec3::Z;
+                let facing = Vec2::new(ahead.x, ahead.z).normalize_or(Vec2::Y);
+                spawns[(marker_kind(name) == "ziege") as usize] = Some((pos, facing));
+            }
+            "mauer" => layout.walls.push(Wall {
+                body: rect,
+                gap: None,
+            }),
+            "luecke" => gaps.push(rect),
+            "baum" => layout.trees.push(circle),
+            "block" => layout.blocks.push(rect),
+            "beet" => layout.beds.push(circle),
+            "blumen" => layout.flowers.push(circle),
+            "kies" => layout.bare.push(rect),
+            "hohesgras" => layout.tall.push(rect),
+            "brombeere" => layout.weeds.push(Weed {
+                kind: WeedKind::Bramble,
+                spot: circle,
+                reach: property(extras, "reichweite", BRAMBLE_REACH),
+                chew: property(extras, "kauzeit", BRAMBLE_CHEW),
+            }),
+            "distel" => layout.weeds.push(Weed {
+                kind: WeedKind::Thistle,
+                spot: circle,
+                reach: property(extras, "reichweite", r + THISTLE_MARGIN),
+                chew: property(extras, "kauzeit", THISTLE_CHEW),
+            }),
+            "sprenger" => layout.sprinklers.push(Sprinkler {
+                spot: circle,
+                period: property(extras, "takt", 6.).max(0.5),
+                on: property(extras, "an", 3.).max(0.),
+                phase: property(extras, "versatz", 0.),
+            }),
+            // Other empties (cameras, helpers) are not part of the rules.
+            _ => {}
+        }
+    }
+    for gap in gaps {
+        let wall = layout
+            .walls
+            .iter_mut()
+            .find(|w| w.body.contains(gap.pos))
+            .ok_or_else(|| format!("the gap at {} lies on no wall", gap.pos))?;
+        wall.gap = Some(gap);
+    }
+    let [Some(sheep), Some(goat)] = spawns else {
+        return Err("the start points \"Schaf\" and \"Ziege\" are missing".into());
+    };
+    layout.spawns = [sheep, goat];
+    // Nodes come off a stack, so restore file order for stable ids and drawing.
+    layout.reverse_lists();
+    Ok(layout)
+}
+
+impl Layout {
+    fn reverse_lists(&mut self) {
+        self.walls.reverse();
+        self.trees.reverse();
+        self.blocks.reverse();
+        self.beds.reverse();
+        self.flowers.reverse();
+        self.bare.reverse();
+        self.tall.reverse();
+        self.weeds.reverse();
+        self.sprinklers.reverse();
+    }
+}
+
+/// Four decimals are plenty and keep the file readable.
+#[cfg(test)]
+fn n(v: f32) -> f64 {
+    (v as f64 * 10_000.).round() / 10_000.
+}
+
+/// Writes a layout as a .gltf file with one empty per marker, the same as Blender would.
+/// It made the first marker files from the old hard-coded gardens; now the tests use it.
+#[cfg(test)]
+pub fn to_gltf(layout: &Layout) -> String {
+    let mut nodes: Vec<Value> = Vec::new();
+    let mut add = |kind: &str, pos: Vec2, scale: Vec2, extras: Value, facing: Option<Vec2>| {
+        let mut node = json!({
+            "name": format!("{kind}.{:03}", nodes.len()),
+            "translation": [n(pos.x), 0.0, n(pos.y)],
+            "scale": [n(scale.x), 1.0, n(scale.y)],
+        });
+        if let Some(facing) = facing {
+            let q = Quat::from_rotation_y(facing.x.atan2(facing.y));
+            node["rotation"] = json!([n(q.x), n(q.y), n(q.z), n(q.w)]);
+        }
+        if extras.as_object().is_some_and(|o| !o.is_empty()) {
+            node["extras"] = extras;
+        }
+        nodes.push(node);
+    };
+    for (kind, (pos, facing)) in ["Schaf", "Ziege"].into_iter().zip(layout.spawns) {
+        add(kind, pos, Vec2::ONE, json!({}), Some(facing));
+    }
+    for wall in &layout.walls {
+        add("Mauer", wall.body.pos, wall.body.half, json!({}), None);
+        if let Some(gap) = wall.gap {
+            add("Luecke", gap.pos, gap.half, json!({}), None);
+        }
+    }
+    let circles = [
+        ("Baum", &layout.trees),
+        ("Beet", &layout.beds),
+        ("Blumen", &layout.flowers),
+    ];
+    for (kind, list) in circles {
+        for c in list {
+            add(kind, c.pos, Vec2::splat(c.r), json!({}), None);
+        }
+    }
+    let rects = [
+        ("Block", &layout.blocks),
+        ("Kies", &layout.bare),
+        ("HohesGras", &layout.tall),
+    ];
+    for (kind, list) in rects {
+        for r in list {
+            add(kind, r.pos, r.half, json!({}), None);
+        }
+    }
+    for w in &layout.weeds {
+        let kind = match w.kind {
+            WeedKind::Bramble => "Brombeere",
+            WeedKind::Thistle => "Distel",
+        };
+        let extras = json!({ "reichweite": n(w.reach), "kauzeit": n(w.chew) });
+        add(kind, w.spot.pos, Vec2::splat(w.spot.r), extras, None);
+    }
+    for s in &layout.sprinklers {
+        let extras = json!({ "takt": n(s.period), "an": n(s.on), "versatz": n(s.phase) });
+        add("Sprenger", s.spot.pos, Vec2::splat(s.spot.r), extras, None);
+    }
+    let roots: Vec<usize> = (0..nodes.len()).collect();
+    let doc = json!({
+        "asset": { "version": "2.0", "generator": "Bleat & Tidy" },
+        "scene": 0,
+        "scenes": [{ "name": "Garten", "nodes": roots }],
+        "nodes": nodes,
+    });
+    serde_json::to_string_pretty(&doc).unwrap() + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Layout {
+        Layout {
+            spawns: [
+                (Vec2::new(-5.65, 1.5), Vec2::new(0.6, 0.8)),
+                (Vec2::new(-2.2, -0.55), Vec2::new(-1., 0.)),
+            ],
+            walls: vec![Wall {
+                body: Rect {
+                    pos: Vec2::ZERO,
+                    half: Vec2::new(0.73, 6.),
+                },
+                gap: Some(Rect {
+                    pos: Vec2::ZERO,
+                    half: Vec2::new(0.74, 1.24),
+                }),
+            }],
+            trees: vec![Circle {
+                pos: Vec2::new(-8.57, -4.63),
+                r: 0.69,
+            }],
+            flowers: vec![Circle {
+                pos: Vec2::new(1., 2.),
+                r: 1.1,
+            }],
+            tall: vec![Rect {
+                pos: Vec2::new(7.7, 0.),
+                half: Vec2::new(1.9, 2.3),
+            }],
+            weeds: vec![
+                Weed {
+                    kind: WeedKind::Bramble,
+                    spot: Circle {
+                        pos: Vec2::new(0., 0.92),
+                        r: 0.45,
+                    },
+                    reach: 1.43,
+                    chew: 0.74,
+                },
+                Weed {
+                    kind: WeedKind::Thistle,
+                    spot: Circle {
+                        pos: Vec2::new(3., 1.),
+                        r: 1.,
+                    },
+                    reach: 1.4,
+                    chew: 1.1,
+                },
+            ],
+            sprinklers: vec![Sprinkler {
+                spot: Circle {
+                    pos: Vec2::new(-5., -1.6),
+                    r: 2.1,
+                },
+                period: 6.,
+                on: 3.,
+                phase: 1.5,
+            }],
+            ..Layout::default()
+        }
+    }
+
+    fn same(a: &Layout, b: &Layout) {
+        for ((pa, fa), (pb, fb)) in a.spawns.iter().zip(&b.spawns) {
+            assert!(
+                pa.distance(*pb) < 1e-4 && fa.distance(*fb) < 1e-3,
+                "{pa}/{fa} vs {pb}/{fb}"
+            );
+        }
+        let mut a = a.clone();
+        a.spawns = b.spawns;
+        assert_eq!(&a, b);
+    }
+
+    #[test]
+    fn a_layout_survives_the_round_trip() {
+        let layout = sample();
+        same(&layout, &parse(to_gltf(&layout).as_bytes()).unwrap());
+    }
+
+    #[test]
+    fn reads_blender_style_files() {
+        // Parented markers, Blender numbering, a mesh that must be skipped, a glb container.
+        let gltf = json!({
+            "asset": { "version": "2.0" },
+            "scenes": [{ "nodes": [0] }],
+            "nodes": [
+                { "name": "Layout", "translation": [1.0, 0.0, 0.0], "children": [1, 2, 3, 4] },
+                { "name": "Schaf" },
+                { "name": "Ziege.001", "translation": [2.0, 0.0, 0.0] },
+                { "name": "Baum.003", "translation": [0.0, 0.0, 2.0], "scale": [0.5, 0.5, 0.5] },
+                { "name": "Baum", "mesh": 0 },
+                { "name": "Distel", "extras": { "kauzeit": 2.0 } }
+            ]
+        })
+        .to_string();
+        let mut glb = b"glTF".to_vec();
+        glb.extend(2u32.to_le_bytes());
+        glb.extend((28 + gltf.len() as u32).to_le_bytes());
+        glb.extend((gltf.len() as u32).to_le_bytes());
+        glb.extend(0x4E4F_534Au32.to_le_bytes());
+        glb.extend(gltf.as_bytes());
+        let layout = parse(&glb).unwrap();
+        assert_eq!(layout.spawns[0].0, Vec2::new(1., 0.));
+        assert_eq!(layout.spawns[1].0, Vec2::new(3., 0.));
+        assert_eq!(
+            layout.trees,
+            vec![Circle {
+                pos: Vec2::new(1., 2.),
+                r: 0.5
+            }]
+        );
+        // Node 5 is not in the scene, so the thistle is not part of the garden.
+        assert!(layout.weeds.is_empty());
+    }
+
+    #[test]
+    fn broken_layouts_say_what_is_wrong() {
+        let no_goat = json!({ "nodes": [{ "name": "Schaf" }] }).to_string();
+        assert!(parse(no_goat.as_bytes()).unwrap_err().contains("Ziege"));
+        let stray_gap = json!({
+            "nodes": [{ "name": "Schaf" }, { "name": "Ziege" }, { "name": "Luecke", "translation": [5.0, 0.0, 0.0] }]
+        })
+        .to_string();
+        assert!(parse(stray_gap.as_bytes()).unwrap_err().contains("gap"));
+        assert!(parse(b"glTF\x02\x00\x00\x00").is_err());
+        assert!(parse(b"not json").is_err());
+    }
+
+    #[test]
+    fn marker_names_ignore_numbering_and_case() {
+        assert_eq!(marker_kind("Baum.004"), "baum");
+        assert_eq!(marker_kind("HohesGras_2"), "hohesgras");
+        assert_eq!(marker_kind("Lücke"), "luecke");
+    }
+}

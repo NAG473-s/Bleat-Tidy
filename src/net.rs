@@ -5,7 +5,7 @@
 
 use crate::{
     garden::{Animal, CellKind, Garden, Harvest},
-    level::LEVELS,
+    level::levels,
 };
 use bevy::math::Vec2;
 
@@ -79,7 +79,7 @@ impl Snapshot {
     pub fn apply(&self, garden: &mut Garden) -> Harvest {
         let mut harvest = Harvest::default();
         let level = self.level as usize;
-        if level >= LEVELS.len() {
+        if level >= levels().len() {
             return harvest;
         }
         if garden.level != level {

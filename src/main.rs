@@ -5,6 +5,7 @@ mod garden;
 mod hud;
 #[cfg(windows)]
 mod icon;
+mod layout;
 mod level;
 mod meadow;
 mod menu;
@@ -93,7 +94,7 @@ fn start_garden(args: impl IntoIterator<Item = String>) -> Option<usize> {
         .next()
         .and_then(|n| n.parse::<usize>().ok())
         .unwrap_or(1);
-    Some(number.clamp(1, level::LEVELS.len()) - 1)
+    Some(number.clamp(1, level::levels().len()) - 1)
 }
 
 #[derive(Resource, Default)]
@@ -156,7 +157,7 @@ fn actions(
     };
     let trick = keys.just_pressed(KeyCode::Space) || pressed(Action::Trick);
     let finish = keys.just_pressed(KeyCode::Enter) || pressed(Action::Finish);
-    let next_open = |garden: &Garden| progress.unlocked((garden.level + 1) % level::LEVELS.len());
+    let next_open = |garden: &Garden| progress.unlocked((garden.level + 1) % level::levels().len());
     let next = |garden: &Garden| {
         (garden.paused || garden.finished)
             && next_open(garden)
@@ -455,7 +456,7 @@ mod tests {
         assert_eq!(start_garden(args("game.exe --garden 3")), Some(2));
         assert_eq!(
             start_garden(args("game.exe --garden 99")),
-            Some(level::LEVELS.len() - 1)
+            Some(level::levels().len() - 1)
         );
         assert_eq!(start_garden(args("game.exe --garden zwei")), Some(0));
     }
