@@ -57,6 +57,8 @@ Wo das Schaf mäht, bleiben helle und dunkle Bahnen wie bei einem Rasenmäher st
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
+Die Gartenauswahl ist eine Karte: Die Gärten liegen als Stationen an einem Weg, das Schaf steht am nächsten offenen Garten, und darunter steht, was den angewählten Garten ausmacht, mit Sternen, Bestzeit und Zielzeit. Ausgegraute Gärten sind noch gesperrt, man kann sie aber schon ansehen.
+
 Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 
 `cargo run -- --garden 3` startet direkt in einem Garten, `cargo run -- --unlock-all` öffnet alle Gärten zum Ausprobieren, ohne das im Spielstand zu speichern.

@@ -8,6 +8,7 @@ mod icon;
 mod layout;
 mod level;
 mod loading;
+mod map;
 mod meadow;
 mod menu;
 mod music;
@@ -95,6 +96,7 @@ fn main() {
             ),
         );
     menu::install(&mut app);
+    map::install(&mut app);
     loading::install(&mut app);
     online::install(&mut app, steam);
     #[cfg(windows)]

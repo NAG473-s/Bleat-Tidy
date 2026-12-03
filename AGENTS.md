@@ -34,6 +34,7 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - `src/music.rs`: the background loop (`assets/audio/music.wav`, a placeholder from `art/make_music.py`) and its volume.
 - `src/meadow.rs`: 3D scene. `build_level` rebuilds the garden whenever `Garden::level` changes: the Blender model for `Look::Model`, placeholder shapes for `Look::Shapes`.
 - `src/menu.rs`: the `Screen` state (Title, Gardens, Settings, Credits, Playing) and the menu screens. Menu UI carries `DespawnOnExit`; the garden stays visible behind it.
+- `src/map.rs`: the garden map on the Gardens screen: stops at `SPOTS` along a dotted path, round medallions (the middle of each `assets/ui/gardenN.png`), the sheep marker at the next garden, and the info strip. Uses `assets/ui/map.png` as background once it exists; until then plain shapes.
 - `src/progress.rs`: the save file (`%APPDATA%\Bleat & Tidy\spielstand.txt`, plain German text): stars and best time per garden, volume, fullscreen; unlocking, recording finished gardens, applying settings.
 - `src/hud.rs`: UI bars, pause and finish dialog, colour palette and the shared button and text helpers the menus use. Buttons are `ui_widgets::Button`; clicks arrive as `Activate` events and land in `hud::Clicked`.
 - `src/net.rs`: online protocol, plain data with tests: host/guest messages, the garden snapshot, the byte format.

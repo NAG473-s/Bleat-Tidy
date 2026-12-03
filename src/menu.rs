@@ -3,7 +3,7 @@
 
 use crate::{
     garden::Garden,
-    hud::{Action, INK, LINE, MUTED, PAPER, StarIcons, button, button_node, column, text_label},
+    hud::{Action, INK, MUTED, PAPER, button, button_node, column, text_label},
     level::levels,
     online::Online,
     progress::Progress,
@@ -35,8 +35,8 @@ enum MenuLabel {
 }
 
 pub(crate) struct Fonts {
-    title: Handle<Font>,
-    body: Handle<Font>,
+    pub(crate) title: Handle<Font>,
+    pub(crate) body: Handle<Font>,
 }
 
 impl FromWorld for Fonts {
@@ -51,7 +51,6 @@ impl FromWorld for Fonts {
 
 pub fn install(app: &mut App) {
     app.add_systems(OnEnter(Screen::Title), title)
-        .add_systems(OnEnter(Screen::Gardens), gardens)
         .add_systems(OnEnter(Screen::Settings), settings)
         .add_systems(OnEnter(Screen::Credits), credits)
         .add_systems(OnExit(Screen::Playing), pause_on_leave)
@@ -71,7 +70,7 @@ pub fn install(app: &mut App) {
 }
 
 /// A full-window backdrop with a centred card, removed when the screen is left.
-fn backdrop(commands: &mut Commands, which: Screen, width: f32) -> Entity {
+pub(crate) fn backdrop(commands: &mut Commands, which: Screen, width: f32) -> Entity {
     let card = commands
         .spawn((
             Node {
@@ -106,7 +105,7 @@ fn backdrop(commands: &mut Commands, which: Screen, width: f32) -> Entity {
 
 /// A menu button that arrow keys and gamepads can reach. The first one of a screen gets the
 /// focus, so Enter or A works right away.
-fn menu_button(
+pub(crate) fn menu_button(
     p: &mut ChildSpawnerCommands,
     fonts: &Fonts,
     action: Action,
@@ -198,119 +197,6 @@ pub(crate) fn hints(p: &mut ChildSpawnerCommands, fonts: &Fonts, items: &[(Glyph
             p.spawn(prompt(*glyph, 26.));
             p.spawn(text_label(what, &fonts.body, 15., MUTED));
         }
-    });
-}
-
-/// Minutes and seconds, like 1:05.
-fn clock(seconds: f32) -> String {
-    let s = seconds.max(0.) as u32;
-    format!("{}:{:02}", s / 60, s % 60)
-}
-
-fn gardens(
-    mut commands: Commands,
-    assets: Res<AssetServer>,
-    fonts: Local<Fonts>,
-    progress: Res<Progress>,
-    star_icons: Res<StarIcons>,
-) {
-    let card = backdrop(&mut commands, Screen::Gardens, 900.);
-    commands.entity(card).with_children(|p| {
-        p.spawn(text_label("Gärten", &fonts.title, 44., INK));
-        p.spawn(Node {
-            flex_wrap: FlexWrap::Wrap,
-            justify_content: JustifyContent::Center,
-            column_gap: px(14),
-            row_gap: px(14),
-            margin: UiRect::vertical(px(6)),
-            ..default()
-        })
-        .with_children(|p| {
-            for (i, level) in levels().iter().enumerate() {
-                let record = progress.gardens[i];
-                let open = progress.unlocked(i);
-                let node = Node {
-                    width: px(262),
-                    height: px(190),
-                    padding: UiRect::axes(px(10), px(7)),
-                    border: UiRect::all(px(1.5)),
-                    border_radius: BorderRadius::all(px(12)),
-                    justify_content: JustifyContent::FlexStart,
-                    ..column(2.)
-                };
-                let mut card = if open {
-                    // A garden card is a button; the HUD colours it on hover like any other.
-                    let nav = AutoDirectionalNavigation::default();
-                    let mut card = p.spawn((button(Action::Play(i)), nav));
-                    card.insert(node);
-                    if i == 0 {
-                        card.insert(AutoFocus);
-                    }
-                    card
-                } else {
-                    p.spawn((node, BackgroundColor(LINE), BorderColor::all(LINE)))
-                };
-                card.with_children(|p| {
-                    let name = format!("{}  {}", i + 1, level.name);
-                    p.spawn((
-                        ImageNode::new(assets.load(format!("ui/garden{}.png", i + 1))),
-                        Node {
-                            width: percent(100),
-                            aspect_ratio: Some(2.6),
-                            flex_shrink: 0.,
-                            ..default()
-                        },
-                    ));
-                    p.spawn(text_label(&name, &fonts.title, 21., INK));
-                    p.spawn(text_label(level.about, &fonts.body, 14., MUTED));
-                    let state = match (open, record.best) {
-                        (false, _) => format!("Erst Garten {i} schaffen"),
-                        (true, Some(best)) => format!("Bestzeit {}", clock(best)),
-                        (true, None) => "Noch nicht geschafft".into(),
-                    };
-                    p.spawn(Node {
-                        align_items: AlignItems::Center,
-                        margin: UiRect::top(Val::Auto),
-                        column_gap: px(6),
-                        ..default()
-                    })
-                    .with_children(|p| {
-                        p.spawn((
-                            Node {
-                                column_gap: px(3),
-                                padding: UiRect::horizontal(px(3)),
-                                border_radius: BorderRadius::all(px(3)),
-                                ..default()
-                            },
-                            BackgroundColor(PAPER),
-                        ))
-                        .with_children(|p| {
-                            for lit in record.stars() {
-                                p.spawn((
-                                    ImageNode::new(star_icons.image(lit).clone()),
-                                    Node {
-                                        width: px(15),
-                                        height: px(15),
-                                        ..default()
-                                    },
-                                ));
-                            }
-                        });
-                        p.spawn(text_label(&state, &fonts.body, 13., MUTED));
-                    });
-                });
-            }
-        });
-        hints(
-            p,
-            &fonts,
-            &[
-                (Glyph::Navigate, "Wählen"),
-                (Glyph::Confirm, "Starten"),
-                (Glyph::Back, "Zurück"),
-            ],
-        );
-        menu_button(p, &fonts, Action::Back, "Zurück", 200., false);
     });
 }
 
@@ -659,14 +545,5 @@ fn keep_guest_playing(
 ) {
     if online.is_guest() && *screen.get() != Screen::Playing {
         next.set(Screen::Playing);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn clock_shows_minutes_and_seconds() {
-        assert_eq!(super::clock(125.9), "2:05");
-        assert_eq!(super::clock(-3.), "0:00");
     }
 }

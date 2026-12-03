@@ -20,6 +20,24 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 - **Liefern:** ein ruhiges, freundliches Gartenstück von 1 bis 2 Minuten, nahtlos loopbar, als `assets/audio/music.ogg` oder `.wav` (mono reicht, 22 oder 44 kHz). Gern eine zweite, noch ruhigere Fassung fürs Hauptmenü als `music_menu`.
 - **Gestaltung:** akustisch und leicht, etwa Ukulele, Glockenspiel und weiche Streicher. Darf die Tiergeräusche nicht überdecken.
 
+### 15. Gartenkarte
+
+- **Wofür:** die Gartenauswahl. Die Gärten liegen als Stationen an einem Weg, das Schaf steht am nächsten offenen Garten.
+- **Platzhalter jetzt:** eine hellgrüne Fläche mit runden Baumtupfern und einem Teich aus einfachen Formen.
+- **Liefern:** `assets/ui/map.png`, 1944 × 800 px. Liegt die Datei da, nimmt das Spiel sie von selbst als Hintergrund, ohne Codeänderung.
+- **Gestaltung:** eine gemalte Dorfkarte von schräg oben im Stil der Gartenmodelle: Wiesen, Bäume, ein Teich, Zäune, Häuschen, vielleicht eine Kirche beim Pfarrgarten und das Schloss beim Schlosspark. Ein Weg darf die Stationen verbinden; das Spiel legt seine Wegpunkte darüber.
+- **Frei lassen:** An diesen Stellen liegen die runden Garten-Medaillons, je 224 px Durchmesser. Darunter folgen auf etwa 180 px Höhe der Name und die Sterne, dort bitte nur ruhiger Untergrund:
+
+  | Garten | Mitte des Medaillons (x, y in px) |
+  | --- | --- |
+  | 1 Die Obstwiese | 214, 560 |
+  | 2 Der Pfarrgarten | 583, 256 |
+  | 3 Der Schrebergarten | 972, 528 |
+  | 4 Der Schlosspark | 1361, 240 |
+  | 5 Der Vorgarten | 1730, 496 |
+
+  Die Werte stehen auch als Anteile in `SPOTS` in [src/map.rs](src/map.rs).
+
 ## Erledigt
 
 ### 1. Spielsymbol
