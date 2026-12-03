@@ -2,14 +2,16 @@
 name = "bleat-and-tidy"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.100"
 publish = false
 
 [dependencies]
-bevy = { version = "0.17.3", default-features = false, features = [
+bevy = { version = "0.20.1", default-features = false, features = [
     "std", "async_executor", "multi_threaded", "bevy_log",
-    "bevy_gltf", "bevy_winit", "bevy_ui_render", "bevy_ui_picking_backend",
-    "bevy_audio", "wav", "png", "default_font", "x11",
+    "bevy_winit", "keyboard", "mouse", "touch", "x11",
+    "bevy_gltf", "bevy_pbr", "png",
+    "bevy_ui_render", "bevy_ui_widgets", "ui_picking", "default_font",
+    "bevy_audio", "wav",
 ] }
 
 # Only for the window icon in src/icon.rs. Keep it on the winit version Bevy uses.

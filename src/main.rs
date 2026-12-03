@@ -7,13 +7,17 @@ mod hud;
 mod icon;
 mod meadow;
 
-use bevy::{audio::Volume, prelude::*, window::PrimaryWindow};
+use bevy::{
+    audio::Volume, picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button,
+    window::PrimaryWindow,
+};
 use garden::{Garden, Kind};
 
 fn main() {
     let mut app = App::new();
     app.insert_resource(Garden::default())
         .init_resource::<WalkOrder>()
+        .init_resource::<hud::Clicked>()
         .add_plugins(
             DefaultPlugins
                 .set(AssetPlugin {
@@ -29,6 +33,7 @@ fn main() {
                     ..default()
                 }),
         )
+        .add_observer(hud::on_activate)
         .add_systems(Startup, (meadow::setup, hud::setup))
         .add_systems(
             Update,
@@ -72,16 +77,13 @@ fn actions(
     keys: Res<ButtonInput<KeyCode>>,
     mut garden: ResMut<Garden>,
     mut order: ResMut<WalkOrder>,
-    buttons: Query<(&Interaction, &hud::Action), Changed<Interaction>>,
+    mut clicked: ResMut<hud::Clicked>,
     sounds: Res<Sounds>,
     mut commands: Commands,
 ) {
     use hud::Action;
-    let pressed = |action| {
-        buttons
-            .iter()
-            .any(|(i, a)| *i == Interaction::Pressed && *a == action)
-    };
+    let clicks = std::mem::take(&mut clicked.0);
+    let pressed = |action| clicks.contains(&action);
     if pressed(Action::Sound) || keys.just_pressed(KeyCode::KeyM) {
         garden.sound = !garden.sound;
     }
@@ -144,12 +146,11 @@ fn point_to_walk(
     touches: Res<Touches>,
     window: Single<&Window, With<PrimaryWindow>>,
     camera: Single<(&Camera, &GlobalTransform), With<Camera3d>>,
-    ui: Query<&Interaction, With<Button>>,
+    ui: Query<(&Hovered, Has<Pressed>), With<Button>>,
     mut garden: ResMut<Garden>,
     mut order: ResMut<WalkOrder>,
 ) {
-    if garden.coop || garden.paused || garden.finished || ui.iter().any(|i| *i != Interaction::None)
-    {
+    if garden.coop || garden.paused || garden.finished || ui.iter().any(|(h, p)| h.get() || p) {
         return;
     }
     let position = touches

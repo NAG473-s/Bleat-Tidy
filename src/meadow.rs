@@ -4,7 +4,7 @@ use crate::{
 };
 use bevy::{
     camera::ScalingMode,
-    core_pipeline::tonemapping::Tonemapping,
+    core_pipeline::tonemapping::{DebandDither, Tonemapping},
     light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster},
     prelude::*,
 };
@@ -39,7 +39,7 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     commands.insert_resource(ClearColor(Color::srgb_u8(231, 231, 207)));
-    commands.insert_resource(AmbientLight {
+    commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb_u8(252, 251, 242),
         brightness: 390.,
         ..default()
@@ -48,7 +48,7 @@ pub fn setup(
     commands.spawn((
         DirectionalLight {
             illuminance: 3050.,
-            shadows_enabled: true,
+            shadow_maps_enabled: true,
             ..default()
         },
         CascadeShadowConfigBuilder {
@@ -62,7 +62,9 @@ pub fn setup(
     commands.spawn((
         Camera3d::default(),
         Msaa::Off,
+        // Flat colours straight from the palette: no tonemapping, and dithering would do nothing.
         Tonemapping::None,
+        DebandDither::Disabled,
         Projection::Orthographic(OrthographicProjection {
             scaling_mode: ScalingMode::AutoMin {
                 min_width: 25.7,
@@ -82,7 +84,8 @@ pub fn setup(
         MeshMaterial3d(materials.add(matte(0xe4e4cb))),
         Transform::from_xyz(0., -1.10, 0.),
     ));
-    let pigment: Handle<StandardMaterial> = assets.load("models/grass.glb#Material0");
+    // "/std" is the StandardMaterial that bevy_pbr builds from the glTF material.
+    let pigment: Handle<StandardMaterial> = assets.load("models/grass.glb#Material0/std");
     commands.spawn((
         Mesh3d(assets.load("models/orchard.glb#Mesh0/Primitive0")),
         MeshMaterial3d(pigment.clone()),

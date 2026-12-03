@@ -1,5 +1,11 @@
 use crate::garden::{GOAL_PERCENT, Garden, Kind};
-use bevy::{prelude::*, window::PrimaryWindow};
+use bevy::{
+    picking::hover::Hovered,
+    prelude::*,
+    ui::Pressed,
+    ui_widgets::{Activate, Button},
+    window::PrimaryWindow,
+};
 
 const INK: Color = Color::srgb(0.13, 0.22, 0.18);
 const MUTED: Color = Color::srgb(0.31, 0.37, 0.29);
@@ -8,7 +14,7 @@ const LINE: Color = Color::srgb(0.79, 0.80, 0.70);
 const SAGE: Color = Color::srgb(0.89, 0.91, 0.80);
 const CLAY: Color = Color::srgb(0.76, 0.38, 0.25);
 
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
     Sheep,
     Goat,
@@ -37,6 +43,16 @@ pub struct ResumeButton;
 #[derive(Component)]
 pub struct ProgressBar;
 
+/// Buttons clicked since `actions` in main.rs last ran.
+#[derive(Resource, Default)]
+pub struct Clicked(pub Vec<Action>);
+
+pub fn on_activate(activate: On<Activate>, actions: Query<&Action>, mut clicked: ResMut<Clicked>) {
+    if let Ok(action) = actions.get(activate.entity) {
+        clicked.0.push(*action);
+    }
+}
+
 struct Typefaces {
     title: Handle<Font>,
     body: Handle<Font>,
@@ -46,8 +62,8 @@ fn text_label(s: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bun
     (
         Text::new(s),
         TextFont {
-            font: font.clone(),
-            font_size: size,
+            font: font.clone().into(),
+            font_size: FontSize::Px(size),
             ..default()
         },
         TextColor(color),
@@ -66,17 +82,18 @@ fn column(gap: f32) -> Node {
 fn button(action: Action) -> impl Bundle {
     (
         Button,
+        Hovered::default(),
         action,
         Node {
             height: px(38),
             padding: UiRect::horizontal(px(13)),
             border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(8)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::Center,
             column_gap: px(5),
             ..default()
         },
-        BorderRadius::all(px(8)),
         BorderColor::all(LINE),
         BackgroundColor(SAGE),
     )
@@ -104,17 +121,18 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
     };
     p.spawn((
         Button,
+        Hovered::default(),
         action,
         Node {
             width: px(121),
             height: px(54),
             align_items: AlignItems::Center,
             border: UiRect::all(px(1.5)),
+            border_radius: BorderRadius::all(px(10)),
             padding: UiRect::horizontal(px(4)),
             column_gap: px(1),
             ..default()
         },
-        BorderRadius::all(px(10)),
         BorderColor::all(LINE),
         BackgroundColor(SAGE),
     ))
@@ -177,9 +195,9 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                             Node {
                                 width: px(153),
                                 height: px(5),
+                                border_radius: BorderRadius::MAX,
                                 ..default()
                             },
-                            BorderRadius::MAX,
                             BackgroundColor(LINE),
                         ))
                         .with_children(|p| {
@@ -188,9 +206,9 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                                 Node {
                                     width: px(0),
                                     height: percent(100),
+                                    border_radius: BorderRadius::MAX,
                                     ..default()
                                 },
-                                BorderRadius::MAX,
                                 BackgroundColor(CLAY),
                             ));
                         });
@@ -271,18 +289,18 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                     padding: UiRect::all(px(34)),
                     align_items: AlignItems::Center,
                     border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::all(px(17)),
                     ..column(15.)
                 },
                 BackgroundColor(PAPER),
                 BorderColor::all(INK),
-                BorderRadius::all(px(17)),
             ))
             .with_children(|p| {
                 p.spawn((Label::OverlayTitle, text_label("", &fonts.title, 40., INK)));
                 p.spawn((
                     Label::OverlayCopy,
                     text_label("", &fonts.body, 19., MUTED),
-                    TextLayout::new_with_justify(Justify::Center),
+                    TextLayout::justify(Justify::Center),
                 ));
                 p.spawn(Node {
                     column_gap: px(10),
@@ -318,7 +336,8 @@ pub fn refresh(
     mut progress: Query<&mut Node, With<ProgressBar>>,
     mut buttons: Query<(
         &Action,
-        &Interaction,
+        &Hovered,
+        Has<Pressed>,
         &mut BackgroundColor,
         &mut BorderColor,
     )>,
@@ -409,17 +428,33 @@ pub fn refresh(
             n.width = width;
         }
     }
-    for (action, interaction, mut bg, mut border) in &mut buttons {
+    for (action, hovered, pressed, mut bg, mut border) in &mut buttons {
         let selected = (*action == Action::Sheep && (g.coop || g.active == Kind::Sheep))
             || (*action == Action::Goat && (g.coop || g.active == Kind::Goat));
         let base = if selected {
             Color::srgb(0.97, 0.85, 0.65)
-        } else if *interaction != Interaction::None {
+        } else if hovered.get() || pressed {
             SAGE
         } else {
             PAPER
         };
         bg.set_if_neq(BackgroundColor(base));
         border.set_if_neq(BorderColor::all(if selected { CLAY } else { LINE }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activating_a_button_queues_its_action() {
+        let mut app = App::new();
+        app.init_resource::<Clicked>().add_observer(on_activate);
+        let pause = app.world_mut().spawn(Action::Pause).id();
+        let label = app.world_mut().spawn_empty().id();
+        app.world_mut().trigger(Activate { entity: pause });
+        app.world_mut().trigger(Activate { entity: label });
+        assert_eq!(app.world().resource::<Clicked>().0, vec![Action::Pause]);
     }
 }

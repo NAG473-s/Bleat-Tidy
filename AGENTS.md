@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Bleat & Tidy is a small 3D lawn-mowing game for **Windows desktop**: a sheep mows the meadow, a goat clears the brambles that block the second half. Rust 2024, Bevy 0.17.3, models built with Blender. See README.md for gameplay and controls.
+Bleat & Tidy is a small 3D lawn-mowing game for **Windows desktop**: a sheep mows the meadow, a goat clears the brambles that block the second half. Rust 1.100 (edition 2024), Bevy 0.20.1, models built with Blender. Stay on the newest stable Rust and Bevy when upgrading. See README.md for gameplay and controls.
 
 ## Ground rules
 
