@@ -7,7 +7,7 @@
 //!
 //! | Name        | What                         | Size from the empty's scale    | Custom properties              |
 //! | ----------- | ---------------------------- | ------------------------------ | ------------------------------ |
-//! | `Schaf`     | where the sheep starts       | (it faces the empty's +Y axis) |                                |
+//! | `Schaf`     | where the sheep starts       | facing -Y in Blender (+Z in glTF) |                                |
 //! | `Ziege`     | where the goat starts        | (same)                         |                                |
 //! | `Mauer`     | low wall, the goat jumps it  | half width and depth (cube)    |                                |
 //! | `Luecke`    | gap in the wall it lies on   | half width and depth (cube)    |                                |

@@ -1,9 +1,11 @@
 """Vertex-painted low-poly mesh tools shared by the Blender gardens."""
 
+import json
 import math
+from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Quaternion, Vector
 
 TAU = math.tau
 
@@ -134,12 +136,54 @@ class Part:
         return obj
 
 
+LAYOUT_TEMPLATES = {
+    "orchard": "obstwiese",
+    "vicarage": "pfarrgarten",
+    "allotment": "schrebergarten",
+    "palace_park": "schlosspark",
+    "front_garden": "vorgarten",
+}
+
+
+def prepare_model(group, filename):
+    """Seed a freshly generated collection from the original marker-only layouts."""
+    group["game_model"] = filename
+    layout = LAYOUT_TEMPLATES.get(filename)
+    if layout is None:
+        return
+    path = Path(__file__).resolve().parents[1] / "assets" / "gardens" / (layout + ".gltf")
+    nodes = json.loads(path.read_text(encoding="utf-8"))["nodes"]
+    for node in nodes:
+        marker = bpy.data.objects.new(node["name"] + "." + filename, None)
+        group.objects.link(marker)
+        kind = node["name"].split(".")[0]
+        if kind in {"Schaf", "Ziege"}:
+            marker.empty_display_type = "ARROWS"
+        elif kind in {"Block", "Mauer", "Luecke", "Kies", "HohesGras"}:
+            marker.empty_display_type = "CUBE"
+        else:
+            marker.empty_display_type = "CIRCLE"
+        x, y, z = node.get("translation", [0, 0, 0])
+        marker.location = (x, -z, y)
+        sx, sy, sz = node.get("scale", [1, 1, 1])
+        marker.scale = (sx, sz, sy)
+        qx, qy, qz, qw = node.get("rotation", [0, 0, 0, 1])
+        marker.rotation_mode = "QUATERNION"
+        marker.rotation_quaternion = Quaternion((qw, qx, -qz, qy)).normalized()
+        for key, value in node.get("extras", {}).items():
+            marker[key] = value
+
+
 def export_model(group, path):
     # Export a single draw mesh. The named pieces stay editable in the .blend file.
     bpy.ops.object.select_all(action="DESELECT")
     copies = []
     for original in group.objects:
+        if original.type != "MESH":
+            continue
         copy = original.copy()
+        copy.parent = None
+        copy.matrix_world = original.matrix_world.copy()
         copy.data = original.data.copy()
         bpy.context.scene.collection.objects.link(copy)
         copy.select_set(True)
@@ -149,6 +193,12 @@ def export_model(group, path):
         bpy.ops.object.join()
     merged = bpy.context.view_layer.objects.active
     merged.name = path.stem
+    if not merged.matrix_world.is_identity:
+        merged.data.transform(merged.matrix_world.copy())
+        merged.matrix_world = Matrix.Identity(4)
+    for obj in group.objects:
+        if obj.type == "EMPTY":
+            obj.select_set(True)
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",
@@ -156,7 +206,9 @@ def export_model(group, path):
         # Exclude empty scenes when the source has one editing scene per asset.
         use_active_scene=True,
         export_yup=True,
+        export_extras=True,
         export_cameras=False,
         export_lights=False,
     )
     bpy.data.objects.remove(merged, do_unlink=True)
+    bpy.ops.object.select_all(action="DESELECT")

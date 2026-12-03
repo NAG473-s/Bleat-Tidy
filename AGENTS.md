@@ -26,7 +26,7 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 
 ## Layout
 
-- `src/level.rs`: the five gardens as plain data (walls, props, flowers, tall grass, weeds, sprinklers, goal, par time, tips).
+- `src/level.rs` holds each garden’s model, title, goal, par time and tips. `src/layout.rs` reads walls, props, plants, sprinklers and starts from named empty nodes in the garden GLB.
 - `src/garden.rs`: all game rules without rendering (animals, grass grid, weeds, obstacles, pathfinding, finishing, stars) plus the unit tests, including `every_garden_is_playable`.
 - `src/main.rs`: app setup, input (keyboard, click/touch to walk), the per-frame game loop, sounds.
 - `src/meadow.rs`: 3D scene. `build_level` rebuilds the garden whenever `Garden::level` changes: the Blender model for `Look::Model`, placeholder shapes for `Look::Shapes`.
@@ -41,7 +41,7 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 
 ## Things to know
 
-- **Gardens are data in `level.rs`, and it is the source of truth.** A garden with a Blender model must match it by hand; when a model is ordered, zeichnen.md points to the level entry. New gardens start as `Look::Shapes` placeholders. `every_garden_is_playable` checks every garden (animals start free, the goat reaches every weed, the sheep every lawn cell), so run the tests after any layout change.
+- Garden geometry and gameplay markers live in the same Blender collection. Export saved edits with `art/export_models.py`. The generator scripts seed the original marker positions from `assets/gardens/`. New gardens can start as `Look::Shapes` with a marker-only file. Run `every_garden_is_playable` after layout changes to check the start points, weeds and lawn cells.
 - **Finishing:** reaching the goal (weeds gone, `goal` percent mown) shows "Fertig"; the player ends the garden with Enter or keeps mowing. Mowing everything ends it by itself. Stars: done, `time <= par`, clean (`CLEAN_PERCENT` and no flower eaten).
 - **Keep rules testable.** New game rules go into `garden.rs` with a unit test that drives `Garden::tick`, no Bevy app needed.
 - **Screens are Bevy states** (`menu::Screen`). `actions`, `point_to_walk` and `play` run only in `Screen::Playing`; Steam, the scene and the HUD run always. Leaving the game pauses the garden. An online guest is held in `Playing`, the host picks gardens. In-game pause and finish stay bool fields on `Garden`, because they travel to the guest in snapshots.

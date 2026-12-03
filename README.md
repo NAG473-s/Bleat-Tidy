@@ -55,6 +55,15 @@ Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in
 
 Die beiden Garten-Skripte erzeugen jeweils die Blender-Datei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 
+Zu jeder Gartenkulisse gehören auch die unsichtbaren Spielmarkierungen, etwa `Schaf` und `Ziege` für die Startpunkte, `Luecke` für einen Mauerdurchgang und `Sprenger` für ein Wasserfeld. Blende in Blender die Overlays ein, um die Markierungen zu bearbeiten. Position, Skalierung und benutzerdefinierte Eigenschaften werden zusammen mit dem Garten als GLB exportiert. Diese beiden Befehle übernehmen Änderungen aus den gespeicherten Blender-Dateien.
+
+```sh
+blender --background art/Obstwiese.blend --python-exit-code 1 --python art/export_models.py
+blender --background art/Gaerten.blend --python-exit-code 1 --python art/export_models.py
+```
+
+Für einen vollständigen Neuaufbau aus den Skripten und den ursprünglichen Markervorlagen gelten diese Befehle. Dabei werden die Blender-Dateien neu geschrieben. [Markervorlagen](assets/gardens)
+
 ```sh
 blender --background --python-exit-code 1 --python art/build_garden.py
 blender --background --python-exit-code 1 --python art/build_gardens.py

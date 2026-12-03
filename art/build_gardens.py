@@ -11,7 +11,7 @@ from mathutils import Vector
 
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
-from mesh_parts import Part, export_model
+from mesh_parts import Part, export_model, prepare_model
 
 MODELS = ART.parent / "assets" / "models"
 TAU = math.tau
@@ -595,7 +595,7 @@ def petal(p, x, y, h, angle, reach, width, colour, highlight):
 
 
 def flower(group, variety):
-    p = Part(group, "Leaves, stems and blossoms")
+    p = Part(group, variety.capitalize() + " perennial")
     count, radius, width, petals, highlight, centre = {
         "pink": (6, 0.108, 0.053, "cd7968", "e79bb3", "e9af4c"),
         "yellow": (5, 0.106, 0.061, "e6ae4b", "f7cc63", "80573d"),
@@ -753,6 +753,7 @@ def main():
         group = bpy.data.collections.new(name)
         scene.collection.children.link(group)
         build(group)
+        prepare_model(group, filename)
         export_model(group, MODELS / (filename + ".glb"))
     bpy.context.window.scene = first
     for screen in bpy.data.screens:

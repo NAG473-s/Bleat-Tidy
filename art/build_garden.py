@@ -10,7 +10,7 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "art"))
-from mesh_parts import Part, export_model
+from mesh_parts import Part, export_model, prepare_model
 
 OUT = ROOT / "assets" / "models"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -291,6 +291,7 @@ for group, filename in [
     (sheep, "sheep"),
     (goat, "goat"),
 ]:
+    prepare_model(group, filename)
     export_model(group, OUT / (filename + ".glb"))
 for group in (bramble, tuft, sheep, goat):
     scene.collection.children.unlink(group)

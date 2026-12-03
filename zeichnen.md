@@ -2,7 +2,7 @@
 
 Hier steht alles, was gezeichnet oder in Blender gebaut werden muss. Bis ein Auftrag geliefert ist, verwendet das Spiel einen Platzhalter. Ist er erledigt, wandert er nach unten zu „Erledigt“, und der Platzhalter fliegt raus.
 
-Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je Modell gibt es eine Blender-Collection. Der Export enthält ein zusammengefügtes Mesh mit Vertex-Farben im binären glTF-Format mit Y nach oben. Ein Meter in Blender entspricht einem Meter im Spiel. Lage und Größe von Mauern, Beeten und Hindernissen folgen den Gartendaten. [Palette der Obstwiese](art/build_garden.py) · [Gartendaten](src/level.rs)
+Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je Modell gibt es eine Blender-Collection. Der Export enthält ein zusammengefügtes Mesh mit Vertex-Farben im binären glTF-Format mit Y nach oben. Ein Meter in Blender entspricht einem Meter im Spiel. Lage und Größe von Mauern, Beeten und Hindernissen werden als benannte Blender-Empties in dieselbe GLB-Datei exportiert. [Palette der Obstwiese](art/build_garden.py) · [Markertypen](src/layout.rs)
 
 ## Offen
 
@@ -56,7 +56,7 @@ Ein grüner Standfuß trägt den drehbaren Messingkopf mit zwei roten Düsen. Di
 
 Für den Gartenauftrag, die Zeit und die Sauberkeit erscheint je ein Stern. Der verdiente Stern ist tonrot mit dunkelgrüner Kontur, beim verpassten Stern bleibt die Mitte transparent. Beide PNGs messen 128 × 128 Pixel und zeigen auf den Auswahlkarten in 15 Pixeln die bisher verdienten Sterne. [Verdient](assets/ui/star_on.png) · [Verpasst](assets/ui/star_off.png) · [Zeichenvorlage](art/make_stars.py)
 
-Die vier Gartenkulissen und die sechs einzeln gesetzten Modelle liegen in einer bearbeitbaren Blender-Datei mit einer Szene und einer Collection je Modell. Die Maße folgen den Positionen und Radien des Spiels. [Blender-Datei](art/Gaerten.blend) · [Blender-Skript](art/build_gardens.py) · [Gartendaten](src/level.rs)
+Die vier Gartenkulissen und die sechs einzeln gesetzten Modelle liegen in einer bearbeitbaren Blender-Datei mit einer Szene und einer Collection je Modell. Die Marker derselben Szenen liefern dem Spiel Positionen, Radien und Sprengertakte. [Blender-Datei](art/Gaerten.blend) · [Blender-Skript](art/build_gardens.py) · [Marker-Export](art/export_models.py)
 
 ### 11. Titel-Logo
 
