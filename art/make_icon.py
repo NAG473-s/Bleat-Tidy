@@ -2,7 +2,7 @@
 
     python art/make_icon.py art/icon.png
 
-The placeholder icon was made from assets/portraits/sheep.png. The real icon is ordered in zeichnen.md.
+The 1024 px source image is rendered from art/icon.blend.
 """
 
 import sys

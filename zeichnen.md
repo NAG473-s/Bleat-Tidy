@@ -4,19 +4,16 @@ Hier steht alles, was gezeichnet oder in Blender gebaut werden muss. Bis ein Auf
 
 ## Offen
 
-### 1. Spielsymbol
-
-- **Wofür:** das Symbol der `.exe`. Es erscheint in Titelleiste, Taskleiste, Explorer und Startmenü.
-- **Platzhalter jetzt:** das Schaf-Porträt aus `assets/portraits/sheep.png`. Es hat nur 160 px und ist auf 256 px hochgerechnet, deshalb wirkt es groß unscharf.
-- **Liefern:** `art/icon.png`, quadratisch, 1024 × 1024 px, transparenter Hintergrund (PNG mit Alphakanal). Gezeichnet oder in Blender gerendert, beides geht.
-- **Gestaltung:**
-  - Auch bei 16 × 16 px noch erkennbar: ein klares Motiv, kräftige Umrisse, wenige Details, keine Schrift.
-  - Passend zum Spiel: Schaf, Ziege oder beide im Stil der Low-Poly-Modelle und Porträts.
-  - Farben der Oberfläche: Creme `#FAF5E6`, Salbei `#E3E8CC`, Tonrot `#C26140`, Dunkelgrün `#21382E`.
-  - Das Motiv füllt die Fläche fast ganz aus, etwa 5 % Rand.
-  - Zum Prüfen auf 16 und 32 px verkleinern und neben andere Taskleisten-Symbole halten.
-- **Einbauen:** `python art/make_icon.py art/icon.png` erzeugt daraus `art/icon.ico` mit allen Windows-Größen. Danach das Spiel neu bauen.
+Derzeit sind keine Zeichenaufträge offen.
 
 ## Erledigt
 
-Noch nichts.
+### 1. Spielsymbol
+
+Das Windows-Spielsymbol zeigt einen Schafkopf mit cremefarbener Wollhaube, dunkelgrüner Kontur und tonrotem Halstuch. Das Motiv hat rund fünf Prozent transparenten Rand. Die Größen 16 und 32 Pixel wurden neben anderen Anwendungssymbolen auf hellem und dunklem Grund geprüft.
+
+- [Bearbeitbare Blender-Datei](art/icon.blend)
+- [Transparentes PNG mit 1024 × 1024 Pixeln](art/icon.png)
+- [Windows-Icon](art/icon.ico) mit 16, 24, 32, 48, 64, 128 und 256 Pixeln
+
+Nach einer Änderung am PNG erzeugt `python art/make_icon.py art/icon.png` die ICO-Datei neu. Der nächste Windows-Build übernimmt sie in die EXE.
