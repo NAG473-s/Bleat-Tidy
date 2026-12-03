@@ -12,6 +12,7 @@ mod menu;
 mod net;
 mod online;
 mod progress;
+mod prompts;
 
 use bevy::{
     audio::Volume, input_focus::directional_navigation::DirectionalNavigationPlugin,
@@ -34,6 +35,7 @@ fn main() {
         .insert_resource(progress)
         .init_resource::<WalkOrder>()
         .init_resource::<hud::Clicked>()
+        .init_resource::<prompts::Device>()
         .add_plugins(
             DefaultPlugins
                 .set(AssetPlugin {
@@ -81,6 +83,7 @@ fn main() {
                 progress::record_finish,
                 progress::fullscreen_key,
                 progress::apply_settings,
+                (prompts::detect, prompts::show).chain(),
             ),
         );
     menu::install(&mut app);

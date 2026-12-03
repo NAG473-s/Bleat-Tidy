@@ -7,6 +7,7 @@ use crate::{
     level::levels,
     online::Online,
     progress::Progress,
+    prompts::{Glyph, prompt},
 };
 use bevy::{
     input_focus::AutoFocus,
@@ -32,7 +33,7 @@ enum MenuLabel {
     Fullscreen,
 }
 
-struct Fonts {
+pub(crate) struct Fonts {
     title: Handle<Font>,
     body: Handle<Font>,
 }
@@ -166,12 +167,33 @@ fn title(
             menu_button(p, &fonts, Action::Credits, "Abspann", 260., false);
             menu_button(p, &fonts, Action::Quit, "Beenden", 260., false);
         });
-        p.spawn(text_label(
-            "Pfeile oder Gamepad wählen  ·  Enter oder A bestätigt  ·  G Gärten  ·  E Einstellungen",
-            &fonts.body,
-            14.,
-            MUTED,
-        ));
+        hints(
+            p,
+            &fonts,
+            &[(Glyph::Navigate, "Wählen"), (Glyph::Confirm, "Bestätigen")],
+        );
+    });
+}
+
+/// A row of button prompts with what they do, shown under a menu.
+pub(crate) fn hints(p: &mut ChildSpawnerCommands, fonts: &Fonts, items: &[(Glyph, &str)]) {
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        column_gap: px(6),
+        margin: UiRect::top(px(4)),
+        ..default()
+    })
+    .with_children(|p| {
+        for (i, (glyph, what)) in items.iter().enumerate() {
+            if i > 0 {
+                p.spawn(Node {
+                    width: px(14),
+                    ..default()
+                });
+            }
+            p.spawn(prompt(*glyph, 26.));
+            p.spawn(text_label(what, &fonts.body, 15., MUTED));
+        }
     });
 }
 
@@ -275,12 +297,15 @@ fn gardens(
                 });
             }
         });
-        p.spawn(text_label(
-            "Die Zahlentasten starten einen Garten.",
-            &fonts.body,
-            14.,
-            MUTED,
-        ));
+        hints(
+            p,
+            &fonts,
+            &[
+                (Glyph::Navigate, "Wählen"),
+                (Glyph::Confirm, "Starten"),
+                (Glyph::Back, "Zurück"),
+            ],
+        );
         menu_button(p, &fonts, Action::Back, "Zurück", 200., false);
     });
 }
@@ -369,6 +394,11 @@ fn settings(mut commands: Commands, fonts: Local<Fonts>) {
             MUTED,
         ));
         menu_button(p, &fonts, Action::Back, "Zurück", 200., false);
+        hints(
+            p,
+            &fonts,
+            &[(Glyph::Navigate, "Wählen"), (Glyph::Confirm, "Ändern")],
+        );
     });
 }
 
@@ -384,6 +414,7 @@ fn credits(mut commands: Commands, fonts: Local<Fonts>) {
                 "DM Serif Text und Barlow, SIL Open Font License",
             ),
             ("Online-Koop", "Steamworks"),
+            ("Tastensymbole", "Kenney (kenney.nl), CC0"),
         ] {
             p.spawn(Node {
                 align_items: AlignItems::Center,

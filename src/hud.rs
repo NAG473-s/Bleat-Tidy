@@ -4,6 +4,7 @@ use crate::{
     menu::Screen,
     online::{Mode, Online},
     progress::Progress,
+    prompts::{Device, Glyph, prompt},
 };
 use bevy::{
     input_focus::{FocusCause, InputFocus},
@@ -195,6 +196,30 @@ fn toolbar_button<'a>(
     b
 }
 
+/// A button with a key or gamepad prompt in front of its text.
+fn prompt_button<'a>(
+    p: &'a mut ChildSpawnerCommands,
+    fonts: &Typefaces,
+    action: Action,
+    glyph: Glyph,
+    name: &str,
+    label: Option<Label>,
+) -> EntityCommands<'a> {
+    let mut b = p.spawn(button(action));
+    b.insert(Node {
+        padding: UiRect::new(px(6), px(12), px(0), px(0)),
+        ..button_node()
+    })
+    .with_children(|p| {
+        p.spawn(prompt(glyph, 28.));
+        let mut t = p.spawn(text_label(name, &fonts.body, 16., INK));
+        if let Some(label) = label {
+            t.insert(label);
+        }
+    });
+    b
+}
+
 fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, kind: Kind) {
     let (action, name, portrait) = match kind {
         Kind::Sheep => (Action::Sheep, "Schaf", "portraits/sheep.png"),
@@ -309,7 +334,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                     .insert(Show::Online);
                 toolbar_button(p, &fonts, Action::Mode, "", Some(Label::Mode)).insert(Show::Mode);
                 toolbar_button(p, &fonts, Action::Sound, "", Some(Label::Sound));
-                toolbar_button(p, &fonts, Action::Pause, "Pause", None);
+                prompt_button(p, &fonts, Action::Pause, Glyph::Pause, "Pause", None);
             });
         });
     commands
@@ -348,9 +373,16 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                 ..default()
             })
             .with_children(|p| {
-                toolbar_button(p, &fonts, Action::Finish, "Enter · Fertig", None)
+                prompt_button(p, &fonts, Action::Finish, Glyph::Finish, "Fertig", None)
                     .insert((Show::GoalReached, BorderColor::all(CLAY)));
-                toolbar_button(p, &fonts, Action::Trick, "", Some(Label::Trick));
+                prompt_button(
+                    p,
+                    &fonts,
+                    Action::Trick,
+                    Glyph::Trick,
+                    "",
+                    Some(Label::Trick),
+                );
             });
         });
     commands
@@ -450,6 +482,21 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                         DialogButton(4),
                     ));
                 });
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(6),
+                    ..default()
+                })
+                .with_children(|p| {
+                    p.spawn(prompt(Glyph::Navigate, 24.));
+                    p.spawn(text_label("Wählen", &fonts.body, 14., MUTED));
+                    p.spawn(Node {
+                        width: px(12),
+                        ..default()
+                    });
+                    p.spawn(prompt(Glyph::Confirm, 24.));
+                    p.spawn(text_label("Bestätigen", &fonts.body, 14., MUTED));
+                });
             });
         });
 }
@@ -469,7 +516,18 @@ fn clock(seconds: f32) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn texts(label: Label, g: &Garden, online: &Online) -> String {
+/// The input side of the HUD texts: the device used last and how many gamepads are plugged in.
+#[derive(Clone, Copy, Default)]
+struct Inputs {
+    device: Device,
+    pads: usize,
+}
+
+fn texts(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> String {
+    let walk = match inputs.device {
+        Device::Gamepad => "Linker Stick läuft",
+        Device::Keyboard => "WASD, Pfeile oder Maus halten",
+    };
     let level = g.level();
     let pc = g.percent();
     let has_flowers = !level.flowers.is_empty();
@@ -534,7 +592,7 @@ fn texts(label: Label, g: &Garden, online: &Online) -> String {
             .into()
         }
         Label::Controls if online.plays().is_some() => format!(
-            "Online mit {}  ·  Du bist {}  ·  WASD, Pfeile oder Maus halten",
+            "Online mit {}  ·  Du bist {}  ·  {walk}",
             online.friend.as_deref().unwrap_or("deinem Freund"),
             if online.is_guest() {
                 "die Ziege"
@@ -542,20 +600,24 @@ fn texts(label: Label, g: &Garden, online: &Online) -> String {
                 "das Schaf"
             },
         ),
-        Label::Controls => if g.coop {
-            "Schaf: WASD + Leertaste    ·    Ziege: Pfeile + Strg rechts"
-        } else {
-            "WASD, Pfeile oder Maus halten    ·    Tab wechselt das Tier"
+        Label::Controls if g.coop => match inputs.pads {
+            0 => "Schaf: WASD + Leertaste    ·    Ziege: Pfeile + Strg rechts",
+            1 => "Schaf: WASD + Leertaste    ·    Ziege: Gamepad",
+            _ => "Gamepad 1: Schaf    ·    Gamepad 2: Ziege",
         }
         .into(),
+        Label::Controls => match inputs.device {
+            Device::Gamepad => format!("{walk}    ·    X wechselt das Tier"),
+            Device::Keyboard => format!("{walk}    ·    Tab wechselt das Tier"),
+        },
         Label::Trick => if g.coop || g.active == Kind::Sheep {
             if g.lane.is_some() {
-                "Leertaste · Bahn stoppen"
+                "Bahn stoppen"
             } else {
-                "Leertaste · Bahn halten"
+                "Bahn halten"
             }
         } else {
-            "Leertaste · Springen"
+            "Springen"
         }
         .into(),
         Label::OverlayTitle => if g.finished {
@@ -612,9 +674,15 @@ pub fn refresh(
         &mut BorderColor,
     )>,
     focus: Res<InputFocus>,
+    device: Res<Device>,
+    gamepads: Query<&Gamepad>,
 ) {
+    let inputs = Inputs {
+        device: *device,
+        pads: gamepads.iter().count(),
+    };
     for (label, mut t) in &mut labels {
-        let value = texts(*label, &g, &online);
+        let value = texts(*label, &g, &online, inputs);
         if t.0 != value {
             t.0 = value;
         }
@@ -734,7 +802,10 @@ mod tests {
                 Label::Trick,
                 Label::Star(2),
             ] {
-                assert!(!texts(label, &g, &online).is_empty());
+                for device in [Device::Keyboard, Device::Gamepad] {
+                    let inputs = Inputs { device, pads: 2 };
+                    assert!(!texts(label, &g, &online, inputs).is_empty());
+                }
             }
         }
         assert_eq!(clock(65.4), "1:05");
