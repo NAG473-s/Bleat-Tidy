@@ -18,7 +18,6 @@ Bleat & Tidy is a small 3D lawn-mowing game for **Windows desktop**: a sheep mow
 | Tests | `cargo test --locked` |
 | Steam smoke test (the Steam client must be running) | `cargo test --locked -- --ignored steam` |
 | Lint and format | `cargo clippy --locked` and `cargo fmt` |
-| Player zip in `dist\` | `.\scripts\package.ps1` |
 | Rebuild the exe icon from a square PNG | `python art/make_icon.py art/icon.png` |
 
 The first build compiles Bevy and takes a few minutes; run long builds in the background. `Cargo.lock` is committed and the README uses `--locked`, so update the lock file whenever dependencies or Bevy features change.
@@ -42,8 +41,8 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - **Game state** currently lives in bool fields on the `Garden` resource (`paused`, `finished`, `coop`). Menus and more screens should move this to Bevy `States`.
 - **Bevy features are opt-in** (`default-features = false`). Add only the features you need. The direct `winit` dependency must stay on the version Bevy uses.
 - **No console window in any build** (`windows_subsystem = "windows"`, debug included). Started from a terminal with `cargo run`, logs and panics still print there. Started by double-click, they are lost.
-- **Build profiles:** `dev` (no debug info), `release` (opt-level 2, quick to build), `dist` (LTO, for players, used by package.ps1). The C runtime is linked statically via `.cargo/config.toml`.
+- **The game is run with `cargo run`**, there is no packaged release on purpose. Profiles: `dev` (no debug info) and `release` (opt-level 2). The C runtime is linked statically via `.cargo/config.toml`.
 - **Online co-op is host-authoritative.** The host runs `Garden::tick` and plays the sheep. The guest never ticks: it sends its goat input and commands (`net::ToHost`) and mirrors the host's `net::Snapshot`, ~60 per second. Effects on the guest come from what changed between snapshots. Garden state that players can see must be in the snapshot; bump `net::VERSION` whenever the byte format changes.
-- **Steam starts before Bevy** (`online::Steam::init` at the top of `main`), otherwise the overlay and its invite dialog can't hook the window. Without Steam the game runs offline and hides the invite button. `STEAM_APP_ID` is Valve's test app 480 until the game has its own. The exe needs `steam_api64.dll` next to it; package.ps1 copies it, `cargo run` finds it on its own.
+- **Steam starts before Bevy** (`online::Steam::init` at the top of `main`), otherwise the overlay and its invite dialog can't hook the window. Without Steam the game runs offline and hides the invite button. `STEAM_APP_ID` is Valve's test app 480 until the game has its own. `cargo run` finds `steam_api64.dll` on its own; an exe started any other way needs the DLL next to it.
 - **Frame order** in main.rs: `online::pump` (Steam callbacks, incoming messages) → `actions` → `point_to_walk` → `play` → `online::flush` (outgoing messages) → animation and HUD.
 - Keep README.md in sync when controls, commands or requirements change.

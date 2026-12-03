@@ -29,10 +29,3 @@ debug = 0
 [profile.release]
 opt-level = 2
 strip = "debuginfo"
-
-# The build that goes to players (scripts/package.ps1). Slower to compile than release, faster to run.
-[profile.dist]
-inherits = "release"
-opt-level = 3
-lto = "thin"
-codegen-units = 1
