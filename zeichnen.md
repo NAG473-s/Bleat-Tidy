@@ -66,7 +66,21 @@ Alle Modelle bitte wie die Obstwiese bauen: eine Collection je Modell in [Obstwi
 - **Wofür:** die Wertung nach einem Garten: geschafft, unter der Zielzeit, sauber.
 - **Platzhalter jetzt:** Kreise, tonrot für verdient und grau für verpasst.
 - **Liefern:** `assets/ui/star_on.png` und `assets/ui/star_off.png`, je 128 × 128 px mit transparentem Hintergrund.
-- **Gestaltung:** ein Stern in Tonrot `#C26140` mit dunkelgrüner Kontur `#21382E`, der verpasste Stern als Umriss in der Linienfarbe `#C9CCB3`. Passend zur Schrift DM Serif Text in der Oberfläche.
+- **Gestaltung:** ein Stern in Tonrot `#C26140` mit dunkelgrüner Kontur `#21382E`, der verpasste Stern als Umriss in der Linienfarbe `#C9CCB3`. Passend zur Schrift DM Serif Text in der Oberfläche. Die Sterne erscheinen auch klein (15 px) auf den Karten der Gartenauswahl.
+
+### 11. Titel-Logo
+
+- **Wofür:** den Schriftzug „Bleat & Tidy“ im Hauptmenü.
+- **Platzhalter jetzt:** der Name in DM Serif Text, 64 px.
+- **Liefern:** `assets/ui/logo.png`, etwa 900 × 300 px, transparenter Hintergrund.
+- **Gestaltung:** der Schriftzug mit Schaf und Ziege, gern das Schaf hinter dem „B“ und die Ziege auf dem „&“. Dunkelgrün `#21382E` auf heller Karte `#FAF5E6`, Akzente in Tonrot. Muss auf 460 px Breite noch gut lesbar sein.
+
+### 12. Vorschaubilder der Gärten
+
+- **Wofür:** die Karten in der Gartenauswahl. Bisher stehen dort nur Name und eine Zeile Text.
+- **Platzhalter jetzt:** keine Bilder.
+- **Liefern:** `assets/ui/garden1.png` bis `garden5.png`, je 520 × 200 px.
+- **Gestaltung:** ein Blick auf den jeweiligen Garten aus der Spielkamera, gerendert aus den Gartenmodellen (Aufträge 2 bis 5 und die Obstwiese), ohne Tiere. Kann warten, bis die Gartenmodelle fertig sind.
 
 ## Erledigt
 

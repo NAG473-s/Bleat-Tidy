@@ -14,7 +14,8 @@ Bleat & Tidy is a small 3D lawn-mowing game for **Windows desktop**: a sheep mow
 | What | Command |
 | --- | --- |
 | Run while developing (logs and panics show in the terminal) | `cargo run` |
-| Start in a given garden | `cargo run -- --garden 3` |
+| Start in a given garden, skipping the menus | `cargo run -- --garden 3` |
+| Open every garden for testing (not saved) | `cargo run -- --unlock-all` |
 | Play at full speed | `cargo run --release --locked` |
 | Tests | `cargo test --locked` |
 | Steam smoke test (the Steam client must be running) | `cargo test --locked -- --ignored steam` |
@@ -29,7 +30,9 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - `src/garden.rs`: all game rules without rendering (animals, grass grid, weeds, obstacles, pathfinding, finishing, stars) plus the unit tests, including `every_garden_is_playable`.
 - `src/main.rs`: app setup, input (keyboard, click/touch to walk), the per-frame game loop, sounds.
 - `src/meadow.rs`: 3D scene. `build_level` rebuilds the garden whenever `Garden::level` changes: the Blender model for `Look::Model`, placeholder shapes for `Look::Shapes`.
-- `src/hud.rs`: UI bars, pause and finish dialog, colour palette. Buttons are `ui_widgets::Button`; clicks arrive as `Activate` events and land in `hud::Clicked`.
+- `src/menu.rs`: the `Screen` state (Title, Gardens, Settings, Credits, Playing) and the menu screens. Menu UI carries `DespawnOnExit`; the garden stays visible behind it.
+- `src/progress.rs`: the save file (`%APPDATA%\Bleat & Tidy\spielstand.txt`, plain German text): stars and best time per garden, volume, fullscreen; unlocking, recording finished gardens, applying settings.
+- `src/hud.rs`: UI bars, pause and finish dialog, colour palette and the shared button and text helpers the menus use. Buttons are `ui_widgets::Button`; clicks arrive as `Activate` events and land in `hud::Clicked`.
 - `src/net.rs`: online protocol, plain data with tests: host/guest messages, the garden snapshot, the byte format.
 - `src/online.rs`: Steam (steamworks crate): friends-only lobby, invites, peer-to-peer messages, the online session state.
 - `src/icon.rs` + `build.rs`: Windows only. build.rs embeds `art/icon.ico` and the product name into the exe, icon.rs shows it in the title bar and taskbar.
@@ -41,7 +44,8 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - **Gardens are data in `level.rs`, and it is the source of truth.** A garden with a Blender model must match it by hand; when a model is ordered, zeichnen.md points to the level entry. New gardens start as `Look::Shapes` placeholders. `every_garden_is_playable` checks every garden (animals start free, the goat reaches every weed, the sheep every lawn cell), so run the tests after any layout change.
 - **Finishing:** reaching the goal (weeds gone, `goal` percent mown) shows "Fertig"; the player ends the garden with Enter or keeps mowing. Mowing everything ends it by itself. Stars: done, `time <= par`, clean (`CLEAN_PERCENT` and no flower eaten).
 - **Keep rules testable.** New game rules go into `garden.rs` with a unit test that drives `Garden::tick`, no Bevy app needed.
-- **Game state** currently lives in bool fields on the `Garden` resource (`paused`, `finished`, `coop`). Menus and more screens should move this to Bevy `States`.
+- **Screens are Bevy states** (`menu::Screen`). `actions`, `point_to_walk` and `play` run only in `Screen::Playing`; Steam, the scene and the HUD run always. Leaving the game pauses the garden. An online guest is held in `Playing`, the host picks gardens. In-game pause and finish stay bool fields on `Garden`, because they travel to the guest in snapshots.
+- **One click list for everything:** all buttons are `hud::Action` buttons and land in `hud::Clicked`; `actions` drains it while playing, `menu::navigate` in the menus. Menu keys are in `menu::key_actions`.
 - **Bevy features are opt-in** (`default-features = false`). Add only the features you need. The direct `winit` dependency must stay on the version Bevy uses.
 - **No console window in any build** (`windows_subsystem = "windows"`, debug included). Started from a terminal with `cargo run`, logs and panics still print there. Started by double-click, they are lost.
 - **The game is run with `cargo run`**, there is no packaged release on purpose. Profiles: `dev` (no debug info) and `release` (opt-level 2). The C runtime is linked statically via `.cargo/config.toml`.

@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 bevy = { version = "0.20.1", default-features = false, features = [
-    "std", "async_executor", "multi_threaded", "bevy_log",
+    "std", "async_executor", "multi_threaded", "bevy_log", "bevy_state",
     "bevy_winit", "keyboard", "mouse", "touch", "x11",
     "bevy_gltf", "bevy_pbr", "png",
     "bevy_ui_render", "bevy_ui_widgets", "ui_picking", "default_font",

@@ -1,7 +1,9 @@
 use crate::{
     garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
-    level::WeedKind,
+    level::{LEVELS, WeedKind},
+    menu::Screen,
     online::{Mode, Online},
+    progress::Progress,
 };
 use bevy::{
     picking::hover::Hovered,
@@ -11,12 +13,12 @@ use bevy::{
     window::PrimaryWindow,
 };
 
-const INK: Color = Color::srgb(0.13, 0.22, 0.18);
-const MUTED: Color = Color::srgb(0.31, 0.37, 0.29);
-const PAPER: Color = Color::srgb(0.98, 0.96, 0.90);
-const LINE: Color = Color::srgb(0.79, 0.80, 0.70);
+pub(crate) const INK: Color = Color::srgb(0.13, 0.22, 0.18);
+pub(crate) const MUTED: Color = Color::srgb(0.31, 0.37, 0.29);
+pub(crate) const PAPER: Color = Color::srgb(0.98, 0.96, 0.90);
+pub(crate) const LINE: Color = Color::srgb(0.79, 0.80, 0.70);
 const SAGE: Color = Color::srgb(0.89, 0.91, 0.80);
-const CLAY: Color = Color::srgb(0.76, 0.38, 0.25);
+pub(crate) const CLAY: Color = Color::srgb(0.76, 0.38, 0.25);
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -30,6 +32,19 @@ pub enum Action {
     Next,
     Finish,
     Trick,
+    /// Back to the title screen from the game.
+    Menu,
+    // The menu screens, see menu.rs.
+    Continue,
+    Gardens,
+    Settings,
+    Credits,
+    Quit,
+    Back,
+    Play(usize),
+    VolumeDown,
+    VolumeUp,
+    Fullscreen,
 }
 
 #[derive(Component, Clone, Copy)]
@@ -54,7 +69,12 @@ pub enum Label {
 /// A node that is only shown in some situations.
 #[derive(Component, Clone, Copy)]
 pub enum Show {
+    /// The bars above and below the garden, only while playing.
+    Hud,
     Overlay,
+    NextOpen,
+    MenuButton,
+    GardensButton,
     Paused,
     Finished,
     GoalReached,
@@ -86,7 +106,7 @@ struct Typefaces {
     body: Handle<Font>,
 }
 
-fn text_label(s: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
+pub(crate) fn text_label(s: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bundle {
     (
         Text::new(s),
         TextFont {
@@ -98,7 +118,7 @@ fn text_label(s: &str, font: &Handle<Font>, size: f32, color: Color) -> impl Bun
     )
 }
 
-fn column(gap: f32) -> Node {
+pub(crate) fn column(gap: f32) -> Node {
     Node {
         flex_direction: FlexDirection::Column,
         row_gap: px(gap),
@@ -107,22 +127,26 @@ fn column(gap: f32) -> Node {
     }
 }
 
-fn button(action: Action) -> impl Bundle {
+pub(crate) fn button_node() -> Node {
+    Node {
+        height: px(38),
+        flex_shrink: 0.,
+        padding: UiRect::horizontal(px(12)),
+        border: UiRect::all(px(1)),
+        border_radius: BorderRadius::all(px(8)),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        column_gap: px(5),
+        ..default()
+    }
+}
+
+pub(crate) fn button(action: Action) -> impl Bundle {
     (
         Button,
         Hovered::default(),
         action,
-        Node {
-            height: px(38),
-            flex_shrink: 0.,
-            padding: UiRect::horizontal(px(12)),
-            border: UiRect::all(px(1)),
-            border_radius: BorderRadius::all(px(8)),
-            align_items: AlignItems::Center,
-            justify_content: JustifyContent::Center,
-            column_gap: px(5),
-            ..default()
-        },
+        button_node(),
         BorderColor::all(LINE),
         BackgroundColor(SAGE),
     )
@@ -206,6 +230,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                 border: UiRect::bottom(px(1)),
                 ..default()
             },
+            Show::Hud,
             BackgroundColor(PAPER),
             BorderColor::all(LINE),
         ))
@@ -275,6 +300,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                 column_gap: px(16),
                 ..default()
             },
+            Show::Hud,
             BackgroundColor(PAPER),
             BorderColor::all(LINE),
         ))
@@ -319,7 +345,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
         .with_children(|p| {
             p.spawn((
                 Node {
-                    width: px(500),
+                    width: px(600),
                     padding: UiRect::all(px(32)),
                     align_items: AlignItems::Center,
                     border: UiRect::all(px(2)),
@@ -378,7 +404,12 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                     toolbar_button(p, &fonts, Action::Pause, "Weiterspielen", None)
                         .insert(Show::Paused);
                     toolbar_button(p, &fonts, Action::Restart, "", Some(Label::Restart));
-                    toolbar_button(p, &fonts, Action::Next, "Nächster Garten", None);
+                    toolbar_button(p, &fonts, Action::Next, "Nächster Garten", None)
+                        .insert(Show::NextOpen);
+                    toolbar_button(p, &fonts, Action::Gardens, "Gärten", None)
+                        .insert(Show::GardensButton);
+                    toolbar_button(p, &fonts, Action::Menu, "Hauptmenü", None)
+                        .insert(Show::MenuButton);
                 });
             });
         });
@@ -526,9 +557,11 @@ fn texts(label: Label, g: &Garden, online: &Online) -> String {
 pub fn refresh(
     g: Res<Garden>,
     online: Res<Online>,
+    screen: Res<State<Screen>>,
+    progress: Res<Progress>,
     mut labels: Query<(&Label, &mut Text)>,
     mut shown: Query<(&Show, &mut Node), Without<ProgressBar>>,
-    mut progress: Query<&mut Node, (With<ProgressBar>, Without<Show>)>,
+    mut bar: Query<&mut Node, (With<ProgressBar>, Without<Show>)>,
     mut stars: Query<(&StarSlot, &mut BackgroundColor), Without<Action>>,
     mut buttons: Query<(
         &Action,
@@ -545,9 +578,15 @@ pub fn refresh(
         }
     }
     let level = g.level();
+    let playing = *screen.get() == Screen::Playing;
+    let host = !online.is_guest();
     for (show, mut n) in &mut shown {
         let visible = match show {
-            Show::Overlay => g.paused || g.finished,
+            Show::Hud => playing,
+            Show::Overlay => playing && (g.paused || g.finished),
+            Show::NextOpen => progress.unlocked((g.level + 1) % LEVELS.len()),
+            Show::MenuButton => host && !g.finished,
+            Show::GardensButton => host && g.finished,
             Show::Paused => g.paused && !g.finished,
             Show::Finished => g.finished,
             Show::GoalReached => g.goal_reached() && !g.finished && !g.paused,
@@ -565,7 +604,7 @@ pub fn refresh(
             n.display = style;
         }
     }
-    for mut n in &mut progress {
+    for mut n in &mut bar {
         let width = percent((g.percent() as f32 / level.goal as f32 * 100.).min(100.));
         if n.width != width {
             n.width = width;

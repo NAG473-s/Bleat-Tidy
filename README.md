@@ -12,6 +12,8 @@ Mit einer aktuellen stabilen Rust-Toolchain im Projektverzeichnis starten.
 cargo run --release --locked
 ```
 
+Das Spiel beginnt im Hauptmenü. Dort geht es weiter zum nächsten Garten, zur Gartenauswahl, zu den Einstellungen (Lautstärke, Vollbild) und zum Abspann. Enter spielt, G, E und A öffnen die Menüs, Esc führt zurück, F11 schaltet jederzeit auf Vollbild. Ein Garten öffnet sich, wenn der vorige geschafft ist. Sterne, Bestzeiten und Einstellungen speichert das Spiel in `%APPDATA%\Bleat & Tidy\spielstand.txt`.
+
 Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldungen erscheinen im Terminal von `cargo run`. Unter Windows werden Rust über rustup und die Build Tools für Visual Studio mit „Desktopentwicklung mit C++“ benötigt. rustup bietet sie bei der Installation an. Unter Linux verwendet das Spiel X11, Vulkan und ALSA. Zum Bauen werden ein C-Linker, pkg-config und die ALSA-Entwicklungsdateien benötigt, auf Debian und Ubuntu etwa `build-essential pkg-config libasound2-dev`.
 
 | Aktion | Solo | Lokaler Koop an einer Tastatur |
@@ -23,7 +25,7 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 | Spielmodus wechseln | F2 oder Schaltfläche oben rechts | F2 oder Schaltfläche oben rechts |
 | Pause, Ton umschalten | Esc oder P, M für Ton | Dieselben Tasten |
 
-Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu, **N** öffnet den nächsten Garten.
+Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu, **N** öffnet den nächsten Garten, sobald er freigeschaltet ist. Von dort geht es auch zurück ins Hauptmenü oder zur Gartenauswahl.
 
 ## Gärten und Sterne
 
@@ -37,7 +39,7 @@ Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und akt
 
 Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück. Ab Garten 2 bestehen die Gärten noch aus einfachen Platzhalter-Formen, die Blender-Modelle sind in [zeichnen.md](zeichnen.md) bestellt.
 
-`cargo run -- --garden 3` startet direkt in einem Garten.
+`cargo run -- --garden 3` startet direkt in einem Garten, `cargo run -- --unlock-all` öffnet alle Gärten zum Ausprobieren, ohne das im Spielstand zu speichern.
 
 ## Online-Koop über Steam
 

@@ -7,20 +7,30 @@ mod hud;
 mod icon;
 mod level;
 mod meadow;
+mod menu;
 mod net;
 mod online;
+mod progress;
 
 use bevy::{
     audio::Volume, picking::hover::Hovered, prelude::*, ui::Pressed, ui_widgets::Button,
     window::PrimaryWindow,
 };
 use garden::{Garden, Kind};
+use menu::Screen;
 
 fn main() {
     // Steam has to start before the renderer, see online::Steam::init.
     let steam = online::Steam::init();
+    let args: Vec<String> = std::env::args().collect();
+    let start = start_garden(args.iter().cloned());
+    let progress = progress::Progress {
+        unlock_all: args.iter().any(|a| a == "--unlock-all"),
+        ..progress::Progress::load()
+    };
     let mut app = App::new();
-    app.insert_resource(Garden::new(start_garden(std::env::args())))
+    app.insert_resource(Garden::new(start.unwrap_or_else(|| progress.next_garden())))
+        .insert_resource(progress)
         .init_resource::<WalkOrder>()
         .init_resource::<hud::Clicked>()
         .add_plugins(
@@ -38,15 +48,19 @@ fn main() {
                     ..default()
                 }),
         )
+        // --garden goes straight into the game, otherwise the title screen comes first.
+        .insert_state(if start.is_some() {
+            Screen::Playing
+        } else {
+            Screen::Title
+        })
         .add_observer(hud::on_activate)
         .add_systems(Startup, (meadow::setup, hud::setup))
         .add_systems(
             Update,
             (
                 online::pump,
-                actions,
-                point_to_walk,
-                play,
+                (actions, point_to_walk, play).run_if(in_state(Screen::Playing)),
                 online::flush,
                 meadow::build_level,
                 meadow::animate,
@@ -54,22 +68,32 @@ fn main() {
             )
                 .chain(),
         )
-        .add_systems(Update, (meadow::clippings, hud::scale));
+        .add_systems(
+            Update,
+            (
+                meadow::clippings,
+                hud::scale,
+                progress::record_finish,
+                progress::fullscreen_key,
+                progress::apply_settings,
+            ),
+        );
+    menu::install(&mut app);
     online::install(&mut app, steam);
     #[cfg(windows)]
     app.add_systems(Update, icon::set_window_icon);
     app.run();
 }
 
-/// `cargo run -- --garden 3` starts in the third garden, handy for trying one out.
-fn start_garden(args: impl IntoIterator<Item = String>) -> usize {
+/// `cargo run -- --garden 3` starts right in the third garden, handy for trying one out.
+fn start_garden(args: impl IntoIterator<Item = String>) -> Option<usize> {
     let mut args = args.into_iter();
-    args.find(|a| a == "--garden");
+    args.find(|a| a == "--garden")?;
     let number = args
         .next()
         .and_then(|n| n.parse::<usize>().ok())
         .unwrap_or(1);
-    number.clamp(1, level::LEVELS.len()) - 1
+    Some(number.clamp(1, level::LEVELS.len()) - 1)
 }
 
 #[derive(Resource, Default)]
@@ -100,12 +124,15 @@ fn sound(commands: &mut Commands, clip: &Handle<AudioSource>, volume: f32) {
     ));
 }
 
+#[allow(clippy::too_many_arguments)]
 fn actions(
     keys: Res<ButtonInput<KeyCode>>,
     mut garden: ResMut<Garden>,
     mut order: ResMut<WalkOrder>,
     mut clicked: ResMut<hud::Clicked>,
     mut online: ResMut<online::Online>,
+    progress: Res<progress::Progress>,
+    mut screen: ResMut<NextState<Screen>>,
     sounds: Res<Sounds>,
     mut commands: Commands,
 ) {
@@ -129,8 +156,10 @@ fn actions(
     };
     let trick = keys.just_pressed(KeyCode::Space) || pressed(Action::Trick);
     let finish = keys.just_pressed(KeyCode::Enter) || pressed(Action::Finish);
+    let next_open = |garden: &Garden| progress.unlocked((garden.level + 1) % level::LEVELS.len());
     let next = |garden: &Garden| {
         (garden.paused || garden.finished)
+            && next_open(garden)
             && (pressed(Action::Next) || keys.just_pressed(KeyCode::KeyN))
     };
     if let Some(kind) = online.plays() {
@@ -163,10 +192,18 @@ fn actions(
             Command::Jump => garden.command(Kind::Goat),
             Command::Pause if !garden.finished => garden.paused = !garden.paused,
             Command::Restart if garden.paused || garden.finished => garden.reset(),
-            Command::Next if garden.paused || garden.finished => garden.next_level(),
+            Command::Next if (garden.paused || garden.finished) && next_open(&garden) => {
+                garden.next_level()
+            }
             Command::Finish => finished |= garden.finish(),
             _ => {}
         }
+    }
+    if pressed(Action::Menu) {
+        screen.set(Screen::Title);
+    }
+    if pressed(Action::Gardens) {
+        screen.set(Screen::Gardens);
     }
     if pause {
         garden.paused = !garden.paused;
@@ -414,12 +451,12 @@ mod tests {
                 .map(String::from)
                 .collect::<Vec<_>>()
         };
-        assert_eq!(start_garden(args("game.exe")), 0);
-        assert_eq!(start_garden(args("game.exe --garden 3")), 2);
+        assert_eq!(start_garden(args("game.exe")), None);
+        assert_eq!(start_garden(args("game.exe --garden 3")), Some(2));
         assert_eq!(
             start_garden(args("game.exe --garden 99")),
-            level::LEVELS.len() - 1
+            Some(level::LEVELS.len() - 1)
         );
-        assert_eq!(start_garden(args("game.exe --garden zwei")), 0);
+        assert_eq!(start_garden(args("game.exe --garden zwei")), Some(0));
     }
 }

@@ -133,6 +133,8 @@ pub enum Look {
 
 pub struct Level {
     pub name: &'static str,
+    /// One line for the garden choice: what is new in this garden.
+    pub about: &'static str,
     pub look: Look,
     /// Position and facing of the sheep, then the goat.
     pub spawns: [(Vec2, Vec2); 2],
@@ -164,6 +166,7 @@ const SOUTH: Vec2 = Vec2::new(0., 1.);
 pub static LEVELS: [Level; 5] = [
     Level {
         name: "Die Obstwiese",
+        about: "Brombeeren in der Mauerlücke",
         look: Look::Model("models/orchard.glb#Mesh0/Primitive0"),
         spawns: [
             (Vec2::new(-5.65, 1.5), Vec2::new(0.7, 1.)),
@@ -204,6 +207,7 @@ pub static LEVELS: [Level; 5] = [
     },
     Level {
         name: "Der Pfarrgarten",
+        about: "Beete, die das Schaf nicht fressen darf",
         look: Look::Shapes,
         spawns: [
             (Vec2::new(-7.4, 0.2), Vec2::new(1., 0.)),
@@ -234,6 +238,7 @@ pub static LEVELS: [Level; 5] = [
     },
     Level {
         name: "Der Schrebergarten",
+        about: "Disteln, die nur die Ziege frisst",
         look: Look::Shapes,
         spawns: [
             (Vec2::new(-7.2, 1.2), Vec2::new(1., 0.)),
@@ -270,6 +275,7 @@ pub static LEVELS: [Level; 5] = [
     },
     Level {
         name: "Der Schlosspark",
+        about: "Hohes Gras braucht zwei Bahnen",
         look: Look::Shapes,
         spawns: [
             (Vec2::new(-3.0, 1.3), Vec2::new(1., 0.)),
@@ -307,6 +313,7 @@ pub static LEVELS: [Level; 5] = [
     },
     Level {
         name: "Der Vorgarten",
+        about: "Rasensprenger verscheuchen das Schaf",
         look: Look::Shapes,
         spawns: [(Vec2::new(-1.4, 0.4), SOUTH), (Vec2::new(1.4, 0.4), SOUTH)],
         walls: &[],
