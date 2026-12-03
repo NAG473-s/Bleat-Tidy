@@ -1,6 +1,7 @@
 // The game never opens a console window on Windows, not even in debug builds.
 #![windows_subsystem = "windows"]
 
+mod bot;
 mod garden;
 mod hud;
 #[cfg(windows)]
@@ -25,6 +26,11 @@ use garden::{Garden, Kind};
 use menu::Screen;
 
 fn main() {
+    // `cargo run --release -- --bot` measures every garden and prints a table, no window.
+    if std::env::args().any(|a| a == "--bot") {
+        bot::print_report();
+        return;
+    }
     // Steam has to start before the renderer, see online::Steam::init.
     let steam = online::Steam::init();
     let args: Vec<String> = std::env::args().collect();

@@ -65,6 +65,8 @@ Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Gart
 
 ![Schaf, Ziege und ihre Gäste beim Abschlusspicknick](art/picknick.webp)
 
+`cargo run --release -- --bot` lässt einen Bot alle Gärten durchspielen, ohne Fenster. Er misst solo und im Koop, wann das Ziel und wann 95 % erreicht sind, und schlägt daraus Zielzeiten vor. Er spielt perfekt, deshalb rechnet er für Menschen mit dem Faktor 2,5, der noch an echten Runden geeicht werden muss.
+
 `cargo run -- --garden 3` startet direkt in einem Garten, `cargo run -- --unlock-all` öffnet alle Gärten zum Ausprobieren, ohne das im Spielstand zu speichern.
 
 ## Online-Koop über Steam

@@ -16,6 +16,7 @@ Bleat & Tidy is a small 3D lawn-mowing game for **Windows desktop**: a sheep mow
 | Run while developing (logs and panics show in the terminal) | `cargo run` |
 | Start in a given garden, skipping the menus | `cargo run -- --garden 3` |
 | Open every garden for testing (not saved) | `cargo run -- --unlock-all` |
+| Time bot: measure every garden, suggest par times (no window) | `cargo run --release -- --bot` |
 | Play at full speed | `cargo run --release --locked` |
 | Tests | `cargo test --locked` |
 | Steam smoke test (the Steam client must be running) | `cargo test --locked -- --ignored steam` |
@@ -29,6 +30,7 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - `src/level.rs` holds each garden’s model, title, goal, par time and tips. `src/layout.rs` reads walls, props, plants, sprinklers and starts from named empty nodes in the garden GLB.
 - `src/garden.rs`: all game rules without rendering (animals, grass grid, weeds, obstacles, pathfinding, finishing, stars) plus the unit tests, including `every_garden_is_playable`.
 - `src/main.rs`: app setup, input (keyboard, gamepads, click or hold to walk), the per-frame game loop, sounds.
+- `src/bot.rs`: the time bot. It plays a garden through `Garden::tick` and `route_to` like a player (goat to the nearest weed, sheep to the nearest unmown cell), solo and in co-op, and reports goal and 95 % times. `the_bot_finishes_every_garden` keeps every garden winnable; `HUMAN_FACTOR` turns its solo time into a par suggestion and should be calibrated against real play.
 - `src/prompts.rs`: key and gamepad icons (Kenney's Input Prompts, CC0, in `assets/ui/prompts`) that follow the device used last.
 - `src/loading.rs`: the loading screen and the `loading::ready` run condition.
 - `src/music.rs`: the garden and menu arrangements in `assets/audio/`, their crossfade and volume.
