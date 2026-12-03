@@ -9,8 +9,15 @@ publish = false
 bevy = { version = "0.17.3", default-features = false, features = [
     "std", "async_executor", "multi_threaded", "bevy_log",
     "bevy_gltf", "bevy_winit", "bevy_ui_render", "bevy_ui_picking_backend",
-    "bevy_audio", "wav", "png", "default_font", "webgl2", "x11",
+    "bevy_audio", "wav", "png", "default_font", "x11",
 ] }
+
+# Only for the window icon in src/icon.rs. Keep it on the winit version Bevy uses.
+[target.'cfg(windows)'.dependencies]
+winit = { version = "0.30.13", default-features = false }
+
+[build-dependencies]
+winresource = "0.1.34"
 
 [profile.dev]
 debug = 0
@@ -18,3 +25,10 @@ debug = 0
 [profile.release]
 opt-level = 2
 strip = "debuginfo"
+
+# The build that goes to players (scripts/package.ps1). Slower to compile than release, faster to run.
+[profile.dist]
+inherits = "release"
+opt-level = 3
+lto = "thin"
+codegen-units = 1

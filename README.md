@@ -12,7 +12,7 @@ Mit einer aktuellen stabilen Rust-Toolchain im Projektverzeichnis starten.
 cargo run --release --locked
 ```
 
-Der erste Build kompiliert Bevy. Unter Linux verwendet das Spiel X11, Vulkan und ALSA. Zum Bauen werden ein C-Linker, pkg-config und die ALSA-Entwicklungsdateien benötigt, auf Debian und Ubuntu etwa `build-essential pkg-config libasound2-dev`.
+Der erste Build kompiliert Bevy. Unter Windows werden Rust über rustup und die Build Tools für Visual Studio mit „Desktopentwicklung mit C++“ benötigt. rustup bietet sie bei der Installation an. Unter Linux verwendet das Spiel X11, Vulkan und ALSA. Zum Bauen werden ein C-Linker, pkg-config und die ALSA-Entwicklungsdateien benötigt, auf Debian und Ubuntu etwa `build-essential pkg-config libasound2-dev`.
 
 | Aktion | Solo | Lokaler Koop an einer Tastatur |
 | --- | --- | --- |
@@ -25,18 +25,13 @@ Der erste Build kompiliert Bevy. Unter Linux verwendet das Spiel X11, Vulkan und
 
 Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu.
 
-## Browser-Build
+## Für Spieler verpacken
 
-Für die WebGL-2-Version werden das WebAssembly-Ziel, die zur Cargo.lock passende wasm-bindgen-CLI und Python 3 benötigt. Die folgenden Befehle bauen und starten das Spiel lokal.
-
-```sh
-rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.130 --locked
-./web/build.sh
-python3 -m http.server 3000 --directory dist/web
+```powershell
+.\scripts\package.ps1
 ```
 
-Anschließend im Browser `http://localhost:3000` öffnen. Alle Spieldateien und Schriften werden vom selben Server geladen.
+Das Skript baut die optimierte Fassung (Cargo-Profil `dist`) und legt `dist\Bleat-and-Tidy-<Version>-windows.zip` an. Darin liegen nur `Bleat & Tidy.exe` und der Ordner `assets`, mehr brauchen Spieler nicht. Die C-Laufzeit ist über [.cargo/config.toml](.cargo/config.toml) fest in die `.exe` eingebaut, und das Spiel öffnet kein Konsolenfenster. Dieser Build dauert deutlich länger als `cargo run --release`.
 
 ## Modelle bearbeiten
 
@@ -46,5 +41,7 @@ Anschließend im Browser `http://localhost:3000` öffnen. Alle Spieldateien und 
 blender --background --python-exit-code 1 --python art/build_garden.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
 ```
+
+Das Spielsymbol `art/icon.ico` erzeugt [make_icon.py](art/make_icon.py) aus einem quadratischen PNG, etwa mit `python art/make_icon.py art/icon.png`. Zurzeit ist es ein Platzhalter. Offene Zeichen- und Blender-Aufträge stehen in [zeichnen.md](zeichnen.md).
 
 Die Spiellogik lässt sich mit `cargo test --locked` prüfen. Die Lizenzen für DM Serif Text und Barlow liegen neben den Schriftdateien in [assets/fonts](assets/fonts).

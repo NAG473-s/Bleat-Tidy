@@ -1,13 +1,18 @@
+// The game never opens a console window on Windows, not even in debug builds.
+#![windows_subsystem = "windows"]
+
 mod garden;
 mod hud;
+#[cfg(windows)]
+mod icon;
 mod meadow;
 
 use bevy::{audio::Volume, prelude::*, window::PrimaryWindow};
 use garden::{Garden, Kind};
 
 fn main() {
-    App::new()
-        .insert_resource(Garden::default())
+    let mut app = App::new();
+    app.insert_resource(Garden::default())
         .init_resource::<WalkOrder>()
         .add_plugins(
             DefaultPlugins
@@ -19,9 +24,6 @@ fn main() {
                     primary_window: Some(Window {
                         title: "Bleat & Tidy".into(),
                         resolution: (1200, 760).into(),
-                        canvas: Some("#garden".into()),
-                        fit_canvas_to_parent: true,
-                        prevent_default_event_handling: true,
                         ..default()
                     }),
                     ..default()
@@ -32,8 +34,10 @@ fn main() {
             Update,
             (actions, point_to_walk, play, meadow::animate, hud::refresh).chain(),
         )
-        .add_systems(Update, (meadow::clippings, hud::scale))
-        .run();
+        .add_systems(Update, (meadow::clippings, hud::scale));
+    #[cfg(windows)]
+    app.add_systems(Update, icon::set_window_icon);
+    app.run();
 }
 
 #[derive(Resource, Default)]
