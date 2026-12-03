@@ -59,6 +59,7 @@ pub fn install(app: &mut App) {
             (
                 navigate
                     .run_if(not(in_state(Screen::Playing)))
+                    .run_if(crate::loading::ready)
                     .after(steer_focus),
                 refresh_labels.run_if(in_state(Screen::Settings)),
                 keep_guest_playing,

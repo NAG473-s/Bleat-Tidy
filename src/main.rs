@@ -7,6 +7,7 @@ mod hud;
 mod icon;
 mod layout;
 mod level;
+mod loading;
 mod meadow;
 mod menu;
 mod net;
@@ -65,8 +66,10 @@ fn main() {
             Update,
             (
                 online::pump,
-                menu::steer_focus,
-                (actions, point_to_walk, play).run_if(in_state(Screen::Playing)),
+                menu::steer_focus.run_if(loading::ready),
+                (actions, point_to_walk, play)
+                    .run_if(in_state(Screen::Playing))
+                    .run_if(loading::ready),
                 online::flush,
                 meadow::build_level,
                 meadow::animate,
@@ -87,6 +90,7 @@ fn main() {
             ),
         );
     menu::install(&mut app);
+    loading::install(&mut app);
     online::install(&mut app, steam);
     #[cfg(windows)]
     app.add_systems(Update, icon::set_window_icon);

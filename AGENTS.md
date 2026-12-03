@@ -28,7 +28,9 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 
 - `src/level.rs` holds each garden’s model, title, goal, par time and tips. `src/layout.rs` reads walls, props, plants, sprinklers and starts from named empty nodes in the garden GLB.
 - `src/garden.rs`: all game rules without rendering (animals, grass grid, weeds, obstacles, pathfinding, finishing, stars) plus the unit tests, including `every_garden_is_playable`.
-- `src/main.rs`: app setup, input (keyboard, click/touch to walk), the per-frame game loop, sounds.
+- `src/main.rs`: app setup, input (keyboard, gamepads, click or hold to walk), the per-frame game loop, sounds.
+- `src/prompts.rs`: key and gamepad icons (Kenney's Input Prompts, CC0, in `assets/ui/prompts`) that follow the device used last.
+- `src/loading.rs`: the loading screen and the `loading::ready` run condition.
 - `src/meadow.rs`: 3D scene. `build_level` rebuilds the garden whenever `Garden::level` changes: the Blender model for `Look::Model`, placeholder shapes for `Look::Shapes`.
 - `src/menu.rs`: the `Screen` state (Title, Gardens, Settings, Credits, Playing) and the menu screens. Menu UI carries `DespawnOnExit`; the garden stays visible behind it.
 - `src/progress.rs`: the save file (`%APPDATA%\Bleat & Tidy\spielstand.txt`, plain German text): stars and best time per garden, volume, fullscreen; unlocking, recording finished gardens, applying settings.
@@ -46,10 +48,13 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - **Keep rules testable.** New game rules go into `garden.rs` with a unit test that drives `Garden::tick`, no Bevy app needed.
 - **Screens are Bevy states** (`menu::Screen`). `actions`, `point_to_walk` and `play` run only in `Screen::Playing`; Steam, the scene and the HUD run always. Leaving the game pauses the garden. An online guest is held in `Playing`, the host picks gardens. In-game pause and finish stay bool fields on `Garden`, because they travel to the guest in snapshots.
 - **One click list for everything:** all buttons are `hud::Action` buttons and land in `hud::Clicked`; `actions` drains it while playing, `menu::navigate` in the menus. Menu keys are in `menu::key_actions`.
+- **Focus navigation:** menu and dialog buttons carry `AutoDirectionalNavigation`; the first button of a menu has `AutoFocus`, `hud::overlay_focus` focuses the pause/finish dialog. `menu::steer_focus` moves the focus with arrows, d-pad and stick and turns gamepad A/B into clicks; Enter/Space reach the focused button through `ui_widgets`. HUD bar buttons are mouse-only on purpose, so the focus never jumps there.
+- **Gamepads:** `pad_animal` decides who a pad steers (solo: the selected animal; co-op: pad 1 sheep, pad 2 goat, a single pad the goat). Buttons: A trick, X switch, Y finish, Start pause, Select co-op.
+- **Loading:** `loading::check` waits until no `Mesh3d`, material or `ImageNode` asset is still loading and the render world's `PipelineCache` has had nothing to compile for 10 frames, at start and after every garden change. Game input, menus and the garden clock wait for `loading::ready`.
 - **Bevy features are opt-in** (`default-features = false`). Add only the features you need. The direct `winit` dependency must stay on the version Bevy uses.
 - **No console window in any build** (`windows_subsystem = "windows"`, debug included). Started from a terminal with `cargo run`, logs and panics still print there. Started by double-click, they are lost.
 - **The game is run with `cargo run`**, there is no packaged release on purpose. Profiles: `dev` (no debug info) and `release` (opt-level 2). The C runtime is linked statically via `.cargo/config.toml`.
 - **Online co-op is host-authoritative.** The host runs `Garden::tick` and plays the sheep. The guest never ticks: it sends its goat input and commands (`net::ToHost`) and mirrors the host's `net::Snapshot`, ~60 per second. Effects on the guest come from what changed between snapshots. Garden state that players can see must be in the snapshot (level, time, bites per cell, weeds, flags); the guest follows the host into another garden. Bump `net::VERSION` whenever the byte format changes.
 - **Steam starts before Bevy** (`online::Steam::init` at the top of `main`), otherwise the overlay and its invite dialog can't hook the window. Without Steam the game runs offline and hides the invite button. `STEAM_APP_ID` is Valve's test app 480 until the game has its own. `cargo run` finds `steam_api64.dll` on its own; an exe started any other way needs the DLL next to it.
-- **Frame order** in main.rs: `online::pump` (Steam callbacks, incoming messages) → `actions` → `point_to_walk` → `play` → `online::flush` (outgoing messages) → animation and HUD.
+- **Frame order** in main.rs: `online::pump` (Steam callbacks, incoming messages) → `menu::steer_focus` → `actions` → `point_to_walk` → `play` → `online::flush` (outgoing messages) → `build_level` → animation → HUD → `overlay_focus`.
 - Keep README.md in sync when controls, commands or requirements change.

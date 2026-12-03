@@ -27,6 +27,22 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 
 Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu, **N** öffnet den nächsten Garten, sobald er freigeschaltet ist. Von dort geht es auch zurück ins Hauptmenü oder zur Gartenauswahl.
 
+### Mit Gamepad
+
+| Aktion | Gamepad |
+| --- | --- |
+| Laufen | Linker Stick oder Steuerkreuz, halb gedrückt läuft das Tier langsamer |
+| Bahn halten oder springen | A |
+| Tier wechseln | X |
+| Garten abschließen, wenn der Auftrag erfüllt ist | Y |
+| Pause | Start |
+| Koop ein- oder ausschalten | Select |
+| In Menüs und Pause | Stick oder Steuerkreuz wählt, A bestätigt, B geht zurück |
+
+Im Koop steuert Gamepad 1 das Schaf und Gamepad 2 die Ziege. Mit nur einem Gamepad übernimmt es die Ziege, das Schaf bleibt auf WASD. Online steuert das Gamepad das eigene Tier. Die Tastensymbole im Spiel zeigen Tastatur oder Gamepad, je nachdem, was zuletzt benutzt wurde. Sie stammen aus Kenneys „Input Prompts“ (CC0).
+
+Beim Start und beim Wechsel in einen neuen Garten zeigt ein Ladebildschirm das Logo, bis Modelle und Shader bereit sind. Die Zeit läuft erst danach.
+
 ## Gärten und Sterne
 
 | Garten | Neu darin |
