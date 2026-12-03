@@ -1,0 +1,187 @@
+# Planung: Welt 2, Die Alm (Garten 6 bis 10)
+
+Ein Sommer auf der Hochweide. Die Sennerin hat Schaf und Ziege auf die Alm geholt: Bevor im Herbst der Almabtrieb kommt, sollen alle Weiden ordentlich aussehen. Nach den Dorfgärten (Welt 1) bringt die Alm Bergwiesen, Felsen, einen Bach, Kühe, Heu und den warmen Föhnwind. Die Ziege ist hier als Bergtier zu Hause, das Schaf muss mit Wasser, Wind und Kühen zurechtkommen.
+
+Jeder Garten bringt **eine** neue Mechanik und mischt sie mit bekannten. Der letzte Garten verbindet alles.
+
+| Garten | Neu | Wiederkehrend | Ziel | Zielzeit |
+| --- | --- | --- | --- | --- |
+| 6 Die Almwiese | Bach mit Steg | Gestrüpp in der Lücke (wie Brombeeren), Enzian (wie Blumen) | 80 % | 1:40 |
+| 7 Der Kuhweg | Kühe auf ihren Wegen | Enzian | 80 % | 1:50 |
+| 8 Die Heuwiese | Heuballen schieben | Hohes Gras | 80 % | 2:00 |
+| 9 Der Föhnhang | Föhnböen und Windschatten | Disteln | 80 % | 1:50 |
+| 10 Die Gipfelalm | Kuhglocke ruft die Kühe heim | alles von 6 bis 9 | 85 % | 2:30 |
+
+Die Zielzeiten sind Schätzungen. Sie werden beim Anspielen festgelegt, wie bei Welt 1.
+
+## Rahmen, an den sich alles hält
+
+- **Gleiche Spielfläche:** 19,36 × 10,94 m wie die Dorfgärten, damit Kamera, HUD und Zellenraster passen. Berge, Täler und Himmel liegen als Kulisse außerhalb des Zauns.
+- **Flache Spiellogik:** Hänge gibt es nur im Bild. Die Regeln bleiben zweidimensional wie bisher.
+- **Alles aus Blender:** Jeder Garten ist ein Modell mit Markern (siehe [src/layout.rs](src/layout.rs)). Neue Mechaniken bekommen neue Markernamen, im Plan jeweils genannt.
+- **Online:** Der Gastgeber rechnet. Was neu beweglich ist (Kühe, Heuballen, die Glocke), muss in den Snapshot. Die Protokollversion steigt dafür auf 3.
+- **Freischaltung:** Garten 6 öffnet sich, wenn Garten 5 geschafft ist. Das ergibt sich schon aus der heutigen Regel.
+
+Legende der Skizzen (oben im Bild ist hinten, hinter dem Zaun liegen die Berge):
+`~` Bach, `:` schmale Bachstelle, die die Ziege überspringt, `=` Steg, `X` Gestrüpp, `#` Zaun oder Fels, `*` Enzian, `"` hohes Gras, `^` Disteln, `O` Heuballen, `K` Kuh mit Weg `.`, `H` Hütte, `G` Glocke, `B` Stall, `T` Lärche, `S` Schaf, `Z` Ziege.
+
+## Garten 6: Die Almwiese
+
+Ein klarer Bach zieht in einer Kurve von oben nach unten durch die Wiese. Das Schaf kommt nur über den hölzernen Steg in der Mitte hinüber, und den versperrt Latschen-Gestrüpp. Die Ziege frisst das Gestrüpp weg und kann den Bach an zwei schmalen Stellen überspringen. Am Ufer blüht Enzian, der wie die Blumen im Pfarrgarten stehen bleiben muss.
+
+```
++--------------------------------------------+
+| T         ***          ~~               T  |
+|                        ~~       ***        |
+|   S                   :~~                  |
+|                       ~~                   |
+|         Z           X=X           ***      |
+|                       ~~                   |
+|   ***                ~~:                   |
+|                      ~~              H     |
+| T                    ~~                 T  |
++--------------------------------------------+
+```
+
+- **Neue Mechanik, Bach:** Wasser hält beide Tiere auf. Schmale Abschnitte überspringt die Ziege wie eine niedrige Mauer, breite nicht. Der Steg ist eine Lücke im Bach, die das Gestrüpp schließt, genau wie die Brombeeren in der Mauer der Obstwiese.
+- **Warum zuerst:** Die Regeln sind fast bekannt (Mauer, Lücke, Blumen), nur in neuem Kleid. So lernt man die Alm kennen, ohne gleich umzulernen.
+- **Tipps:** Schaf „Über den Bach kommst du nur auf dem Steg.“ Ziege „Friss das Gestrüpp vom Steg. Schmale Stellen kannst du überspringen.“
+- **Marker:** `Bach` (wie `Mauer`, mit Eigenschaft `springbar` ja/nein), `Steg` (wie `Luecke`), `Latsche` (wie `Brombeere`, anderes Modell), `Blumen` für den Enzian.
+- **Code:** Wenig. `Bach` wird eine Mauer mit Wasser-Optik, `springbar = nein` sperrt auch die springende Ziege. `Latsche` ist eine neue Unkrautart mit eigenem Modell.
+
+## Garten 7: Der Kuhweg
+
+Zwei Kühe ziehen gemächlich ihre Runden über die Weide, eine dritte steht an der Tränke. Kühe sind groß: Sie halten das Schaf auf und schieben es sacht zur Seite. Kommt ihnen die Ziege zu nahe, erschrecken sie und trotten ein paar Sekunden davon. Die Wege der Kühe führen dicht an den Enzianbeeten vorbei. Wo eine Kuh durchläuft, sind die Blüten zertrampelt. Für den Sauber-Stern muss die Ziege die Kühe also von den Beeten fernhalten.
+
+```
++--------------------------------------------+
+| T   . . . . K . . .              ***    T  |
+|     .              .                       |
+|     .   ***        .        S              |
+|     . . . . . . . .                        |
+|                         . . . . . . .      |
+|        Z      #####     .    ***    .      |
+|                         .           .      |
+|   ***                   . . . K . . .   H  |
+| T                                       T  |
++--------------------------------------------+
+```
+
+- **Neue Mechanik, Kühe:** Eine Kuh folgt reihum ihren Wegpunkten im Schritttempo. Sie ist ein bewegliches Hindernis, das das Schaf wegschiebt statt es festzuhalten. Ist die Ziege näher als etwa 1,5 m, läuft die Kuh 4 Sekunden lang vor ihr weg und kehrt danach auf ihren Weg zurück. Enzian unter einer Kuh zählt als gefressen.
+- **Zusammenspiel:** Das Schaf mäht, die Ziege hütet. Das ist das erste Level, in dem die Ziege nichts frisst, sondern nur Platz schafft.
+- **Tipps:** Schaf „Kühe schieben dich weg. Mäh, wo sie gerade nicht sind.“ Ziege „Scheuch die Kühe von den Enzianbeeten weg.“
+- **Marker:** `Kuh` als Startpunkt, seine Kind-Objekte in Namensreihenfolge sind die Wegpunkte (`Kuhweg.001`, `Kuhweg.002` …).
+- **Code:** Mittel. Kühe kommen als Liste in den Gartenzustand (Position, Blickrichtung, nächster Wegpunkt, Schreckzeit), dazu Kollision, Schieben, Erschrecken und Trampeln, alles mit Tests. Der Snapshot überträgt die Kühe.
+
+## Garten 8: Die Heuwiese
+
+Die Wiese ist durch Zäune in drei Koppeln geteilt. In den Durchgängen liegen runde Heuballen. Das Schaf kann sie nicht bewegen. Steht die Ziege an einem Ballen und drückt A, schiebt sie ihn eine Zelle weit vor sich her, sofern dahinter Platz ist. Die Ballen müssen in der richtigen Reihenfolge weggeschoben werden, sonst klemmt einer in einer Ecke. Dann hilft nur Neu beginnen. In den Koppeln steht hohes Gras.
+
+```
++--------------------------------------------+
+| T  """"""""    #    """"""""""    #     T  |
+|    """"""""    #    """"""""""    #  ""    |
+|   S            O                  #  ""    |
+|                #                  O        |
+|    ######  ######    ######  ######  ""    |
+|         Z      #        O          #       |
+|    """"""""    #    """"""""""    #  ""    |
+|    """"""""    O    """"""""""       H     |
+| T                                       T  |
++--------------------------------------------+
+```
+
+- **Neue Mechanik, Heuballen:** Ballen sind feste Hindernisse für beide, die die Ziege zellenweise schieben kann (A, wenn sie davorsteht und darauf zuschaut). Sie rollen sichtbar und machen dabei ein dumpfes Geräusch.
+- **Rätsel:** drei bis vier Ballen, eine kleine Schiebe-Aufgabe pro Durchgang. Leicht genug, dass man sie beim ersten Hinsehen versteht.
+- **Tipps:** Schaf „Hohes Gras braucht zwei Bahnen.“ Ziege „Schieb die Heuballen aus den Durchgängen. Pass auf, dass keiner klemmt.“
+- **Marker:** `Heuballen` (Radius aus der Skalierung).
+- **Code:** Mittel. Ballen im Gartenzustand auf dem Zellenraster, Schieberegel, Kollision, Snapshot. Die Spielbarkeitsprüfung kann ein Schieberätsel nicht selbst lösen. Dafür bekommt jeder Ballen-Garten einen Test mit einer vorgegebenen Lösungsfolge.
+
+## Garten 9: Der Föhnhang
+
+Ein offener Hang unter dem Gipfel. Alle paar Sekunden fegt eine warme Föhnböe von den Bergen herunter über die Wiese. Kurz vorher legt sich das Gras flach, und der Wind rauscht auf. Während der Böe treibt es beide Tiere ein Stück den Hang hinunter, das Schaf stärker als die Ziege. Eine gehaltene Bahn reißt ab. Hinter Felsen und der Hütte liegt Windschatten, dort weht nichts. Auf der windigen Seite wachsen Disteln.
+
+```
++--------------------------------------------+
+| T   ^^       ###          ^^           T   |
+|              ###                ###        |
+|   ^^                            ###    ^^  |
+|        S                                   |
+|                     ##                     |
+|                     ##       Z             |
+|    ###                                     |
+|    ###          ^^              H     ^^   |
+| T                                       T  |
++--------------------------------------------+
+         Föhn weht von hier oben nach unten
+```
+
+- **Neue Mechanik, Föhnböen:** Eine Böe kommt im Takt (etwa alle 8 Sekunden für 2 Sekunden) aus einer festen Richtung und schiebt die Tiere mit. Sie warnt eine Sekunde vorher wie die Rasensprenger. Windschatten entsteht von selbst hinter Felsen und Gebäuden in Windrichtung, bis etwa 2,5 m weit.
+- **Zusammenspiel:** Man mäht in den Pausen zwischen den Böen oder im Windschatten. Die Ziege frisst die Disteln auf der windigen Seite und muss dabei gegen den Wind ankommen.
+- **Tipps:** Schaf „Der Föhn treibt dich weg. Mäh in den Pausen oder im Windschatten.“ Ziege „Friss die Disteln am Hang. Hinter Felsen weht kein Wind.“
+- **Marker:** ein `Wind`-Objekt: Seine Drehung gibt die Richtung an, Eigenschaften `takt`, `dauer`, `staerke`.
+- **Code:** Klein bis mittel. Die Böe hängt nur an der Spielzeit wie die Sprenger, daher muss nichts Neues in den Snapshot. Dazu kommen Schubkraft, Windschatten und ein stärkeres Wiegen des Grases.
+
+## Garten 10: Die Gipfelalm
+
+Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, drei Kühe, zwei Heuballen in einem Durchgang und dazu der Föhn. Neu ist die Kuhglocke an der Hütte: Läutet die Ziege sie (A neben der Glocke), ziehen alle Kühe in den Stall und bleiben dort. Danach ist die Weide frei. Der Weg der Kühe zum Stall führt aber durch den Durchgang mit den Heuballen, den die Ziege vorher freiräumen muss. Ist der Auftrag erfüllt, beginnt der Almabtrieb: Die Kühe ziehen mit Blumenkränzen geschmückt davon.
+
+```
++--------------------------------------------+
+| T  . . . K . .      ~~        ^^     B  T  |
+|    .         .     :~~                     |
+|    . . . . . .      ~~     ######O######   |
+|   S         ***     X=X           .        |
+|                      ~~      K . . .      |
+|        Z    ***      ~~      .       .     |
+|                     ~~:      . . . . .    |
+|    ^^               ~~           G  H     |
+| T                   ~~                  T  |
++--------------------------------------------+
+```
+
+- **Neue Mechanik, Kuhglocke:** Ein Schalter, den die Ziege auslöst. Er schickt alle Kühe zum Stall, vorausgesetzt, der Weg dorthin ist frei. Sonst bleiben sie stehen und muhen.
+- **Reihenfolge:** Gestrüpp vom Steg fressen, Ballen aus dem Durchgang schieben, Glocke läuten und dabei die Böen abpassen. Das Schaf mäht nebenher, wo die Kühe gerade nicht sind. Wer schnell und sauber sein will, muss die Reihenfolge gut planen.
+- **Tipps:** Schaf „Mäh, wo die Kühe nicht sind, bis die Glocke läutet.“ Ziege „Mach den Weg zum Stall frei und läute die Glocke.“
+- **Marker:** `Glocke`, `Stall` (Zielpunkt der Kühe), dazu alle Marker aus den Gärten 6 bis 9.
+- **Code:** Klein, wenn 6 bis 9 stehen. Ein Glocken-Zustand im Snapshot, der Heimweg der Kühe nutzt die vorhandene Wegsuche.
+
+## Was die Welt als Ganzes braucht
+
+- **Zweite Karte:** Die Gartenauswahl bekommt oben zwei Reiter, „Das Dorf“ und „Die Alm“, umschaltbar mit LB und RB, Bild auf und ab oder per Klick. Jede Welt hat ihre eigene Kartenillustration und ihre eigenen Stationspositionen. Die Zahlentasten wählen innerhalb der angezeigten Welt.
+- **Kulisse:** Ein Bergpanorama hinter dem Zaun, ein anderer Himmel und Grüntöne der Alm. Das Spiel wählt Kulisse und Himmelsfarbe je Welt.
+- **Musik und Klang:** ein eigenes Almstück und Umgebungsgeräusche, die man je nach Garten hört: Bachrauschen, Kuhglocken in der Ferne, Wind.
+- **Abschluss der Welt:** Nach Garten 10 folgt der Almabtrieb als Abschlussbild, das Gegenstück zum Picknick in Welt 1.
+
+## Reihenfolge der Umsetzung
+
+1. **Welt-Rahmen:** zwei Welten in `level.rs`, Reiter auf der Karte, Kulisse und Himmel je Welt. Garten 6 zuerst als Platzhalter aus einfachen Formen.
+2. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests, Platzhalter-Optik.
+3. **Garten 7, Kühe:** die größte neue Spiellogik, mit Tests für Wege, Schieben, Erschrecken und Trampeln. Protokollversion 3.
+4. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten.
+5. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen.
+6. **Garten 10, Glocke und Finale:** dazu der Almabtrieb als Abschluss.
+7. **Anspielen und Zielzeiten festlegen.** Dann die Platzhalter durch die gelieferten Modelle ersetzen.
+
+Jeder Schritt kommt mit Tests und läuft weiter durch `every_garden_is_playable`. Für Kühe und Ballen prüft der Test die Weide einmal ohne sie und einmal mit der Lösungsfolge.
+
+## Aufträge für Zeichnen, Blender und Klang
+
+Sobald der Plan steht, kommen diese Aufträge nach [zeichnen.md](zeichnen.md):
+
+1. Gartenmodelle 6 bis 10 mit allen Markern: `alm_wiese.glb`, `kuhweg.glb`, `heuwiese.glb`, `foehnhang.glb`, `gipfelalm.glb`.
+2. Bergkulisse hinter dem Zaun: `alm_kulisse.glb`.
+3. Kuh im Low-Poly-Stil der Tiere, mit Glocke, dazu eine geschmückte Fassung für den Almabtrieb: `cow.glb`, `cow_festive.glb`.
+4. Heuballen: `hay_bale.glb`.
+5. Enzian in zwei oder drei Varianten: `gentian_*.glb`.
+6. Latschen-Gestrüpp für den Steg: `scrub.glb`.
+7. Kuhglocke am Pfosten und Stall, beides Teil des Finalmodells.
+8. Kartenillustration der Alm: `assets/ui/map_alm.png`, 1944 × 800 px, mit fünf freien Stationsplätzen.
+9. Vorschaubilder `garden6.png` bis `garden10.png`.
+10. Klang: Bachrauschen, Kuhglocken, Muhen, Föhnrauschen, Glockenläuten, ein dumpfes Rollen für die Ballen und ein Almstück als Musik.
+
+## Offene Fragen
+
+- **Umgebung:** Die Alm ist ein Vorschlag. Andere Welten wären die Küste mit Dünen, Ebbe und Flut sowie Möwen, oder ein Bauernhof mit Hühnern, Matsch und Toren. Die Mechaniken lassen sich jeweils übertragen.
+- **Scheitern:** Bisher kann man einen Garten nicht verlieren. Die Alm böte sich für ein Gewitter an, das bei deutlich überschrittener Zielzeit aufzieht und den Garten beendet. Ob das passt, sollte das Anspielen zeigen.
+- **Größe:** Sollen spätere Welten größere Weiden bekommen? Das hieße eine mitlaufende Kamera, also ein eigener Umbau.
