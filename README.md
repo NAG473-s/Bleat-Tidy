@@ -61,6 +61,8 @@ blender --background --python-exit-code 1 --python art/build_gardens.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
 ```
 
+Das Hauptmenü verwendet einen eigenen Schriftzug mit beiden Tieren. In Blender lässt er sich mit F12 neu rendern. Die Gartenauswahl zeigt fünf Aufnahmen aus der Spielkamera. [Logo-Quelldatei](art/logo.blend) · [Menügrafiken](assets/ui)
+
 Öffne zum Bearbeiten des Windows-Spielsymbols `art/icon.blend`, rendere mit F12 und speichere das Renderbild als `art/icon.png`. Mit Pillow erzeugt `python art/make_icon.py art/icon.png` die sieben Größen für `art/icon.ico`. Der nächste Windows-Build bettet sie in die EXE ein. [Blender-Datei](art/icon.blend) · [Original-PNG](art/icon.png) · [Zeichenaufträge](zeichnen.md)
 
 Die Spiellogik lässt sich mit `cargo test --locked` prüfen. Die Lizenzen für DM Serif Text und Barlow liegen neben den Schriftdateien in [assets/fonts](assets/fonts).

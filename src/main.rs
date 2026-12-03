@@ -49,6 +49,7 @@ fn main() {
                     ..default()
                 }),
         )
+        .init_resource::<hud::StarIcons>()
         // --garden goes straight into the game, otherwise the title screen comes first.
         .insert_state(if start.is_some() {
             Screen::Playing

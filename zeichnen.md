@@ -6,19 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-### 11. Titel-Logo
-
-- **Wofür:** den Schriftzug „Bleat & Tidy“ im Hauptmenü.
-- **Platzhalter jetzt:** der Name in DM Serif Text, 64 px.
-- **Liefern:** `assets/ui/logo.png`, etwa 900 × 300 px, transparenter Hintergrund.
-- **Gestaltung:** der Schriftzug mit Schaf und Ziege, gern das Schaf hinter dem „B“ und die Ziege auf dem „&“. Dunkelgrün `#21382E` auf heller Karte `#FAF5E6`, Akzente in Tonrot. Muss auf 460 px Breite noch gut lesbar sein.
-
-### 12. Vorschaubilder der Gärten
-
-- **Wofür:** die Karten in der Gartenauswahl. Bisher stehen dort nur Name und eine Zeile Text.
-- **Platzhalter jetzt:** keine Bilder.
-- **Liefern:** `assets/ui/garden1.png` bis `garden5.png`, je 520 × 200 px.
-- **Gestaltung:** ein Blick auf den jeweiligen Garten aus der Spielkamera, gerendert aus den Gartenmodellen (Aufträge 2 bis 5 und die Obstwiese), ohne Tiere. Kann warten, bis die Gartenmodelle fertig sind.
+Alle bisherigen Aufträge sind erledigt.
 
 ## Erledigt
 
@@ -66,6 +54,14 @@ Ein grüner Standfuß trägt den drehbaren Messingkopf mit zwei roten Düsen. Di
 
 ### 10. Sterne im Abschlussbild
 
-Für den Gartenauftrag, die Zeit und die Sauberkeit erscheint je ein Stern. Der verdiente Stern ist tonrot mit dunkelgrüner Kontur, beim verpassten Stern bleibt die Mitte transparent. Beide PNGs messen 128 × 128 Pixel. [Verdient](assets/ui/star_on.png) · [Verpasst](assets/ui/star_off.png) · [Zeichenvorlage](art/make_stars.py)
+Für den Gartenauftrag, die Zeit und die Sauberkeit erscheint je ein Stern. Der verdiente Stern ist tonrot mit dunkelgrüner Kontur, beim verpassten Stern bleibt die Mitte transparent. Beide PNGs messen 128 × 128 Pixel und zeigen auf den Auswahlkarten in 15 Pixeln die bisher verdienten Sterne. [Verdient](assets/ui/star_on.png) · [Verpasst](assets/ui/star_off.png) · [Zeichenvorlage](art/make_stars.py)
 
 Die vier Gartenkulissen und die sechs einzeln gesetzten Modelle liegen in einer bearbeitbaren Blender-Datei mit einer Szene und einer Collection je Modell. Die Maße folgen den Positionen und Radien des Spiels. [Blender-Datei](art/Gaerten.blend) · [Blender-Skript](art/build_gardens.py) · [Gartendaten](src/level.rs)
+
+### 11. Titel-Logo
+
+Im Schriftzug stehen Schaf und Ziege auf den grasbewachsenen Buchstaben. Das tonrote Und-Zeichen trägt die Ziege. Die transparente Grafik misst 900 × 300 Pixel. Die Blender-Datei enthält die Tiere, den bearbeitbaren Schriftzug in DM Serif Text und die Kamera. [Menülogo](assets/ui/logo.png) · [Blender-Datei](art/logo.blend)
+
+### 12. Vorschaubilder der Gärten
+
+Jede Auswahlkarte zeigt einen Ausschnitt aus der Spielkamera mit 520 × 200 Pixeln. Für die Aufnahmen waren die beiden Spielfiguren, ihre Markierungen und die Oberfläche ausgeblendet. [Obstwiese](assets/ui/garden1.png) · [Pfarrgarten](assets/ui/garden2.png) · [Schrebergarten](assets/ui/garden3.png) · [Schlosspark](assets/ui/garden4.png) · [Vorgarten](assets/ui/garden5.png)

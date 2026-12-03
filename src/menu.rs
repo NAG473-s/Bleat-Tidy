@@ -3,7 +3,7 @@
 
 use crate::{
     garden::Garden,
-    hud::{Action, CLAY, INK, LINE, MUTED, PAPER, button, button_node, column, text_label},
+    hud::{Action, INK, LINE, MUTED, PAPER, StarIcons, button, button_node, column, text_label},
     level::levels,
     online::Online,
     progress::Progress,
@@ -112,6 +112,7 @@ fn menu_button(
 
 fn title(
     mut commands: Commands,
+    assets: Res<AssetServer>,
     fonts: Local<Fonts>,
     garden: Res<Garden>,
     progress: Res<Progress>,
@@ -124,7 +125,16 @@ fn title(
         "Spielen"
     };
     commands.entity(card).with_children(|p| {
-        p.spawn(text_label("Bleat & Tidy", &fonts.title, 64., INK));
+        p.spawn((
+            ImageNode::new(assets.load("ui/logo.png")),
+            AccessibleLabel::new("Bleat & Tidy"),
+            Node {
+                width: percent(100),
+                aspect_ratio: Some(3.),
+                flex_shrink: 0.,
+                ..default()
+            },
+        ));
         p.spawn(text_label(
             "Gartenpflege mit Schaf und Ziege",
             &fonts.body,
@@ -158,7 +168,13 @@ fn clock(seconds: f32) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn gardens(mut commands: Commands, fonts: Local<Fonts>, progress: Res<Progress>) {
+fn gardens(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    fonts: Local<Fonts>,
+    progress: Res<Progress>,
+    star_icons: Res<StarIcons>,
+) {
     let card = backdrop(&mut commands, Screen::Gardens, 900.);
     commands.entity(card).with_children(|p| {
         p.spawn(text_label("Gärten", &fonts.title, 44., INK));
@@ -176,11 +192,12 @@ fn gardens(mut commands: Commands, fonts: Local<Fonts>, progress: Res<Progress>)
                 let open = progress.unlocked(i);
                 let node = Node {
                     width: px(262),
-                    height: px(150),
-                    padding: UiRect::all(px(14)),
+                    height: px(190),
+                    padding: UiRect::axes(px(10), px(7)),
                     border: UiRect::all(px(1.5)),
                     border_radius: BorderRadius::all(px(12)),
-                    ..column(5.)
+                    justify_content: JustifyContent::FlexStart,
+                    ..column(2.)
                 };
                 let mut card = if open {
                     // A garden card is a button; the HUD colours it on hover like any other.
@@ -192,33 +209,52 @@ fn gardens(mut commands: Commands, fonts: Local<Fonts>, progress: Res<Progress>)
                 };
                 card.with_children(|p| {
                     let name = format!("{}  {}", i + 1, level.name);
-                    p.spawn(text_label(&name, &fonts.title, 22., INK));
-                    p.spawn(text_label(level.about, &fonts.body, 15., MUTED));
-                    p.spawn(Node {
-                        column_gap: px(6),
-                        margin: UiRect::top(px(4)),
-                        ..default()
-                    })
-                    .with_children(|p| {
-                        for lit in record.stars() {
-                            p.spawn((
-                                Node {
-                                    width: px(15),
-                                    height: px(15),
-                                    border_radius: BorderRadius::MAX,
-                                    ..default()
-                                },
-                                BackgroundColor(if lit { CLAY } else { LINE }),
-                                BorderColor::all(MUTED),
-                            ));
-                        }
-                    });
+                    p.spawn((
+                        ImageNode::new(assets.load(format!("ui/garden{}.png", i + 1))),
+                        Node {
+                            width: percent(100),
+                            aspect_ratio: Some(2.6),
+                            flex_shrink: 0.,
+                            ..default()
+                        },
+                    ));
+                    p.spawn(text_label(&name, &fonts.title, 21., INK));
+                    p.spawn(text_label(level.about, &fonts.body, 14., MUTED));
                     let state = match (open, record.best) {
                         (false, _) => format!("Erst Garten {i} schaffen"),
                         (true, Some(best)) => format!("Bestzeit {}", clock(best)),
                         (true, None) => "Noch nicht geschafft".into(),
                     };
-                    p.spawn(text_label(&state, &fonts.body, 14., MUTED));
+                    p.spawn(Node {
+                        align_items: AlignItems::Center,
+                        margin: UiRect::top(Val::Auto),
+                        column_gap: px(6),
+                        ..default()
+                    })
+                    .with_children(|p| {
+                        p.spawn((
+                            Node {
+                                column_gap: px(3),
+                                padding: UiRect::horizontal(px(3)),
+                                border_radius: BorderRadius::all(px(3)),
+                                ..default()
+                            },
+                            BackgroundColor(PAPER),
+                        ))
+                        .with_children(|p| {
+                            for lit in record.stars() {
+                                p.spawn((
+                                    ImageNode::new(star_icons.image(lit).clone()),
+                                    Node {
+                                        width: px(15),
+                                        height: px(15),
+                                        ..default()
+                                    },
+                                ));
+                            }
+                        });
+                        p.spawn(text_label(&state, &fonts.body, 13., MUTED));
+                    });
                 });
             }
         });

@@ -85,10 +85,28 @@ pub enum Show {
 }
 
 #[derive(Component)]
-pub struct StarSlot {
-    criterion: usize,
-    on: Handle<Image>,
-    off: Handle<Image>,
+pub struct StarSlot(usize);
+
+#[derive(Resource)]
+pub struct StarIcons {
+    earned: Handle<Image>,
+    missed: Handle<Image>,
+}
+
+impl FromWorld for StarIcons {
+    fn from_world(world: &mut World) -> Self {
+        let assets = world.resource::<AssetServer>();
+        Self {
+            earned: assets.load("ui/star_on.png"),
+            missed: assets.load("ui/star_off.png"),
+        }
+    }
+}
+
+impl StarIcons {
+    pub fn image(&self, earned: bool) -> &Handle<Image> {
+        if earned { &self.earned } else { &self.missed }
+    }
 }
 
 #[derive(Component)]
@@ -215,9 +233,7 @@ fn stat(p: &mut ChildSpawnerCommands, fonts: &Typefaces, label: Label, show: Opt
     }
 }
 
-pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
-    let star_on = assets.load("ui/star_on.png");
-    let star_off = assets.load("ui/star_off.png");
+pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<StarIcons>) {
     let fonts = Typefaces {
         title: assets.load("fonts/DMSerifText-Regular.ttf"),
         body: assets.load("fonts/Barlow-Medium.ttf"),
@@ -383,12 +399,8 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>) {
                         })
                         .with_children(|p| {
                             p.spawn((
-                                StarSlot {
-                                    criterion: i,
-                                    on: star_on.clone(),
-                                    off: star_off.clone(),
-                                },
-                                ImageNode::new(star_off.clone()),
+                                StarSlot(i),
+                                ImageNode::new(star_icons.image(false).clone()),
                                 Node {
                                     width: px(34),
                                     height: px(34),
@@ -564,6 +576,7 @@ fn texts(label: Label, g: &Garden, online: &Online) -> String {
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn refresh(
     g: Res<Garden>,
+    star_icons: Res<StarIcons>,
     online: Res<Online>,
     screen: Res<State<Screen>>,
     progress: Res<Progress>,
@@ -620,8 +633,8 @@ pub fn refresh(
     }
     let earned = g.stars();
     for (slot, mut icon) in &mut stars {
-        let lit = [earned.done, earned.fast, earned.clean][slot.criterion];
-        let image = if lit { &slot.on } else { &slot.off };
+        let lit = [earned.done, earned.fast, earned.clean][slot.0];
+        let image = star_icons.image(lit);
         if icon.image != *image {
             icon.image = image.clone();
         }

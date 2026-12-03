@@ -45,7 +45,9 @@ def main():
         draw = ImageDraw.Draw(icon)
         if fill:
             draw.polygon(outline, fill=fill)
-        draw.line(outline + [outline[0]], fill=ink, width=6 * SCALE, joint="curve")
+        # The hollow version also has to survive at 15 pixels on a garden card.
+        stroke = 6 if fill else 9
+        draw.line(outline + [outline[0]], fill=ink, width=stroke * SCALE, joint="curve")
         icon.resize((SIZE, SIZE), Image.Resampling.LANCZOS).save(OUT / (filename + ".png"))
 
 
