@@ -10,6 +10,7 @@ mod level;
 mod loading;
 mod meadow;
 mod menu;
+mod music;
 mod net;
 mod online;
 mod progress;
@@ -37,6 +38,7 @@ fn main() {
         .init_resource::<WalkOrder>()
         .init_resource::<hud::Clicked>()
         .init_resource::<prompts::Device>()
+        .init_resource::<meadow::Celebration>()
         .add_plugins(
             DefaultPlugins
                 .set(AssetPlugin {
@@ -61,7 +63,7 @@ fn main() {
         })
         .add_plugins(DirectionalNavigationPlugin)
         .add_observer(hud::on_activate)
-        .add_systems(Startup, (meadow::setup, hud::setup))
+        .add_systems(Startup, (meadow::setup, hud::setup, music::start))
         .add_systems(
             Update,
             (
@@ -72,6 +74,8 @@ fn main() {
                     .run_if(loading::ready),
                 online::flush,
                 meadow::build_level,
+                meadow::celebrate,
+                meadow::stripes,
                 meadow::animate,
                 hud::refresh,
                 hud::overlay_focus,
@@ -87,6 +91,7 @@ fn main() {
                 progress::fullscreen_key,
                 progress::apply_settings,
                 (prompts::detect, prompts::show).chain(),
+                music::follow_settings,
             ),
         );
     menu::install(&mut app);
@@ -273,7 +278,7 @@ fn actions(
         finished |= garden.finish();
     }
     if finished && garden.sound {
-        sound(&mut commands, &sounds.finish, 0.40);
+        sound(&mut commands, &sounds.finish, 0.40 * progress.volume);
     }
     if garden.paused || garden.finished {
         return;
@@ -304,7 +309,7 @@ fn actions(
         if garden.active != old {
             order.clear();
             if garden.sound {
-                sound(&mut commands, &sounds.bleat, 0.28);
+                sound(&mut commands, &sounds.bleat, 0.28 * progress.volume);
             }
         }
     }
@@ -410,6 +415,7 @@ fn play(
     mut order: ResMut<WalkOrder>,
     mut online: ResMut<online::Online>,
     gamepads: Query<(Entity, &Gamepad)>,
+    progress: Res<progress::Progress>,
     feedback: (Res<Sounds>, Res<meadow::Effects>),
     mut commands: Commands,
     mut next_rustle: Local<f32>,
@@ -459,7 +465,7 @@ fn play(
     if let Some(pos) = harvested.grass {
         meadow::scatter(&mut commands, &art, pos, meadow::Chip::Grass);
         if garden.sound && *next_rustle <= 0. {
-            sound(&mut commands, &sounds.grass, 0.20);
+            sound(&mut commands, &sounds.grass, 0.20 * progress.volume);
             *next_rustle = 0.17;
         }
     }
@@ -469,11 +475,11 @@ fn play(
     if let Some(pos) = harvested.weed {
         meadow::scatter(&mut commands, &art, pos, meadow::Chip::Berry);
         if garden.sound {
-            sound(&mut commands, &sounds.berries, 0.32);
+            sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
         }
     }
     if harvested.won && garden.sound {
-        sound(&mut commands, &sounds.finish, 0.40);
+        sound(&mut commands, &sounds.finish, 0.40 * progress.volume);
     }
 }
 

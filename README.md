@@ -43,6 +43,8 @@ Im Koop steuert Gamepad 1 das Schaf und Gamepad 2 die Ziege. Mit nur einem Gamep
 
 Beim Start und beim Wechsel in einen neuen Garten zeigt ein Ladebildschirm das Logo, bis Modelle und Shader bereit sind. Die Zeit läuft erst danach.
 
+Wo das Schaf mäht, bleiben helle und dunkle Bahnen wie bei einem Rasenmäher stehen, je nach Laufrichtung. Das Gras wiegt sich im Wind. Ist ein Garten fertig, jubeln Schaf und Ziege, bevor die Sterne erscheinen. Im Hintergrund läuft Musik. Ihre Lautstärke lässt sich in den Einstellungen getrennt von den Effekten regeln, und **Ton** oben rechts schaltet beides stumm. Die Musik ist noch ein Platzhalter aus [make_music.py](art/make_music.py), `python art/make_music.py` erzeugt sie neu.
+
 ## Gärten und Sterne
 
 | Garten | Neu darin |

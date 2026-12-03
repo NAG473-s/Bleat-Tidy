@@ -6,7 +6,6 @@ use crate::{
     level::levels,
 };
 use bevy::{
-    audio::{GlobalVolume, Volume},
     prelude::*,
     window::{MonitorSelection, PrimaryWindow, WindowMode},
 };
@@ -32,6 +31,8 @@ pub struct Progress {
     pub gardens: Vec<Record>,
     /// Sound effects, 0 to 1.
     pub volume: f32,
+    /// Background music, 0 to 1.
+    pub music: f32,
     pub fullscreen: bool,
     /// `--unlock-all` opens every garden for testing. Never saved.
     pub unlock_all: bool,
@@ -42,6 +43,7 @@ impl Default for Progress {
         Self {
             gardens: vec![Record::default(); levels().len()],
             volume: 0.8,
+            music: 0.5,
             fullscreen: false,
             unlock_all: false,
         }
@@ -81,6 +83,7 @@ impl Progress {
     pub fn to_text(&self) -> String {
         let mut text = String::from("# Bleat & Tidy, Spielstand\n");
         text += &format!("lautstaerke = {:.1}\n", self.volume);
+        text += &format!("musik = {:.1}\n", self.music);
         text += &format!(
             "vollbild = {}\n",
             if self.fullscreen { "ja" } else { "nein" }
@@ -112,9 +115,14 @@ impl Progress {
                 continue;
             };
             let (key, value) = (key.trim(), value.trim());
-            if key == "lautstaerke" {
+            if key == "lautstaerke" || key == "musik" {
                 if let Ok(v) = value.parse::<f32>() {
-                    progress.volume = v.clamp(0., 1.);
+                    let v = v.clamp(0., 1.);
+                    if key == "musik" {
+                        progress.music = v;
+                    } else {
+                        progress.volume = v;
+                    }
                 }
             } else if key == "vollbild" {
                 progress.fullscreen = value == "ja";
@@ -186,13 +194,11 @@ pub fn fullscreen_key(keys: Res<ButtonInput<KeyCode>>, mut progress: ResMut<Prog
 /// Puts the settings into effect at start and whenever they change.
 pub fn apply_settings(
     progress: Res<Progress>,
-    mut volume: ResMut<GlobalVolume>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
 ) {
     if !progress.is_changed() {
         return;
     }
-    volume.volume = Volume::Linear(progress.volume);
     let mode = if progress.fullscreen {
         WindowMode::BorderlessFullscreen(MonitorSelection::Current)
     } else {
@@ -247,6 +253,7 @@ mod tests {
     fn the_save_file_survives_the_round_trip() {
         let mut p = Progress {
             volume: 0.3,
+            music: 0.7,
             fullscreen: true,
             ..Progress::default()
         };
@@ -264,7 +271,7 @@ mod tests {
         assert!(text.contains("garten1 = geschafft schnell 63.2"), "{text}");
         let back = Progress::from_text(&text);
         assert_eq!(back.gardens[3], p.gardens[3]);
-        assert_eq!((back.volume, back.fullscreen), (0.3, true));
+        assert_eq!((back.volume, back.music, back.fullscreen), (0.3, 0.7, true));
         assert!((back.gardens[0].best.unwrap() - 63.24).abs() < 0.1);
     }
 

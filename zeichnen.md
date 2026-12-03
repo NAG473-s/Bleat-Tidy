@@ -6,7 +6,19 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Alle bisherigen Aufträge sind erledigt.
+### 13. Picknick zum Abschluss
+
+- **Wofür:** den Moment, in dem ein Garten fertig ist. Der Auftrag lautet ja, den Garten fürs Picknick herzurichten.
+- **Platzhalter jetzt:** Schaf und Ziege drehen sich zur Kamera und hüpfen, dazu fliegt Konfetti. Nach 1,4 Sekunden erscheint das Sterne-Bild.
+- **Liefern:** `assets/models/picnic.glb` mit Decke, Korb, Kuchen und Limonade (etwa 1,6 × 1,2 m) sowie zwei bis drei Gästen als eigene Collection `assets/models/guests.glb`, die von außen in den Garten kommen können. Ein Marker `Picknick` im jeweiligen Garten gibt an, wo die Decke liegt.
+- **Gestaltung:** im Low-Poly-Stil der Tiere. Die Gäste als freundliche Tierfiguren, etwa ein Igel, ein Hase und eine Ente, damit sie zu Schaf und Ziege passen. Ein kurzes Winken oder Hüpfen als Animation wäre schön, ist aber kein Muss.
+
+### 14. Musik (kein Zeichenauftrag, aber auch bestellt)
+
+- **Wofür:** die Hintergrundmusik in Menüs und Gärten.
+- **Platzhalter jetzt:** `assets/audio/music.wav`, ein aus Sinustönen erzeugtes Stück aus [make_music.py](art/make_music.py). 16 Takte in C-Dur bei 84 Schlägen pro Minute, nahtlos geloopt.
+- **Liefern:** ein ruhiges, freundliches Gartenstück von 1 bis 2 Minuten, nahtlos loopbar, als `assets/audio/music.ogg` oder `.wav` (mono reicht, 22 oder 44 kHz). Gern eine zweite, noch ruhigere Fassung fürs Hauptmenü als `music_menu`.
+- **Gestaltung:** akustisch und leicht, etwa Ukulele, Glockenspiel und weiche Streicher. Darf die Tiergeräusche nicht überdecken.
 
 ## Erledigt
 

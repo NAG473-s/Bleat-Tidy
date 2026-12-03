@@ -1,6 +1,7 @@
 use crate::{
     garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
     level::{WeedKind, levels},
+    meadow::{CHEER_SECONDS, Celebration},
     menu::Screen,
     online::{Mode, Online},
     progress::Progress,
@@ -46,6 +47,8 @@ pub enum Action {
     Play(usize),
     VolumeDown,
     VolumeUp,
+    MusicDown,
+    MusicUp,
     Fullscreen,
 }
 
@@ -653,10 +656,17 @@ fn texts(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> String {
     }
 }
 
+/// The pause dialog opens at once, the finish dialog after the animals have cheered.
+fn dialog_open(g: &Garden, screen: &State<Screen>, celebration: &Celebration) -> bool {
+    let cheered = celebration.since.is_some_and(|s| s >= CHEER_SECONDS);
+    *screen.get() == Screen::Playing && (g.paused || (g.finished && cheered))
+}
+
 // Bevy systems take one parameter per resource or query they touch.
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub fn refresh(
     g: Res<Garden>,
+    celebration: Res<Celebration>,
     star_icons: Res<StarIcons>,
     online: Res<Online>,
     screen: Res<State<Screen>>,
@@ -693,7 +703,7 @@ pub fn refresh(
     for (show, mut n) in &mut shown {
         let visible = match show {
             Show::Hud => playing,
-            Show::Overlay => playing && (g.paused || g.finished),
+            Show::Overlay => dialog_open(&g, &screen, &celebration),
             Show::NextOpen => progress.unlocked((g.level + 1) % levels().len()),
             Show::MenuButton => host && !g.finished,
             Show::GardensButton => host && g.finished,
@@ -753,12 +763,13 @@ pub fn refresh(
 /// and the arrow keys work on it. When it closes, the focus goes.
 pub fn overlay_focus(
     g: Res<Garden>,
+    celebration: Res<Celebration>,
     screen: Res<State<Screen>>,
     buttons: Query<(Entity, &DialogButton, &Node)>,
     mut focus: ResMut<InputFocus>,
     mut was_open: Local<bool>,
 ) {
-    let open = *screen.get() == Screen::Playing && (g.paused || g.finished);
+    let open = dialog_open(&g, &screen, &celebration);
     if open && !*was_open {
         let first = buttons
             .iter()

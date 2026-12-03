@@ -30,6 +30,7 @@ pub enum Screen {
 #[derive(Component, Clone, Copy)]
 enum MenuLabel {
     Volume,
+    Music,
     Fullscreen,
 }
 
@@ -54,6 +55,7 @@ pub fn install(app: &mut App) {
         .add_systems(OnEnter(Screen::Settings), settings)
         .add_systems(OnEnter(Screen::Credits), credits)
         .add_systems(OnExit(Screen::Playing), pause_on_leave)
+        .add_systems(Startup, spawn_curtain)
         .add_systems(
             Update,
             (
@@ -63,6 +65,7 @@ pub fn install(app: &mut App) {
                     .after(steer_focus),
                 refresh_labels.run_if(in_state(Screen::Settings)),
                 keep_guest_playing,
+                fade_curtain,
             ),
         );
 }
@@ -361,19 +364,36 @@ fn settings(mut commands: Commands, fonts: Local<Fonts>) {
             margin: UiRect::top(px(8)),
             ..default()
         };
-        p.spawn(row()).with_children(|p| {
-            p.spawn(text_label("Lautstärke", &fonts.body, 19., INK));
-            p.spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: px(10),
-                ..default()
-            })
-            .with_children(|p| {
-                menu_button(p, &fonts, Action::VolumeDown, "−", 44., false);
-                p.spawn((MenuLabel::Volume, text_label("", &fonts.body, 19., INK)));
-                menu_button(p, &fonts, Action::VolumeUp, "+", 44., true);
+        for (name, down, label, up, first) in [
+            (
+                "Effekte",
+                Action::VolumeDown,
+                MenuLabel::Volume,
+                Action::VolumeUp,
+                true,
+            ),
+            (
+                "Musik",
+                Action::MusicDown,
+                MenuLabel::Music,
+                Action::MusicUp,
+                false,
+            ),
+        ] {
+            p.spawn(row()).with_children(|p| {
+                p.spawn(text_label(name, &fonts.body, 19., INK));
+                p.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: px(10),
+                    ..default()
+                })
+                .with_children(|p| {
+                    menu_button(p, &fonts, down, "−", 44., false);
+                    p.spawn((label, text_label("", &fonts.body, 19., INK)));
+                    menu_button(p, &fonts, up, "+", 44., first);
+                });
             });
-        });
+        }
         p.spawn(row()).with_children(|p| {
             p.spawn(text_label("Vollbild", &fonts.body, 19., INK));
             p.spawn((
@@ -435,6 +455,7 @@ fn refresh_labels(progress: Res<Progress>, mut labels: Query<(&MenuLabel, &mut T
     for (label, mut text) in &mut labels {
         let value = match label {
             MenuLabel::Volume => format!("{:>3} %", (progress.volume * 100.).round() as u32),
+            MenuLabel::Music => format!("{:>3} %", (progress.music * 100.).round() as u32),
             MenuLabel::Fullscreen => if progress.fullscreen { "An" } else { "Aus" }.into(),
         };
         if text.0 != value {
@@ -475,13 +496,15 @@ fn navigate(
             Action::Quit => {
                 exit.write(AppExit::Success);
             }
-            Action::VolumeDown | Action::VolumeUp => {
-                let step = if action == Action::VolumeUp {
-                    0.1
+            Action::VolumeDown | Action::VolumeUp | Action::MusicDown | Action::MusicUp => {
+                let up = matches!(action, Action::VolumeUp | Action::MusicUp);
+                let step = if up { 0.1 } else { -0.1 };
+                let setting = if matches!(action, Action::MusicDown | Action::MusicUp) {
+                    &mut progress.music
                 } else {
-                    -0.1
+                    &mut progress.volume
                 };
-                progress.volume = ((progress.volume + step) * 10.).round().clamp(0., 10.) / 10.;
+                *setting = ((*setting + step) * 10.).round().clamp(0., 10.) / 10.;
                 progress.save();
             }
             Action::Fullscreen => {
@@ -571,6 +594,53 @@ pub fn steer_focus(
         } else if garden.paused && !garden.finished {
             clicked.0.push(Action::Pause);
         }
+    }
+}
+
+/// A veil of paper over the window that fades out after every change of screen.
+#[derive(Component)]
+struct Curtain;
+
+const CURTAIN_SECONDS: f32 = 0.3;
+
+fn spawn_curtain(mut commands: Commands) {
+    commands.spawn((
+        Curtain,
+        Node {
+            display: Display::None,
+            position_type: PositionType::Absolute,
+            width: percent(100),
+            height: percent(100),
+            ..default()
+        },
+        GlobalZIndex(60),
+        BackgroundColor(PAPER.with_alpha(0.)),
+        // Clicks go through to the buttons beneath.
+        Pickable::IGNORE,
+    ));
+}
+
+fn fade_curtain(
+    screen: Res<State<Screen>>,
+    time: Res<Time>,
+    mut opacity: Local<f32>,
+    mut curtain: Query<(&mut Node, &mut BackgroundColor), With<Curtain>>,
+) {
+    *opacity = if screen.is_changed() {
+        0.85
+    } else {
+        (*opacity - time.delta_secs() * 0.85 / CURTAIN_SECONDS).max(0.)
+    };
+    for (mut node, mut background) in &mut curtain {
+        let display = if *opacity > 0. {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+        background.0.set_alpha(*opacity);
     }
 }
 

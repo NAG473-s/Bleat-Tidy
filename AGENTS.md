@@ -31,6 +31,7 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - `src/main.rs`: app setup, input (keyboard, gamepads, click or hold to walk), the per-frame game loop, sounds.
 - `src/prompts.rs`: key and gamepad icons (Kenney's Input Prompts, CC0, in `assets/ui/prompts`) that follow the device used last.
 - `src/loading.rs`: the loading screen and the `loading::ready` run condition.
+- `src/music.rs`: the background loop (`assets/audio/music.wav`, a placeholder from `art/make_music.py`) and its volume.
 - `src/meadow.rs`: 3D scene. `build_level` rebuilds the garden whenever `Garden::level` changes: the Blender model for `Look::Model`, placeholder shapes for `Look::Shapes`.
 - `src/menu.rs`: the `Screen` state (Title, Gardens, Settings, Credits, Playing) and the menu screens. Menu UI carries `DespawnOnExit`; the garden stays visible behind it.
 - `src/progress.rs`: the save file (`%APPDATA%\Bleat & Tidy\spielstand.txt`, plain German text): stars and best time per garden, volume, fullscreen; unlocking, recording finished gardens, applying settings.
@@ -50,6 +51,8 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - **One click list for everything:** all buttons are `hud::Action` buttons and land in `hud::Clicked`; `actions` drains it while playing, `menu::navigate` in the menus. Menu keys are in `menu::key_actions`.
 - **Focus navigation:** menu and dialog buttons carry `AutoDirectionalNavigation`; the first button of a menu has `AutoFocus`, `hud::overlay_focus` focuses the pause/finish dialog. `menu::steer_focus` moves the focus with arrows, d-pad and stick and turns gamepad A/B into clicks; Enter/Space reach the focused button through `ui_widgets`. HUD bar buttons are mouse-only on purpose, so the focus never jumps there.
 - **Gamepads:** `pad_animal` decides who a pad steers (solo: the selected animal; co-op: pad 1 sheep, pad 2 goat, a single pad the goat). Buttons: A trick, X switch, Y finish, Start pause, Select co-op.
+- **Feel:** mown cells show a light or dark stripe veil (`meadow::stripes`, picked from the sheep's facing when the cell is cut, so the online guest sees the same). Tufts sway in `meadow::animate`. A finished garden starts `meadow::Celebration`: the animals hop and face the camera, confetti flies, and the finish dialog waits `CHEER_SECONDS`. Screen changes fade through `menu`'s curtain, which ignores picking so clicks pass.
+- **Volumes:** effects are scaled per sound in `sound()` by `Progress::volume`, the music sink follows `Progress::music`; the HUD's sound switch mutes both. `GlobalVolume` is left at 1.
 - **Loading:** `loading::check` waits until no `Mesh3d`, material or `ImageNode` asset is still loading and the render world's `PipelineCache` has had nothing to compile for 10 frames, at start and after every garden change. Game input, menus and the garden clock wait for `loading::ready`.
 - **Bevy features are opt-in** (`default-features = false`). Add only the features you need. The direct `winit` dependency must stay on the version Bevy uses.
 - **No console window in any build** (`windows_subsystem = "windows"`, debug included). Started from a terminal with `cargo run`, logs and panics still print there. Started by double-click, they are lost.

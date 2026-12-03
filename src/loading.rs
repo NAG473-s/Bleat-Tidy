@@ -36,6 +36,9 @@ struct Screen;
 #[derive(Component)]
 struct Dots;
 
+#[derive(Component)]
+struct Logo;
+
 /// Run condition for everything that needs the garden on screen.
 pub fn ready(loading: Res<Loading>) -> bool {
     loading.ready
@@ -78,6 +81,7 @@ fn spawn_screen(mut commands: Commands, assets: Res<AssetServer>) {
         ))
         .with_children(|p| {
             p.spawn((
+                Logo,
                 ImageNode::new(assets.load("ui/logo.png")),
                 Node {
                     width: px(420),
@@ -128,25 +132,41 @@ fn check(
     loading.ready = loading.calm >= CALM_FRAMES;
 }
 
+/// Seconds the screen takes to fade out once everything is ready.
+const FADE_SECONDS: f32 = 0.4;
+
+#[allow(clippy::type_complexity)]
 fn show_screen(
     loading: Res<Loading>,
     time: Res<Time>,
-    mut screen: Query<&mut Node, With<Screen>>,
-    mut dots: Query<&mut Text, With<Dots>>,
+    mut opacity: Local<f32>,
+    mut screen: Query<(&mut Node, &mut BackgroundColor), With<Screen>>,
+    mut logo: Query<&mut ImageNode, With<Logo>>,
+    mut dots: Query<(&mut Text, &mut TextColor), With<Dots>>,
 ) {
-    let display = if loading.ready {
-        Display::None
+    *opacity = if loading.ready {
+        (*opacity - time.delta_secs() / FADE_SECONDS).max(0.)
     } else {
-        Display::Flex
+        1.
     };
-    for mut node in &mut screen {
+    let display = if *opacity > 0. {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for (mut node, mut background) in &mut screen {
         if node.display != display {
             node.display = display;
         }
+        background.0.set_alpha(*opacity);
     }
-    if !loading.ready {
-        let count = 1 + (time.elapsed_secs() * 2.) as usize % 3;
-        for mut text in &mut dots {
+    for mut image in &mut logo {
+        image.color.set_alpha(*opacity);
+    }
+    let count = 1 + (time.elapsed_secs() * 2.) as usize % 3;
+    for (mut text, mut color) in &mut dots {
+        color.0.set_alpha(*opacity);
+        if !loading.ready {
             text.0 = format!("Der Garten wird angelegt{}", ".".repeat(count));
         }
     }

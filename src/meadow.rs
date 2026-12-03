@@ -20,7 +20,24 @@ pub struct Shadow(Kind);
 #[derive(Component)]
 pub struct LevelPiece;
 #[derive(Component)]
-pub struct Tuft(usize);
+pub struct Tuft {
+    index: usize,
+    /// The turn it was planted with; the wind sways it around that.
+    yaw: f32,
+}
+/// The mown stripe under a lawn cell: light or dark, like the lanes of a lawnmower.
+#[derive(Component)]
+pub struct Stripe(usize);
+
+/// How long ago the garden was finished. The animals cheer and confetti flies before the stars
+/// appear.
+#[derive(Resource, Default)]
+pub struct Celebration {
+    pub since: Option<f32>,
+}
+
+/// The stars wait this long after a garden is finished.
+pub const CHEER_SECONDS: f32 = 1.4;
 #[derive(Component)]
 pub struct WeedPiece {
     index: usize,
@@ -47,6 +64,7 @@ pub struct Effects {
     green: Handle<StandardMaterial>,
     purple: Handle<StandardMaterial>,
     pink: Handle<StandardMaterial>,
+    confetti: Vec<Handle<StandardMaterial>>,
 }
 
 /// Meshes and materials the gardens are built from.
@@ -73,6 +91,8 @@ pub struct Kit {
     sprinkler: Handle<Mesh>,
     water: Handle<StandardMaterial>,
     blossoms: [Handle<Mesh>; 3],
+    stripe_light: Handle<StandardMaterial>,
+    stripe_dark: Handle<StandardMaterial>,
 }
 
 fn matte(hex: u32) -> StandardMaterial {
@@ -168,6 +188,9 @@ pub fn setup(
         green: materials.add(matte(0xc5d67a)),
         purple: materials.add(matte(0xa77584)),
         pink: materials.add(matte(0xe79bb3)),
+        confetti: [0xc26140, 0xf2d26b, 0xe79bb3, 0xfaf5e6, 0x62c5b4, 0xc5d67a]
+            .map(|c| materials.add(matte(c)))
+            .to_vec(),
     });
     commands.insert_resource(Kit {
         pigment,
@@ -204,6 +227,19 @@ pub fn setup(
             assets.load("models/flower_yellow.glb#Mesh0/Primitive0"),
             assets.load("models/flower_white.glb#Mesh0/Primitive0"),
         ],
+        // A thin veil over the lawn, so the stripes work on every garden's green.
+        stripe_light: materials.add(StandardMaterial {
+            base_color: Color::srgba(1., 1., 0.85, 0.24),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        }),
+        stripe_dark: materials.add(StandardMaterial {
+            base_color: Color::srgba(0.08, 0.22, 0.05, 0.24),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            ..default()
+        }),
     });
     commands.insert_resource(Sounds {
         grass: assets.load("audio/grass.wav"),
@@ -291,7 +327,24 @@ pub fn build_level(
         };
         let at = Transform::from_xyz(cell.pos.x, height, cell.pos.y)
             .with_rotation(Quat::from_rotation_y(angle));
-        commands.spawn((Tuft(i), NotShadowCaster, piece(mesh, paint, at)));
+        commands.spawn((
+            Tuft {
+                index: i,
+                yaw: angle,
+            },
+            NotShadowCaster,
+            piece(mesh, paint, at),
+        ));
+        if cell.kind != CellKind::Flower {
+            let veil = Transform::from_xyz(cell.pos.x, 0.04, cell.pos.y)
+                .with_scale(Vec3::new(0.87, 0.004, 0.87));
+            commands.spawn((
+                Stripe(i),
+                NotShadowCaster,
+                Visibility::Hidden,
+                piece(&kit.cube, &kit.stripe_light, veil),
+            ));
+        }
     }
     for (i, s) in level.sprinklers.iter().enumerate() {
         commands.spawn(piece(
@@ -437,6 +490,7 @@ pub fn animate(
     garden: Res<Garden>,
     time: Res<Time>,
     kit: Res<Kit>,
+    celebration: Res<Celebration>,
     mut parts: Query<(
         &mut Transform,
         &mut Visibility,
@@ -458,7 +512,12 @@ pub fn animate(
                 let a = &garden.animals[model.0.index()];
                 let traveling = (a.speed / 4.).clamp(0., 1.);
                 let bob = a.stride.sin().abs() * 0.10 * traveling;
-                t.translation = Vec3::new(a.pos.x, 0.055 + a.height() + bob, a.pos.y);
+                // Happy hops once the garden is done, the goat a little out of step.
+                let hop = celebration.since.map_or(0., |s| {
+                    let phase = model.0.index() as f32 * 0.9;
+                    (s * 7. + phase).sin().abs() * 0.32
+                });
+                t.translation = Vec3::new(a.pos.x, 0.055 + a.height() + bob + hop, a.pos.y);
                 let yaw = a.facing.x.atan2(a.facing.y);
                 let dip = if a.nibble > 0. {
                     0.17 + 0.07 * (a.stride + time.elapsed_secs() * 15.).sin()
@@ -468,15 +527,27 @@ pub fn animate(
                 let rotation = Quat::from_rotation_y(yaw)
                     * Quat::from_rotation_x(dip)
                     * Quat::from_rotation_z(a.stride.sin() * 0.065 * traveling);
-                if !garden.paused && !garden.finished {
+                if garden.finished {
+                    // Turn to the player to celebrate.
+                    t.rotation = t.rotation.slerp(Quat::IDENTITY, 1. - (-dt * 6.).exp());
+                } else if !garden.paused {
                     t.rotation = t.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
                 }
             }
             (_, Some(tuft), ..) => {
-                let Some(cell) = garden.cells.get(tuft.0) else {
+                let Some(cell) = garden.cells.get(tuft.index) else {
                     continue;
                 };
                 v.set_if_neq(shown(!cell.cut()));
+                // Wind: waves roll across the meadow, tall grass bends further.
+                let reach = if cell.kind == CellKind::Tall {
+                    0.1
+                } else {
+                    0.06
+                };
+                let wave = time.elapsed_secs() * 1.6 + cell.pos.x * 0.7 + cell.pos.y * 0.45;
+                t.rotation =
+                    Quat::from_rotation_z(wave.sin() * reach) * Quat::from_rotation_y(tuft.yaw);
                 if cell.kind == CellKind::Tall {
                     let stage = if cell.bites == 2 {
                         &kit.tall_grass
@@ -523,6 +594,86 @@ pub fn animate(
             }
             _ => {}
         }
+    }
+}
+
+/// Shows the stripe of every cell the moment it is mown: light when the sheep walks right or
+/// towards the camera, dark the other way, so its lanes show like a lawnmower's.
+pub fn stripes(
+    garden: Res<Garden>,
+    kit: Res<Kit>,
+    mut veils: Query<(
+        &Stripe,
+        &mut Visibility,
+        &mut MeshMaterial3d<StandardMaterial>,
+    )>,
+    mut was_cut: Local<Vec<bool>>,
+) {
+    if was_cut.len() != garden.cells.len() {
+        *was_cut = vec![false; garden.cells.len()];
+    }
+    let facing = garden.animals[0].facing;
+    let light = if facing.x.abs() > facing.y.abs() {
+        facing.x > 0.
+    } else {
+        facing.y > 0.
+    };
+    for (stripe, mut visibility, mut paint) in &mut veils {
+        let Some(cell) = garden.cells.get(stripe.0) else {
+            continue;
+        };
+        let cut = cell.cut();
+        if cut && !was_cut[stripe.0] {
+            paint.0 = if light {
+                kit.stripe_light.clone()
+            } else {
+                kit.stripe_dark.clone()
+            };
+        }
+        was_cut[stripe.0] = cut;
+        let wanted = if cut {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+        visibility.set_if_neq(wanted);
+    }
+}
+
+/// Starts the cheering when a garden is finished: confetti over the garden, a running clock
+/// for the hops and the delayed stars.
+pub fn celebrate(
+    mut commands: Commands,
+    garden: Res<Garden>,
+    art: Res<Effects>,
+    time: Res<Time>,
+    mut celebration: ResMut<Celebration>,
+) {
+    match (garden.finished, celebration.since) {
+        (true, None) => {
+            celebration.since = Some(0.);
+            for i in 0..48 {
+                let angle = i as f32 * 2.399;
+                let from = garden.animals[i % 2].pos;
+                let paint = art.confetti[i % art.confetti.len()].clone();
+                commands.spawn((
+                    Clipping {
+                        velocity: Vec3::new(
+                            angle.cos() * 1.6,
+                            3.2 + (i % 5) as f32 * 0.35,
+                            angle.sin() * 1.6,
+                        ),
+                        life: 1.6,
+                    },
+                    Mesh3d(art.chip.clone()),
+                    MeshMaterial3d(paint),
+                    Transform::from_xyz(from.x, 0.6, from.y).with_scale(Vec3::new(1.2, 0.4, 0.9)),
+                ));
+            }
+        }
+        (true, Some(since)) => celebration.since = Some(since + time.delta_secs()),
+        (false, Some(_)) => celebration.since = None,
+        (false, None) => {}
     }
 }
 
