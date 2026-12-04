@@ -2,6 +2,7 @@
 
 import math
 import random
+from itertools import pairwise
 
 from mesh_parts import Part, linear
 
@@ -100,7 +101,7 @@ def dress(group, name):
                 (-0.2 + side * r, -5.51, z)
                 for r, z in [(0.79, 0), (0.79, 1.28), (0.67, 1.62), (0.38, 1.86), (0, 1.97)]
             ]
-            for a, b in zip(pts, pts[1:]):
+            for a, b in pairwise(pts):
                 p.limb(a, b, 0.055, 0.05, "946f51", 7)
             for j in range(10):
                 a = j * 1.88
@@ -123,7 +124,7 @@ def dress(group, name):
                     (x + dx, y + 0.52 * math.cos(a * math.pi / 6), 0.17 + 0.77 * math.sin(a * math.pi / 6))
                     for a in range(7)
                 ]
-                for a, b in zip(arc, arc[1:]):
+                for a, b in pairwise(arc):
                     p.limb(a, b, 0.035, 0.035, "85a6a0", 6)
             p.limb((x - 0.72, y, 0.94), (x + 0.72, y, 0.94), 0.038, 0.038, "e0c799", 6)
             for dx in (-0.47, -0.15, 0.17, 0.49):
@@ -172,26 +173,105 @@ def dress(group, name):
 
 
 def tabletop(group):
-    # A quiet, uninterrupted surface beneath the miniature, darkening towards its edges.
-    p = Part(group, "Painted linen backdrop")
-    sides = 64
-    p.vertices.append((0, 0, 0))
-    radii = [(4, "ece0b9"), (12, "e5d8b3"), (18, "c4c6a9"), (26, "a5b59e"), (60, "93a99a"), (140, "93a99a")]
-    for j, (r, c) in enumerate(radii):
-        for i in range(sides):
-            a = math.tau * i / sides
-            p.vertices.append((r * math.cos(a), r * 0.78 * math.sin(a), 0))
-            b = 1 + sides * j + i
-            n = 1 + sides * j + (i + 1) % sides
-            if j:
-                p.face((b - sides, b, n, n - sides), c)
-            else:
-                p.face((0, b, n), c)
-    obj = p.finish()
-    layer = obj.data.color_attributes["Paint"]
-    for loop in obj.data.loops:
-        v = loop.vertex_index
-        layer.data[loop.index].color = linear(radii[(v - 1) // sides if v else 0][1])
+    """An oak worktable and a woven, double-striped cloth beneath the village dioramas."""
+    rng = random.Random(1603)
+    wood = Part(group, "Oak boards and grain")
+
+    def ribbon(part, points, width, colour):
+        first = len(part.vertices)
+        for i, (x, y, z) in enumerate(points):
+            a = points[max(0, i - 1)]
+            b = points[min(i + 1, len(points) - 1)]
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            k = 0.5 * width / math.hypot(dx, dy)
+            part.vertices.extend(((x - dy * k, y + dx * k, z), (x + dy * k, y - dx * k, z)))
+            if i:
+                j = first + i * 2
+                part.face((j - 2, j - 1, j + 1, j), colour)
+
+    wood.board((0, 0, -0.15), (250, 250, 0.2), "b09c7f")
+    oak = ["c3aa82", "ceb68d", "c6ad85", "d2ba92", "c9ae86"]
+    for row in range(-6, 7):
+        y = row * 2.45
+        wood.board((0, y, -0.035), (64, 2.435, 0.07), oak[row % len(oak)], 0.045)
+        for _ in range(10):
+            x = rng.uniform(-20, 17)
+            cy = y + rng.uniform(-1.05, 1.05)
+            length = rng.uniform(2.4, 8)
+            phase = rng.random() * math.tau
+            points = [
+                (x + length * i / 9, cy + 0.046 * math.sin(phase + i * 0.54) + 0.011 * i, 0.002)
+                for i in range(10)
+            ]
+            ribbon(wood, points, rng.uniform(0.014, 0.030), rng.choice(["bea47f", "d9bf96", "c4a982"]))
+    wood.finish()
+
+    cloth = Part(group, "Linen with a woven selvedge")
+    w, d = 11.84, 7.64
+
+    def outline(inset, h):
+        pts = []
+        radius = 0.43
+        for sx, sy, angle in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+            cx, cy = sx * (w - inset - radius), sy * (d - inset - radius)
+            for k in range(7):
+                a = math.radians(angle + 15 * k)
+                pts.append((cx + radius * math.cos(a), cy + radius * math.sin(a), h))
+        return pts
+
+    # Concentric woven bands share their edges so the hem stays crisp as the camera moves.
+    bands = [
+        (0, 0.045, "aa987f"),
+        (0.044, 0.075, "e2d6b6"),
+        (0.16, 0.075, "d9caaa"),
+        (0.27, 0.075, "bd9279"),
+        (0.34, 0.075, "e7d9bb"),
+        (0.49, 0.075, "9fa690"),
+        (0.535, 0.075, "e7d9bb"),
+        (0.590, 0.075, "b1ae94"),
+    ]
+    last = []
+    for inset, height, colour in bands:
+        edge = outline(inset, height)
+        base = len(cloth.vertices)
+        cloth.vertices.extend(edge)
+        ring = list(range(base, base + len(edge)))
+        if last:
+            for i, a in enumerate(last):
+                j = (i + 1) % len(ring)
+                cloth.face((a, last[j], ring[j], ring[i]), colour)
+        last = ring
+    cloth.face(tuple(last), "e9dec2")
+    for side in (-1, 1):
+        for i in range(-29, 30):
+            x = i * 0.37
+            ribbon(
+                cloth,
+                [(x - 0.102, side * (d - 0.092), 0.077), (x + 0.102, side * (d - 0.096), 0.077)],
+                0.027,
+                "f1e4c6",
+            )
+        for i in range(-18, 19):
+            y = i * 0.37
+            ribbon(
+                cloth,
+                [(side * (w - 0.094), y - 0.102, 0.077), (side * (w - 0.09), y + 0.102, 0.077)],
+                0.027,
+                "f1e4c6",
+            )
+    # Scattered slubs follow the warp of the fabric. Keep the centre under the board quiet.
+    for _ in range(550):
+        x, y = rng.uniform(-w + 0.66, w - 0.66), rng.uniform(-d + 0.66, d - 0.66)
+        if abs(x) < 9.7 and abs(y) < 5.5:
+            continue
+        length = rng.uniform(0.09, 0.43)
+        ribbon(
+            cloth,
+            [(x - length / 2, y, 0.077), (x + length / 2, y + 0.006, 0.077)],
+            rng.uniform(0.016, 0.029),
+            rng.choice(["ded2b5", "ecdfbf", "e0d4b8"]),
+        )
+    cloth.finish()
 
 
 def spray(group):
@@ -200,9 +280,9 @@ def spray(group):
         a = j * math.tau / 5
         for k in range(9):
 
-            def point(t):
+            def point(t, bearing=a):
                 r = 0.11 + 0.87 * t
-                angle = a + 0.22 * t * t
+                angle = bearing + 0.22 * t * t
                 return (r * math.cos(angle), r * math.sin(angle), 0.27 + 1.6 * t * (1 - t) - 0.23 * t)
 
             t = k / 9

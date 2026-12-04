@@ -392,10 +392,13 @@ pub struct Level {
     /// Position and facing of the sheep, then the goat.
     pub spawns: [(Vec2, Vec2); 2],
     pub walls: Vec<Wall>,
+    pub water: Vec<crate::water::Patch>,
     /// Solid round things: trunks, fountains, gnomes. Big ones are drawn as trees or fountains.
     pub trees: Vec<Circle>,
     /// Solid square things: benches, sheds, hedges.
     pub blocks: Vec<Rect>,
+    /// Blocks measured at the eaves, where an animal's head must stay outside the roof.
+    pub roofs: Vec<Rect>,
     /// Decorative beds without grass.
     pub beds: Vec<Circle>,
     /// Flowerbeds the sheep must not eat.
@@ -437,8 +440,10 @@ impl Level {
             half: layout.half,
             spawns: layout.spawns,
             walls: layout.walls,
+            water: layout.water,
             trees: layout.trees,
             blocks: layout.blocks,
+            roofs: layout.roofs,
             beds: layout.beds,
             flowers: layout.flowers,
             bare: layout.bare,

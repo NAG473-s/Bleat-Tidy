@@ -6,7 +6,7 @@ from collections import Counter
 from itertools import pairwise
 
 from alm_props import blade, brass_bell, daisy, empty
-from mesh_parts import TAU, Part
+from mesh_parts import TAU, Part, water_patch
 
 SKY = "bbd9e0"
 ROCK = ["839290", "909b97", "899593", "a2aba0", "a9ada2", "778686"]
@@ -19,7 +19,7 @@ def poly(p, verts, colour):
     p.face(tuple(range(start, start + len(verts))), colour)
 
 
-def outcrop(p, x, y, rx, ry, h, rng):
+def outcrop(p, x, y, rx, ry, h, rng, base=0):
     n = 8
     angle = rng.random() * TAU
     rings = []
@@ -35,7 +35,7 @@ def outcrop(p, x, y, rx, ry, h, rng):
                 (
                     x + rx * (scale * contour[i] * math.cos(angle + i * TAU / n) + drift),
                     y + ry * scale * contour[i] * math.sin(angle + i * TAU / n),
-                    z + (rng.uniform(-0.06, 0.06) * h if z > 0 else 0),
+                    base + z + (rng.uniform(-0.06, 0.06) * h if z > 0 else 0),
                 )
                 for i in range(n)
             ]
@@ -182,6 +182,162 @@ def ground(p, m, rng):
                 poly(p, tri, rng.choice(greens))
 
 
+def pasture_edges(group, m, seed):
+    """The unfenced slope below each pasture, with low scree on the camera side."""
+    w, d = m.half
+    rng = random.Random(seed)
+    p = Part(group, "Scree, turf ledges and larches beyond the fence")
+    rim = []
+    corners = [(-w, -d), (w, -d), (w, d), (-w, d), (-w, -d)]
+    for (x, y), (xx, yy) in pairwise(corners):
+        count = math.ceil(math.hypot(xx - x, yy - y) / 1.30)
+        for i in range(count):
+            rim.append((x + (xx - x) * i / count, y + (yy - y) * i / count))
+    strips = [(-0.03, -0.20), (0.36, -0.31), (1.02, -0.48), (2.15, -0.59), (3.8, -0.81), (6, -1.15)]
+    colours = [
+        ("8b9977", "94a27a", "a3a686"),
+        ("9cab86", "92a383", "9ea885"),
+        ("9dac88", "a3af8f", "a4b292"),
+        ("a2b292", "a4b495", "9eae8f"),
+        ("9caf92", "9caf92", "9caf92"),
+    ]
+    rings = []
+    for band, (inset, h) in enumerate(strips):
+        ring = []
+        for x, y in rim:
+            wave = math.sin(x * 0.72 + y * 0.4 + seed) * 0.10 + math.cos(y * 1.6 - x * 0.39) * 0.07
+            warp = wave * min(inset, 1) if inset > 0 else 0
+            ring.append(
+                (
+                    x * (1 + (inset + warp) / w),
+                    y * (1 + (inset + warp) / d),
+                    h + wave * (0.45 if band else 0.15),
+                )
+            )
+        rings.append(ring)
+    sedges = random.Random(seed + 1)
+    for k, (inner, outer) in enumerate(pairwise(rings)):
+        for i, a in enumerate(inner):
+            j = (i + 1) % len(rim)
+            poly(p, [a, outer[i], outer[j]], rng.choice(colours[k]))
+            poly(p, [a, outer[j], inner[j]], rng.choice(colours[k]))
+            if k not in (1, 2, 3) or sedges.random() > 0.42:
+                continue
+            # Anchor wiry tufts in a face of the scree, below the mowable band of grass.
+            b, c = outer[i], outer[j]
+            x, y, h = (0.32 * u + 0.38 * v + 0.30 * t for u, v, t in zip(a, b, c))
+            if m.river and abs(y) > d and abs(x - m.river[0 if y > 0 else -1][2]) < 2.4:
+                continue
+            for _ in range(6):
+                turn = sedges.random() * TAU
+                size = sedges.uniform(0.13, 0.29)
+                tip = (x + size * math.cos(turn), y + size * math.sin(turn), h + size * 0.94)
+                blade(p, (x, y, h - 0.012), tip, size * 0.13, "8e9b71", "acaf7e")
+
+    # Cast rock spurs into the slope. Keep the parade gate and both stream mouths open.
+    for side in (-1, 1):
+        for i in range(7):
+            y = (i - 3) * d / 3.3 + rng.uniform(-0.45, 0.45)
+            x = side * (w + rng.uniform(0.85, 2.4))
+            r = rng.uniform(0.28, 0.65)
+            outcrop(p, x, y, r * 1.18, r * 0.82, r * 0.61, rng, base=-0.47)
+            if i % 2 == 0:
+                larch(
+                    p,
+                    x + side * rng.uniform(0.74, 1.22),
+                    y + 0.38,
+                    rng.uniform(0.46, 0.69),
+                    rng,
+                    -0.66,
+                    True,
+                )
+        for i in range(10):
+            x = (i - 4.5) * (2 * w / 10) + rng.uniform(-0.47, 0.47)
+            if m.river and abs(x - m.river[0 if side > 0 else -1][2]) < 2.6:
+                continue
+            if m.exit_gate and side < 0 and abs(x - m.exit_gate[0]) < 2.5:
+                continue
+            y = side * (d + rng.uniform(1.05, 2.9))
+            r = rng.uniform(0.23, 0.58)
+            outcrop(p, x, y, r * 1.4, r, r * 0.75, rng, base=-0.57)
+            if side > 0 and i % 3 != 1:
+                larch(p, x + 0.51, y + 1.12, rng.uniform(0.46, 0.73), rng, -0.70, True)
+                larch(p, x - 0.62, y + 1.65, rng.uniform(0.30, 0.46), rng, -0.77, True)
+    p.finish()
+
+
+def stream_outlet(p, group, m, side):
+    # The channel continues over the edge of the diorama and descends onto the scree.
+    _, _, cx, r, _ = m.river[0 if side == 1 else -1]
+    d = m.half[1]
+    sections = [
+        (0, 0.014),
+        (0.14, 0.014),
+        (0.22, -0.07),
+        (0.48, -0.17),
+        (0.97, -0.26),
+        (1.7, -0.36),
+        (2.7, -0.45),
+        (3.9, -0.60),
+        (5.4, -0.78),
+        (6.9, -1.08),
+    ]
+    rows = []
+    for dist, ground_h in sections:
+        # A spring feeds the back of the pasture. At the front the water falls with the terrain.
+        h = 0.014 + dist * 0.075 if side > 0 else ground_h
+        x = cx + 0.10 * dist + 0.31 * math.sin(dist * 0.69)
+        y = side * (d + dist)
+        width = r * (1 + 0.11 * math.sin(dist * 1.23))
+        rows.append(
+            [
+                (x + k * width, y, h + lift)
+                for k, lift in [
+                    (-1.35 - max(0, h - ground_h) * 0.65, ground_h - h - 0.18),
+                    (-1.07, 0.008),
+                    (-0.86, 0),
+                    (-0.34, 0),
+                    (0.46, 0),
+                    (0.86, 0),
+                    (1.07, 0.008),
+                    (1.35 + max(0, h - ground_h) * 0.65, ground_h - h - 0.18),
+                ]
+            ]
+        )
+    for i, (a, b) in enumerate(pairwise(rows)):
+        for k, col in enumerate(("9aa689", "a6b6a0", "7daea6", "5b979b", "6da6a5", "a3b8a5", "99a786")):
+            quad = (a[k], a[k + 1], b[k + 1], b[k])
+            poly(p, quad if side > 0 else quad[::-1], col)
+        if 2 <= i <= 7:
+            x, y, h = a[3]
+            xx, yy, hh = b[3]
+            centre = ((x + xx) / 2 + 0.32 * r, (y + yy) / 2, (h + hh) / 2 + 0.012)
+            water_patch(
+                group,
+                f"Stroemung.Ufer.{side}.{i}.{m.file}",
+                centre,
+                (0.65 * r, 0.49 * math.hypot(yy - y, hh - h)),
+                math.atan((hh - h) / (yy - y)),
+            )
+        if i in (0, 2, 4, 6):
+            # A pale line of foam breaks at each lip.
+            point = a[3]
+            x, y, h = point
+            foam = [
+                (x, y, h + 0.01),
+                (x + 0.27 * r, y + side * 0.028, h + 0.01),
+                (x + 0.56 * r, y, h + 0.01),
+                (x + 0.20 * r, y - side * 0.04, h + 0.01),
+            ]
+            poly(p, foam if side < 0 else foam[::-1], "c6d9c7")
+    if side > 0:
+        # The creek emerges between two boulders above the far bank.
+        x, y, _ = rows[-1][3]
+        stone = random.Random(427 + int(d))
+        outcrop(p, x + 0.67 * r, y + 0.34, 1.18 * r, 1.05, 2.18, stone, base=-1.24)
+        outcrop(p, x - 0.74 * r, y + 0.08, 0.83 * r, 0.86, 1.92, stone, base=-1.18)
+
+
 def chalet(p, x, z, barn=False):
     y = -z
     w, d, eaves, rise = (3.96, 2.88, 1.89, 1.18) if barn else (2.91, 2.08, 1.33, 0.87)
@@ -202,6 +358,7 @@ def chalet(p, x, z, barn=False):
             ],
             "9a7557",
         )
+    first_roof_vertex = len(p.vertices)
     rw, rd = w * 0.5 + 0.29, d * 0.5 + 0.29
     for side in (-1, 1):
         # Overlapping, staggered cedar shingles with a sun-bleached lower lip.
@@ -237,6 +394,11 @@ def chalet(p, x, z, barn=False):
         p.limb(roofpt(1, y - rd), roofpt(1, y + rd), 0.076, 0.072, "b39a79", 6)
         p.limb(roofpt(0, y - rd), roofpt(1, y - rd), 0.065, 0.070, "d0b38b", 6)
     p.limb((x, y - rd, eaves + rise + 0.04), (x, y + rd, eaves + rise + 0.04), 0.064, 0.061, "aa967a", 8)
+    # Include the projecting rafters and eave logs in the collision footprint.
+    roof = p.vertices[first_roof_vertex:]
+    roof_half = tuple(
+        math.ceil(100 * max(abs(v[axis] - centre) for v in roof)) / 100 for axis, centre in ((0, x), (1, y))
+    )
     front = y - d / 2 - 0.078
     if barn:
         p.board((x, front, 0.81), (1.72, 0.10, 1.63), "554e43")
@@ -273,6 +435,7 @@ def chalet(p, x, z, barn=False):
         p.board((x - 0.26, front - 0.29, 0.074), (0.82, 0.52, 0.148), "b1b5a1", 0.085)
         p.board((x + 0.64, y + 0.35, eaves + rise - 0.03), (0.31, 0.38, 0.83), "a4aa9d")
         p.board((x + 0.64, y + 0.35, eaves + rise + 0.36), (0.41, 0.44, 0.10), "787b73")
+    return roof_half
 
 
 def ford_stone(p, x, y, rx, ry, height, turn, rng):
@@ -503,6 +666,7 @@ def garden(group, m, seed):
     p = Part(group, "Pasture and soil profile")
     ground(p, m, rng)
     p.finish()
+    pasture_edges(group, m, seed + 410)
     w, d = m.half
     marker("Weide", 0, 0, m.half)
     marker("Schaf", *m.sheep, angle=0.62)
@@ -528,8 +692,8 @@ def garden(group, m, seed):
         )
     rails.finish()
     wood = Part(group, "Shingled dairy hut, stonework and fixtures")
-    chalet(wood, *m.hut)
-    marker("Block", *m.hut, (1.52, 1.12))
+    hut_half = chalet(wood, *m.hut)
+    marker("Block", *m.hut, hut_half, {"dach": True})
     if m.barn:
         x, z = m.barn
         chalet(wood, x, z, True)
@@ -546,6 +710,8 @@ def garden(group, m, seed):
         marker("Glocke", x, z)
     if m.trough:
         trough(wood, *m.trough)
+        tx, tz = m.trough
+        water_patch(group, f"Wasserkreis.Traenke.{m.file}", (tx + 0.48, -tz + 0.08, 0.387), (0.196, 0.174))
         marker("Block", *m.trough, (0.80, 0.39))
     if m.wind:
         sx, sz, _, _ = min(m.shelter, key=lambda s: abs(s[0]) + abs(s[1]))
@@ -579,8 +745,20 @@ def garden(group, m, seed):
     if m.river:
         p = Part(group, "Spring creek and pedestrian bridge")
         cx, half = stream(p, m, rng)
+        for side in (-1, 1):
+            stream_outlet(p, group, m, side)
         p.finish()
-        for back, front, x, r, jump in m.river:
+        for reach, (back, front, x, r, jump) in enumerate(m.river):
+            count = max(1, round((front - back) / 1.65))
+            length = (front - back) / count
+            for i in range(count):
+                z = back + (i + 0.5) * length
+                water_patch(
+                    group,
+                    f"Stroemung.{reach:02d}.{i:02d}.{m.file}",
+                    (x, -z, 0.030),
+                    (r * 0.68, length * 0.50),
+                )
             if jump:
                 ford(group, x, back, front, r, rng)
             marker("Bach", x, (back + front) / 2, (r, (front - back) / 2), {"springbar": jump})

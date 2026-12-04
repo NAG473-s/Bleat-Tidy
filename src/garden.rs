@@ -7,6 +7,10 @@ pub const JUMP_HEIGHT: f32 = 1.14;
 const JUMP_CLEAR: f32 = 0.46;
 /// Grass keeps this far from wall stones.
 const WALL_MARGIN: f32 = 0.1;
+/// Horizontal footprint of the sheep and goat, measured on the exported meshes.
+const BODY_RADIUS: f32 = 0.65;
+const HEAD_OFFSET: f32 = 0.58;
+const HEAD_RADIUS: f32 = 0.62;
 /// The sheep's mouth sits this far in front of it and bites this far around.
 const MUZZLE: f32 = 0.43;
 const BITE: f32 = 0.86;
@@ -26,6 +30,9 @@ const COW_SPACE: f32 = 2.2;
 const COW_FENCE: f32 = 1.2;
 /// How far ahead of its middle a cow's nose is.
 const COW_NOSE: f32 = 1.1;
+/// The exported cow's muzzle reaches 1.51 m ahead of the pivot, and its body is 1.19 m wide.
+const COW_HEAD_RADIUS: f32 = 0.42;
+const COW_BODY_RADIUS: f32 = 0.60;
 const COW_WALK: f32 = 1.1;
 const COW_TROT: f32 = 2.6;
 /// How fast a cow nudges an animal in its way to the side.
@@ -592,6 +599,7 @@ impl Garden {
         });
         p.abs().cmple(level.half - BODY).all()
             && walls_clear
+            && self.roof_distance(p) >= COW_NOSE + COW_HEAD_RADIUS
             && !level.blocks.iter().any(|b| b.grown(BODY).contains(p))
             && !level.trees.iter().any(|t| t.pos.distance(p) < t.r + BODY)
             && self
@@ -683,7 +691,7 @@ impl Garden {
             let (mut pos, height) = (a.pos, a.height());
             for shift in [Vec2::new(delta.x, 0.), Vec2::new(0., delta.y)] {
                 let to = (pos + shift).clamp(-half, half);
-                if self.can_move(kind, height, pos, to) {
+                if self.can_move(kind, height, pos, to, a.facing) {
                     pos = to;
                 }
             }
@@ -773,6 +781,24 @@ impl Garden {
         found
     }
 
+    /// Signed distance to the nearest roof, with round clearance around its outside corners.
+    fn roof_distance(&self, p: Vec2) -> f32 {
+        self.level()
+            .roofs
+            .iter()
+            .map(|roof| {
+                let d = (p - roof.pos).abs() - roof.half;
+                d.max(Vec2::ZERO).length() + d.max_element().min(0.)
+            })
+            .fold(f32::INFINITY, f32::min)
+    }
+
+    fn animal_roof_clearance(&self, p: Vec2, facing: Vec2) -> f32 {
+        (self.roof_distance(p) - BODY_RADIUS)
+            .min(self.roof_distance(p + facing * HEAD_OFFSET) - HEAD_RADIUS)
+            .min(self.roof_distance(p - facing * 0.34) - HEAD_RADIUS)
+    }
+
     /// Where routes may lead. Sprinklers are ignored: by the time the animal arrives they may be off.
     fn passable(&self, kind: Kind, p: Vec2) -> bool {
         self.open(kind, p, false)
@@ -784,6 +810,7 @@ impl Garden {
         let height = if leaps { 1. } else { 0. };
         p.x.abs() <= half.x
             && p.y.abs() <= half.y
+            && self.roof_distance(p) >= BODY_RADIUS
             && self.blockers(kind, height, p, false).is_empty()
     }
 
@@ -795,7 +822,11 @@ impl Garden {
 
     /// Nothing may move deeper into what blocks it. An animal that ends up inside anyway (a goat
     /// landing on a wall, a sheep caught by a sprinkler) can always walk back out.
-    fn can_move(&self, kind: Kind, height: f32, from: Vec2, to: Vec2) -> bool {
+    fn can_move(&self, kind: Kind, height: f32, from: Vec2, to: Vec2, facing: Vec2) -> bool {
+        let clearance = self.animal_roof_clearance(to, facing);
+        if clearance < 0. && clearance <= self.animal_roof_clearance(from, facing) {
+            return false;
+        }
         let before = self.blockers(kind, height, from, true);
         self.blockers(kind, height, to, true)
             .iter()
@@ -868,7 +899,19 @@ impl Garden {
 
     fn route(&self, kind: Kind, target: Vec2, leaps: bool) -> Vec<Vec2> {
         let start = self.animals[kind.index()].pos;
-        self.route_by(start, target, &|p| self.open(kind, p, leaps))
+        // The cow at the trough has no next waypoint. Steer around its body on the way to grass.
+        let resting: Vec<Vec2> = self
+            .cows
+            .iter()
+            .filter(|c| c.round.len() == 1 && c.scared <= 0. && !c.homing && !c.stabled)
+            .map(|c| c.pos)
+            .collect();
+        self.route_by(start, target, &|p| {
+            resting
+                .iter()
+                .all(|cow| cow.distance_squared(p) >= (COW_REACH + 0.06).powi(2))
+                && self.open(kind, p, leaps)
+        })
     }
 
     /// A route from `start` towards `target` over points where `open` holds, last point first.
@@ -926,18 +969,23 @@ impl Garden {
         a.nibble = (a.nibble - dt).max(0.);
         let start = a.pos;
         let delta = dir.clamp_length_max(1.) * speed * dt;
+        let facing = if dir.length_squared() > 0.01 {
+            dir.normalize()
+        } else {
+            a.facing
+        };
         for shift in [Vec2::new(delta.x, 0.), Vec2::new(0., delta.y)] {
             let half = self.level().half;
             let p = (a.pos + shift).clamp(-half, half);
-            if self.can_move(kind, a.height(), a.pos, p) {
+            if self.can_move(kind, a.height(), a.pos, p, facing) {
                 a.pos = p;
             }
         }
         let distance = a.pos.distance(start);
         a.speed = distance / dt;
         a.stride += distance * 6.;
-        if dir.length_squared() > 0.01 {
-            a.facing = dir.normalize();
+        if self.animal_roof_clearance(a.pos, facing) >= 0. {
+            a.facing = facing;
         }
         if kind == Kind::Sheep && self.lane.is_some() && distance < delta.length() * 0.45 {
             self.lane = None;
@@ -956,6 +1004,11 @@ impl Garden {
             })
     }
 
+    fn cow_clears_roof(&self, p: Vec2, facing: Vec2) -> bool {
+        self.roof_distance(p) >= COW_BODY_RADIUS
+            && self.roof_distance(p + facing * COW_NOSE) >= COW_HEAD_RADIUS
+    }
+
     /// May cow `i` stand at `p`, looking along `dir`? Walls, trees, blocks and the fence stop
     /// it, and it keeps its distance from the other cows.
     fn cow_room(&self, i: usize, from: Vec2, p: Vec2, dir: Vec2) -> bool {
@@ -967,6 +1020,8 @@ impl Garden {
             p + dir * COW_NOSE
         };
         p.abs().cmple(inside).all()
+            && self.cow_clears_roof(p, dir)
+            && self.cow_clears_roof(p, self.cows[i].facing)
             && [p, nose]
                 .iter()
                 .all(|&q| self.blockers(Kind::Goat, 0., q, false).is_empty())
@@ -996,6 +1051,7 @@ impl Garden {
             let others = self.cows.iter().enumerate();
             let others = others.filter(|(j, c)| *j != i && !c.stabled);
             let clear = self.passable(kind, to)
+                && self.animal_roof_clearance(to, self.animals[kind.index()].facing) >= 0.
                 && others
                     .map(|(_, c)| c.pos)
                     .all(|c| c.distance(to) >= COW_REACH - 0.01);
@@ -1065,10 +1121,13 @@ impl Garden {
             let moved = cow.pos.distance(start);
             cow.speed = moved / dt;
             if dir != Vec2::ZERO {
-                cow.facing = cow
+                let facing = cow
                     .facing
                     .lerp(dir, 1. - (-dt * 4.).exp())
                     .normalize_or(dir);
+                if self.cow_clears_roof(cow.pos, facing) {
+                    cow.facing = facing;
+                }
             }
             if cow.scared <= 0. && dir != Vec2::ZERO && moved < speed * dt * 0.2 {
                 cow.stuck += dt;
@@ -1402,6 +1461,29 @@ mod tests {
         g.time = wind.period - wind.gust;
         run(&mut g, 1., Vec2::ZERO, Vec2::ZERO);
         assert_eq!(g.animals[0].pos, lee);
+    }
+
+    #[test]
+    fn horns_and_muzzles_stay_clear_of_the_chalet_in_a_gust() {
+        let mut g = garden_named("Der Föhnhang");
+        let roof = g.level().roofs[0];
+        let wind = g.level().wind.unwrap();
+        let eave = roof.pos - Vec2::X * roof.half.x;
+        let head_on = HEAD_OFFSET + HEAD_RADIUS;
+        g.animals[1].pos = eave - Vec2::X * (head_on + 0.45);
+        g.animals[1].facing = Vec2::X;
+        g.time = wind.period - wind.gust;
+        run(&mut g, 1., Vec2::ZERO, Vec2::ZERO);
+        let clearance = g.roof_distance(g.animals[1].pos);
+        assert!(
+            (head_on..head_on + 0.05).contains(&clearance),
+            "{clearance}"
+        );
+        run(&mut g, 1.2, Vec2::ZERO, Vec2::X);
+        assert!(g.roof_distance(g.animals[1].pos) >= head_on);
+        assert!(g.animal_roof_clearance(eave - Vec2::X * 0.70, Vec2::Y) > 0.);
+        assert!(!g.cow_clears_roof(eave - Vec2::X * 1.26, Vec2::X));
+        assert!(g.cow_clears_roof(eave - Vec2::X * 1.26, Vec2::Y));
     }
 
     #[test]

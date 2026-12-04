@@ -51,7 +51,11 @@ Zwischen den Halmen im Dorf wächst Klee. Auf der Alm wechseln sich Blauschwinge
 
 Beim Grasen senkt das Schaf den Kopf. Die Ziege zieht über dem Bach die Hufe an und streckt sie vor der Landung wieder aus. Die Nahaufnahme zeigt einen Sprung über die nördliche Furt der Almwiese. [Sprung im Spiel ansehen](art/bachfurt.webp)
 
+Die Dorfgärten stehen auf einem gesäumten Leinentuch. Im Schlosspark breiten sich unter den acht Brunnenstrahlen kleine Wellenringe aus. Auf der Alm fließt der Bach zwischen Trittsteinen hindurch und über den Weiderand ins Geröll. An der Viehtränke kräuselt sich das Wasser unter dem Holzrohr. [Wasser im Spiel ansehen](art/gartenwasser.webp)
+
 Die Almweiden sind größer als der Bildschirm. Die Kamera folgt dem gewählten Tier und hält am Zaun an, im Koop behält sie beide im Bild. Mit Q oder LB gedrückt siehst du die ganze Weide. Ist das andere Tier außer Sicht, zeigt sein Porträt am Bildrand in seine Richtung. Ein Klick darauf wechselt zu ihm.
+
+Jenseits der Kreuzzäune wachsen Lärchen und einzelne Grasbüschel zwischen den Felsbrocken. An den Almhütten kann die Ziege mit der Flanke eng am Dach entlangstreifen. Läuft sie mit den Hörnern voraus darauf zu, hält sie schon an der Traufe. [Die Ziege am Föhnhang](art/dachkante.webp)
 
 Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am Picknickkorb. Im Garten begleitet eine gezupfte Melodie mit Streichern und Glockenspiel das Mähen, auf der Alm ein Walzer, unter dem der Bach rauscht. In den Menüs und in der Pause hörst du eine leisere Fassung. In den Einstellungen regelst du Musik und Effekte getrennt. **Ton** oben rechts schaltet beides stumm. [Gartenmusik](assets/audio/music.wav) · [Menüfassung](assets/audio/music_menu.wav)
 
@@ -125,7 +129,9 @@ blender --background art/Obstwiese.blend --python-exit-code 1 --python art/rende
 blender --background --python-exit-code 1 --python art/render_grass_icon.py
 ```
 
-`blender --background --python-exit-code 1 --python art/render_alm.py` nimmt die fünf Alm-Medaillons aus den exportierten Spielmodellen neu auf. `python art/test_alm.py` prüft Weidemaße, Kuhwege, Trittsteine, Tierposen, Bodenursprünge und den Tor-Durchgang der vier Figuren.
+Der `Block` einer Almhütte umfasst auch die überstehenden Dachbalken. Mit der Eigenschaft `dach` berücksichtigt das Spiel an diesen Kanten die Körperform der Tiere. Die visuellen Marker `Stroemung` und `Wasserkreis` liegen auf der Wasseroberfläche. Ihre Ausrichtung und Größe bestimmen, wo die Strömung schimmert oder ein Strahl Ringe schlägt.
+
+`blender --background --python-exit-code 1 --python art/render_alm.py` nimmt die fünf Alm-Medaillons aus den exportierten Spielmodellen neu auf. `python art/test_alm.py` prüft Weidemaße, Dachkanten, den Abstand der Kuhwege, Trittsteine, Tierposen, Bodenursprünge und den Tor-Durchgang der vier Figuren.
 
 Das Hauptmenü zeigt eine illustrierte Obstwiese und einen eigenen Schriftzug mit beiden Tieren. In Blender lässt er sich mit F12 neu rendern. Die fünf Medaillons auf der Dorfkarte zeigen Ausschnitte aus der Spielkamera. [Logo-Quelldatei](art/logo.blend) · [Menügrafiken](assets/ui)
 

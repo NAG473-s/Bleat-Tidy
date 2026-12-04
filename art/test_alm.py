@@ -4,6 +4,7 @@ import json
 import math
 import struct
 import unittest
+from itertools import pairwise
 from pathlib import Path
 
 from alm_layouts import MEADOWS
@@ -25,6 +26,16 @@ def float_vectors(doc, data, index, width):
     return [
         struct.unpack_from("<" + "f" * width, data, offset + i * stride) for i in range(accessor["count"])
     ]
+
+
+def hut_block(doc, meadow):
+    hx, hz = meadow.hut
+    return next(
+        n
+        for n in doc["nodes"]
+        if n["name"].startswith("Block.")
+        and math.dist(n.get("translation", [0, 0, 0]), (hx, 0, hz)) < 0.001
+    )
 
 
 class AlpineExport(unittest.TestCase):
@@ -120,6 +131,34 @@ class AlpineExport(unittest.TestCase):
                 if name == "goat":
                     self.assertGreater(poses[3]["max"][1], 0.20)  # Hooves lift towards the belly.
 
+    def test_hut_block_covers_the_exported_eaves(self):
+        def linear(hex_colour):
+            return tuple(((int(hex_colour[i : i + 2], 16) / 255 + 0.055) / 1.055) ** 2.4 for i in (0, 2, 4))
+
+        # The eave logs and bargeboards form the outermost edges of the roof.
+        paint = [linear(hex_colour) for hex_colour in ("b39a79", "d0b38b")]
+        for meadow in MEADOWS:
+            with self.subTest(meadow=meadow.file):
+                doc, data = glb(meadow.file)
+                prim = doc["meshes"][0]["primitives"][0]
+                xyz = float_vectors(doc, data, prim["attributes"]["POSITION"], 3)
+                rgb = float_vectors(doc, data, prim["attributes"]["COLOR_0"], 3)
+                hx, hz = meadow.hut
+                eaves = [
+                    (abs(x - hx), abs(z - hz))
+                    for (x, y, z), c in zip(xyz, rgb)
+                    if y > 1
+                    and abs(x - hx) < 2.5
+                    and abs(z - hz) < 2.5
+                    and any(math.dist(c, v) < 0.002 for v in paint)
+                ]
+                self.assertTrue(eaves)
+                marker = hut_block(doc, meadow)
+                self.assertIs(marker["extras"]["dach"], True)
+                for extent, half in zip(map(max, zip(*eaves)), marker["scale"][::2]):
+                    self.assertGreaterEqual(half + 0.00001, extent)
+                    self.assertLess(half - extent, 0.012)
+
     def test_cow_routes_are_local_children(self):
         for meadow in MEADOWS:
             doc, _ = glb(meadow.file)
@@ -131,12 +170,15 @@ class AlpineExport(unittest.TestCase):
             self.assertEqual(
                 sum(bool(n.get("children")) for n in cows), sum(bool(route) for _, route in meadow.cows)
             )
+            hx, hz = meadow.hut
+            rx, _, rz = hut_block(doc, meadow)["scale"]
             for cow in cows:
                 x, _, z = cow["translation"]
+                route = [(x, z)]
                 rotation = cow.get("rotation", [0, 0, 0, 1])
                 yaw = 2 * math.atan2(rotation[1], rotation[3])
                 w, d = meadow.half
-                for index in cow.get("children", []):
+                for index in sorted(cow.get("children", []), key=lambda i: nodes[i]["name"]):
                     node = nodes[index]
                     self.assertTrue(node["name"].startswith("Kuhweg."))
                     self.assertNotIn("mesh", node)
@@ -146,6 +188,16 @@ class AlpineExport(unittest.TestCase):
                     self.assertLess(abs(px), w)
                     self.assertLess(abs(pz), d)
                     attached.append(index)
+                    route.append((px, pz))
+                # Include the approach, the closing leg of each round and stationary cows.
+                route.append(route[1] if len(route) > 1 else route[0])
+                for a, b in pairwise(route):
+                    steps = max(1, math.ceil(math.dist(a, b) / 0.10))
+                    for j in range(steps + 1):
+                        px = a[0] + (b[0] - a[0]) * j / steps
+                        pz = a[1] + (b[1] - a[1]) * j / steps
+                        distance = math.hypot(max(0, abs(px - hx) - rx), max(0, abs(pz - hz) - rz))
+                        self.assertGreater(distance, 1.15, (meadow.file, cow["name"], a, b))
             self.assertCountEqual(attached, waypoints)
 
     def test_static_exports_preserve_the_ground_pivots(self):

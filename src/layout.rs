@@ -13,9 +13,11 @@
 //! | `Mauer`     | low wall, the goat jumps it  | half width and depth (cube)    |                                |
 //! | `Bach`      | stream, stops both animals   | half width and depth (cube)    | `springbar` (the goat jumps it)|
 //! | `Luecke`    | gap in the wall it lies on   | half width and depth (cube)    |                                |
+//! | `Stroemung` | flowing glints on water     | half width and length, on the surface plane |                 |
+//! | `Wasserkreis` | rings where water falls   | radii on the surface plane     |                                |
 //! | `Steg`      | footbridge over a stream     | half width and depth (cube)    |                                |
 //! | `Baum`      | solid round obstacle         | radius (sphere)                |                                |
-//! | `Block`     | solid square obstacle        | half width and depth (cube)    |                                |
+//! | `Block`     | solid rectangular obstacle   | half width and depth (cube)    | `dach` for the whole chalet roof |
 //! | `Beet`      | bed without grass            | radius                         |                                |
 //! | `Blumen`    | flowerbed, must not be eaten | radius                         |                                |
 //! | `Kies`      | no grass: path, blanket      | half width and depth           |                                |
@@ -39,11 +41,12 @@
 //! | `Koog`      | flooded until the sluice opens | half width and depth (cube)  |                                |
 //!
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points, the
-//! cows and the wind; everything else is axis-aligned.
+//! cows, the wind and the visual water patches.
 
 use crate::level::{
     Circle, CowPath, GullSpot, HALF, Rect, Sprinkler, Tide, Wall, Weed, WeedKind, Wind,
 };
+use crate::water::Patch;
 use bevy::math::{Mat4, Quat, Vec2, Vec3};
 use serde_json::Value;
 #[cfg(test)]
@@ -56,8 +59,10 @@ pub struct Layout {
     /// Position and facing of the sheep, then the goat.
     pub spawns: [(Vec2, Vec2); 2],
     pub walls: Vec<Wall>,
+    pub water: Vec<Patch>,
     pub trees: Vec<Circle>,
     pub blocks: Vec<Rect>,
+    pub roofs: Vec<Rect>,
     pub beds: Vec<Circle>,
     pub flowers: Vec<Circle>,
     pub bare: Vec<Rect>,
@@ -83,8 +88,10 @@ impl Default for Layout {
             half: HALF,
             spawns: Default::default(),
             walls: Vec::new(),
+            water: Vec::new(),
             trees: Vec::new(),
             blocks: Vec::new(),
+            roofs: Vec::new(),
             beds: Vec::new(),
             flowers: Vec::new(),
             bare: Vec::new(),
@@ -232,6 +239,8 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                     round: round.into_iter().map(|(_, p)| p).collect(),
                 });
             }
+            "stroemung" => layout.water.push(Patch::Current(world)),
+            "wasserkreis" => layout.water.push(Patch::Rings(world)),
             "picknick" => layout.picnic = Some(pos),
             "weide" => layout.half = half,
             "mauer" => layout.walls.push(Wall {
@@ -284,7 +293,12 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
             }),
             "luecke" | "steg" => gaps.push(rect),
             "baum" => layout.trees.push(circle),
-            "block" => layout.blocks.push(rect),
+            "block" => {
+                layout.blocks.push(rect);
+                if extras["dach"].as_bool() == Some(true) {
+                    layout.roofs.push(rect);
+                }
+            }
             "beet" => layout.beds.push(circle),
             "blumen" => layout.flowers.push(circle),
             "kies" => layout.bare.push(rect),
@@ -347,8 +361,10 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
 impl Layout {
     fn reverse_lists(&mut self) {
         self.walls.reverse();
+        self.water.reverse();
         self.trees.reverse();
         self.blocks.reverse();
+        self.roofs.reverse();
         self.beds.reverse();
         self.flowers.reverse();
         self.bare.reverse();
@@ -422,15 +438,19 @@ pub fn to_gltf(layout: &Layout) -> String {
             add(kind, c.pos, Vec2::splat(c.r), json!({}), None);
         }
     }
-    let rects = [
-        ("Block", &layout.blocks),
-        ("Kies", &layout.bare),
-        ("HohesGras", &layout.tall),
-    ];
+    let rects = [("Kies", &layout.bare), ("HohesGras", &layout.tall)];
     for (kind, list) in rects {
         for r in list {
             add(kind, r.pos, r.half, json!({}), None);
         }
+    }
+    for r in &layout.blocks {
+        let extras = if layout.roofs.contains(r) {
+            json!({ "dach": true })
+        } else {
+            json!({})
+        };
+        add("Block", r.pos, r.half, extras, None);
     }
     for w in &layout.weeds {
         let kind = match w.kind {
@@ -478,6 +498,16 @@ pub fn to_gltf(layout: &Layout) -> String {
             add(kind, pos, Vec2::ONE, json!({}), None);
         }
     }
+    for patch in &layout.water {
+        let (kind, transform) = match patch {
+            Patch::Current(t) => ("Stroemung", t),
+            Patch::Rings(t) => ("Wasserkreis", t),
+        };
+        nodes.push(json!({
+            "name": format!("{kind}.{:03}", nodes.len()),
+            "matrix": transform.to_cols_array(),
+        }));
+    }
     let mut children = Vec::new();
     for cow in &layout.cows {
         let q = Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y));
@@ -516,6 +546,10 @@ mod tests {
     use super::*;
 
     fn sample() -> Layout {
+        let chalet = Rect {
+            pos: Vec2::new(4., 5.),
+            half: Vec2::new(1.83, 1.41),
+        };
         Layout {
             spawns: [
                 (Vec2::new(-5.65, 1.5), Vec2::new(0.6, 0.8)),
@@ -554,6 +588,12 @@ mod tests {
                 pos: Vec2::new(-8.57, -4.63),
                 r: 0.69,
             }],
+            blocks: vec![chalet],
+            roofs: vec![chalet],
+            water: vec![
+                Patch::Current(Mat4::from_rotation_x(0.25)),
+                Patch::Rings(Mat4::from_translation(Vec3::new(2., 0.402, 3.))),
+            ],
             flowers: vec![Circle {
                 pos: Vec2::new(1., 2.),
                 r: 1.1,

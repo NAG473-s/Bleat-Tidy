@@ -1,0 +1,95 @@
+//! Moving highlights anchored to the water surfaces in the Blender scenery.
+
+use crate::{garden::Garden, meadow::LevelPiece};
+use bevy::{
+    asset::RenderAssetUsages,
+    light::NotShadowCaster,
+    prelude::*,
+    reflect::TypePath,
+    render::render_resource::{AsBindGroup, PrimitiveTopology},
+    shader::ShaderRef,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Patch {
+    Current(Mat4),
+    Rings(Mat4),
+}
+
+#[derive(Asset, TypePath, AsBindGroup, Clone)]
+pub struct WaterLight {
+    #[uniform(0)]
+    seconds: f32,
+}
+
+impl Material for WaterLight {
+    fn fragment_shader() -> ShaderRef {
+        "shaders/water.wesl".into()
+    }
+
+    fn alpha_mode(&self) -> AlphaMode {
+        AlphaMode::Blend
+    }
+}
+
+pub fn spawn(
+    commands: &mut Commands,
+    patches: &[Patch],
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<WaterLight>,
+) {
+    if patches.is_empty() {
+        return;
+    }
+    // All the translucent glints of one garden share a draw mesh. UV1 carries the
+    // pattern and its phase, while UV0 runs across the patch in the marker's plane.
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let mut uvs = Vec::new();
+    let mut patterns = Vec::new();
+    for patch in patches {
+        let (transform, pattern) = match *patch {
+            Patch::Current(t) => (t, 0.),
+            Patch::Rings(t) => (t, 1.),
+        };
+        let centre = transform.w_axis;
+        let phase = (centre.x * 0.357 + centre.z * 0.619).rem_euclid(1.);
+        let normal = transform.transform_vector3(Vec3::Y).normalize_or(Vec3::Y);
+        for [u, v] in [[0., 0.], [0., 1.], [1., 1.], [0., 0.], [1., 1.], [1., 0.]] {
+            let at = transform.transform_point3(Vec3::new(2. * u - 1., 0., 2. * v - 1.));
+            positions.push(at.to_array());
+            normals.push(normal.to_array());
+            uvs.push([u, v]);
+            patterns.push([pattern, phase]);
+        }
+    }
+    let mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, positions)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normals)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uvs)
+    .with_inserted_attribute(Mesh::ATTRIBUTE_UV_1, patterns);
+    commands.spawn((
+        LevelPiece,
+        NotShadowCaster,
+        Mesh3d(meshes.add(mesh)),
+        MeshMaterial3d(materials.add(WaterLight { seconds: 0. })),
+    ));
+}
+
+/// Use the garden clock so pausing, restarting and the host's snapshots agree.
+pub fn animate(
+    garden: Res<Garden>,
+    surfaces: Query<&MeshMaterial3d<WaterLight>>,
+    mut materials: ResMut<Assets<WaterLight>>,
+) {
+    for surface in &surfaces {
+        if let Some(mut material) = materials.get_mut(&surface.0)
+            && material.seconds != garden.time
+        {
+            material.seconds = garden.time;
+        }
+    }
+}

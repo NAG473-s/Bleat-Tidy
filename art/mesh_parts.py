@@ -145,6 +145,17 @@ LAYOUT_TEMPLATES = {
 }
 
 
+def water_patch(group, name, centre, half_size, slope=0):
+    """Visual-only empty. Its local XY plane follows the drawn water surface."""
+    obj = bpy.data.objects.new(name, None)
+    group.objects.link(obj)
+    obj.empty_display_type = "CIRCLE" if name.startswith("Wasserkreis") else "CUBE"
+    obj.empty_display_size = 1
+    obj.location = centre
+    obj.rotation_euler.x = slope
+    obj.scale = (*half_size, 1)
+
+
 def prepare_model(group, filename):
     """Seed a freshly generated collection from the original marker-only layouts."""
     group["game_model"] = filename

@@ -443,11 +443,14 @@ fn sky(world: World) -> Color {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn build_level(
     mut commands: Commands,
     assets: Res<AssetServer>,
     garden: Res<Garden>,
     kit: Res<Kit>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut water_materials: ResMut<Assets<crate::water::WaterLight>>,
     old: Query<Entity, With<LevelPiece>>,
     mut backdrops: Query<(&Backdrop, &mut Visibility)>,
     mut built: Local<Option<usize>>,
@@ -473,6 +476,12 @@ pub fn build_level(
             Visibility::Hidden
         });
     }
+    crate::water::spawn(
+        &mut commands,
+        &level.water,
+        &mut meshes,
+        &mut water_materials,
+    );
     let flora = kit.flora(level.world);
     // Coast water over any look: creeks fill with the tide, koogs drain at the sluice.
     for wall in level.walls.iter().filter(|w| w.tidal) {

@@ -11,9 +11,9 @@ from mathutils import Vector
 
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
-from meadow_plants import patch, undergrowth
 from garden_details import canopy, dress, spray, tabletop
-from mesh_parts import Part, export_model, prepare_model
+from meadow_plants import patch, undergrowth
+from mesh_parts import Part, export_model, prepare_model, water_patch
 
 MODELS = ART.parent / "assets" / "models"
 TAU = math.tau
@@ -458,6 +458,12 @@ def fountain(group):
     p.egg((0, 0, 1.54), (0.058, 0.058, 0.11), "87b3a5", 8, 4)
     for i in range(8):
         a = i * TAU / 8
+        water_patch(
+            group,
+            f"Wasserkreis.{i + 1:03d}.palace_park",
+            (0.87 * math.cos(a), 0.87 * math.sin(a), 0.402),
+            (0.215, 0.215),
+        )
         prev = None
         for j in range(7):
             t = j / 6

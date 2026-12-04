@@ -17,6 +17,7 @@ mod net;
 mod online;
 mod progress;
 mod prompts;
+mod water;
 
 use bevy::{
     audio::Volume, input_focus::directional_navigation::DirectionalNavigationPlugin,
@@ -69,7 +70,10 @@ fn main() {
         } else {
             Screen::Title
         })
-        .add_plugins(DirectionalNavigationPlugin)
+        .add_plugins((
+            DirectionalNavigationPlugin,
+            MaterialPlugin::<water::WaterLight>::default(),
+        ))
         .add_observer(hud::on_activate)
         .add_systems(Startup, (meadow::setup, hud::setup, music::start))
         .add_systems(
@@ -107,6 +111,7 @@ fn main() {
             Update,
             (
                 meadow::clippings,
+                water::animate.after(meadow::build_level),
                 hud::scale,
                 progress::record_finish,
                 progress::fullscreen_key,

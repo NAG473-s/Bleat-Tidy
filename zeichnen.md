@@ -6,13 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Die Aufträge 1 bis 28 sind geliefert. Spielbar sind alle fünfzehn Gärten: Dorf und Alm mit ihren Modellen, die Küste (Welt 3) vorerst als Platzhalter aus einfachen Formen. Offen sind Auftrag 29 und die Küste mit den Aufträgen 30 bis 37. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md)
-
-### 29. Hütten-Marker so groß wie das Dach
-
-- **Wofür:** die Almhütte in allen fünf Almweiden. Schaf, Ziege und Kühe stoßen an den `Block`-Marker der Hütte. Das Vordach ragt aber über den Marker hinaus, und wer hinter der Hütte steht, schaut durchs Dach: im Föhnhang die Ziege, die der Wind gegen die Hütte drückt, im Kuhweg und auf der Gipfelalm die Kühe.
-- **Jetzt:** Die Marker sind etwa 3 × 2,2 m groß, zum Beispiel `Block.001` im Föhnhang bei (10,8 | 6,4) mit Skalierung 1,52 × 1,12.
-- **Liefern:** in `art/Alm.blend` den Hütten-`Block` jeder Weide so weit vergrößern, dass er die Dachfläche von oben gesehen ganz abdeckt, und `alm_wiese.glb`, `kuhweg.glb`, `heuwiese.glb`, `foehnhang.glb` und `gipfelalm.glb` neu exportieren. Wege und Wegpunkte der Kühe sollten danach gut einen Meter Abstand zum Marker halten.
+Die Aufträge 1 bis 29 sind geliefert. Alle fünfzehn Gärten sind spielbar. Die Küste bekommt mit den Aufträgen 30 bis 37 ihre eigenen Modelle, Kartenbilder und Klänge. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md)
 
 ### 30. Gartenmodelle der Küste
 
@@ -195,3 +189,9 @@ Die zweite Kuh wendet vor der Hütte. Ihr fünfter Wegpunkt liegt bei X = 8,05 m
 ### 28. Sprungstellen im Bach
 
 Auf Almwiese und Gipfelalm liegen an den beiden schmalen Furten je zwei helle Gneisplatten mit Quarzadern, eine pro Ufer. Zwei kleinere Steine ragen dazwischen aus dem Wasser. An den breiten Bachläufen bleiben die Ufer frei. Die vier Furten gehören zu den Gartenmodellen und folgen ihren ursprünglichen Bachmarkern. [Sprung im Spiel ansehen](art/bachfurt.webp) · [Almwiese](assets/models/alm_wiese.glb) · [Gipfelalm](assets/models/gipfelalm.glb)
+
+### 29. Hütten-Marker so groß wie das Dach
+
+Auf allen fünf Almweiden umfasst der `Block` der Sennhütte die äußersten Dachbalken. Er misst 3,66 × 2,82 m und trägt in Blender die Eigenschaft `dach`. Bevy berücksichtigt dort beim Laufen, Schieben und bei Föhnböen auch Kopf und Rumpf der Tiere. So kann die Ziege seitlich an den Schindeln entlanggehen. [Vergleich aus dem Spiel](art/dachkante.webp) · [Blender-Datei](art/Alm.blend)
+
+Auf dem Kuhweg steht der vierte Wegpunkt der zweiten Kuh jetzt bei X = 8,90 m und Z = 0,70 m. Der kürzeste Abstand der Kuhwege zur Dachkante beträgt auf dieser Weide 1,23 m, auf der Gipfelalm 1,64 m. Gemessen ist die ganze Runde einschließlich der Strecken zwischen den Stationen. [Almwiese](assets/models/alm_wiese.glb) · [Kuhweg](assets/models/kuhweg.glb) · [Heuwiese](assets/models/heuwiese.glb) · [Föhnhang](assets/models/foehnhang.glb) · [Gipfelalm](assets/models/gipfelalm.glb)
