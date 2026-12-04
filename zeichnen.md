@@ -46,7 +46,7 @@ Der Busch hat gezähnte Blätter und violette Blütenköpfe. Sein Grundradius be
 
 ### 8. Hohes Gras
 
-Zwischen gebogenen Halmen stehen goldene Haferähren. Nach dem ersten Biss bleibt zwischen Klee und Schwingel kurzes Wiesengras stehen. Der zweite Biss legt die Stoppeln und den richtungsabhängigen Mähstreifen frei. [Ährengras](assets/models/tall_grass.glb) · [Klee](assets/models/grass_clover.glb) · [Stoppeln](assets/models/stubble.glb)
+Zwischen gebogenen Halmen stehen goldene Haferähren. Nach dem ersten Biss bleibt zwischen Klee und Schwingel kurzes Wiesengras stehen. Nach dem zweiten Biss liegen die Stoppeln in der Laufrichtung des Schafs. An den Rändern gehen die Bahnen weich in die stehende Wiese über. [Spielansichten](art/maehspuren.webp) · [Ährengras](assets/models/tall_grass.glb) · [Klee](assets/models/grass_clover.glb) · [Dorfstoppeln](assets/models/stubble.glb) · [Almstoppeln](assets/models/alm_stubble.glb) · [Küstenstoppeln](assets/models/coast_stubble.glb)
 
 ### 9. Rasensprenger
 

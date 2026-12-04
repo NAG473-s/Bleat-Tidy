@@ -40,7 +40,7 @@ def blade(p, x, y, angle, reach, height, width, colours, cropped):
         p.face((a + 1, a + 4, a + 5, a + 2), light)
 
 
-def clover(p, x, y, angle, size):
+def clover(p, x, y, angle, size, base=0.058):
     for i in range(3):
         a = angle + math.tau * i / 3
         dx, dy = math.cos(a), math.sin(a)
@@ -57,7 +57,7 @@ def clover(p, x, y, angle, size):
             (0.52, 0, 0.35),
         ]:
             p.vertices.append(
-                (x + (dx * t - dy * w) * size, y + (dy * t + dx * w) * size, 0.058 + h * size)
+                (x + (dx * t - dy * w) * size, y + (dy * t + dx * w) * size, base + h * size)
             )
         p.face(tuple(start + k for k in (0, 1, 2, 3, 4, 8)), "84aa6c")
         p.face(tuple(start + k for k in (0, 8, 4, 5, 6, 7)), "b8ca83")
@@ -65,28 +65,17 @@ def clover(p, x, y, angle, size):
 
 def patch(group, kind, seed):
     rng = random.Random(seed)
-    tall, cropped = kind == "oats", kind == "stubble"
-    p = Part(
-        group,
-        {"oats": "Nodding oat heads", "stubble": "Clipped stems and fallen leaves"}.get(
-            kind, "Folded fescue and clover"
-        ),
-    )
+    tall = kind == "oats"
+    p = Part(group, "Nodding oat heads" if tall else "Folded fescue and clover")
     # Jittered roots fill a tile without drawn borders. Allow tips to overlap neighbours.
     for row in range(3):
         for col in range(3):
             x = (col - 1) * 0.28 + rng.uniform(-0.075, 0.075)
             y = (row - 1) * 0.28 + rng.uniform(-0.075, 0.075)
             turn = rng.uniform(0, math.tau)
-            for k in range(3 if cropped else 4):
+            for k in range(4):
                 a = turn + k * 1.65 + rng.uniform(-0.32, 0.32)
-                if cropped:
-                    h, reach, w = (
-                        rng.uniform(0.033, 0.087),
-                        rng.uniform(0.035, 0.12),
-                        rng.uniform(0.013, 0.029),
-                    )
-                elif tall:
+                if tall:
                     h, reach, w = (
                         rng.uniform(0.38, 0.72),
                         rng.uniform(0.13, 0.25),
@@ -98,7 +87,7 @@ def patch(group, kind, seed):
                         rng.uniform(0.105, 0.225),
                         rng.uniform(0.034, 0.064),
                     )
-                blade(p, x, y, a, reach, h, w, rng.choice(LEAVES), cropped)
+                blade(p, x, y, a, reach, h, w, rng.choice(LEAVES), False)
     if kind == "clover":
         for _ in range(5):
             clover(
@@ -128,24 +117,86 @@ def patch(group, kind, seed):
     p.finish()
 
 
-def undergrowth(group):
+def stubble(group, region, seed):
+    """Short blades lie in glTF +Z, the direction the sheep last grazed."""
+    rng = random.Random(seed)
+    palettes = {
+        "village": [("527b50", "80a05c", "becc85"), ("47724c", "6d9155", "c4c883")],
+        "alm": [("506f64", "829780", "bdc1a0"), ("60745f", "9da480", "cdc298")],
+        "coast": [("507a71", "7d9d8b", "b6c4a0"), ("577e72", "88a28b", "c5c6a0")],
+    }
+    width = {"village": 0.024, "alm": 0.018, "coast": 0.031}[region]
+    p = Part(group, f"{region.title()} stubble and cut stems")
+    for row in range(3):
+        for col in range(3):
+            x = (col - 1) * 0.28 + rng.uniform(-0.078, 0.078)
+            y = (row - 1) * 0.28 + rng.uniform(-0.078, 0.078)
+            for _ in range(3):
+                a = -math.pi / 2 + rng.uniform(-0.78, 0.78)
+                blade(
+                    p,
+                    x,
+                    y,
+                    a,
+                    rng.uniform(0.09, 0.205),
+                    rng.uniform(0.045, 0.10),
+                    width * rng.uniform(0.75, 1.25),
+                    rng.choice(palettes[region]),
+                    True,
+                )
+    if region == "village":
+        clover(p, -0.07, 0.13, 1.3, 0.080, 0.018)
+        clover(p, 0.27, -0.23, -0.4, 0.067, 0.012)
+    elif region == "alm":
+        for x, y, a in [(-0.22, 0.12, -1.2), (0.08, -0.23, -1.8), (0.29, 0.20, -1.1)]:
+            blade(p, x, y, a, 0.18, 0.033, 0.014, ("948b64", "bbaa75", "d3c18c"), True)
+    else:
+        # A few broken, fleshy leaves of the salt meadow lie below the cut tips.
+        for x, y in [(-0.20, 0.18), (0.18, -0.13)]:
+            for side in (-1, 1):
+                start = len(p.vertices)
+                p.vertices.extend(
+                    [
+                        (x, y, 0.015),
+                        (x + side * 0.069, y - 0.007, 0.029),
+                        (x + side * 0.096, y - 0.086, 0.024),
+                        (x + side * 0.028, y - 0.075, 0.027),
+                        (x + side * 0.042, y - 0.041, 0.044),
+                    ]
+                )
+                p.face(tuple(start + i for i in (0, 1, 2, 4)), "8aa896")
+                p.face(tuple(start + i for i in (0, 4, 2, 3)), "aac1a0")
+    p.finish()
+
+
+def undergrowth(group, mown=False):
     # A feathered wash remains fixed to the soil while the fescue above it sways.
-    p = Part(group, "Soft ground cover around grass roots")
-    count = 18
+    p = Part(group, "Feathered edge of a grazed lane" if mown else "Soft ground cover around grass roots")
+    count = 24 if mown else 18
     p.vertices.append((0, 0, 0))
-    radii = [(0.24, 0.80), (0.43, 0.64), (0.59, 0.24), (0.69, 0.0)]
+    radii = (
+        [(0.27, 1.0), (0.40, 0.95), (0.48, 0.56), (0.58, 0.0)]
+        if mown
+        else [(0.24, 0.80), (0.43, 0.64), (0.59, 0.24), (0.69, 0.0)]
+    )
     for j, (radius, _) in enumerate(radii):
         for i in range(count):
             angle = math.tau * i / count
             wobble = 1 + 0.077 * math.cos(3 * angle + 0.72) + 0.051 * math.sin(5 * angle)
-            p.vertices.append((math.cos(angle) * radius * wobble, math.sin(angle) * radius * wobble, 0))
+            x, y = math.cos(angle), math.sin(angle)
+            if mown:
+                # Rounded shoulders overlap the neighbouring cut. The tips of the sweep taper away.
+                x = math.copysign(abs(x) ** 0.66, x) * (1 + y * 0.045)
+                y = math.copysign(abs(y) ** 0.66, y)
+                wobble = 1 + 0.035 * math.sin(5 * angle - 0.3)
+            p.vertices.append((x * radius * wobble, y * radius * wobble, 0))
             b = 1 + j * count + i
             n = 1 + j * count + (i + 1) % count
-            p.face((b - count, b, n, n - count) if j else (0, b, n), "709350")
+            p.face((b - count, b, n, n - count) if j else (0, b, n), "fffbe9" if mown else "709350")
     obj = p.finish()
     # glTF includes vertex alpha when a material actually consumes the alpha channel.
     paint = obj.data.materials[0].copy()
-    paint.name = "Translucent root wash"
+    paint.name = "Grazed turf wash" if mown else "Translucent root wash"
     nodes = paint.node_tree.nodes
     vertex = next(n for n in nodes if n.type == "VERTEX_COLOR")
     paint.node_tree.links.new(vertex.outputs["Alpha"], nodes["Principled BSDF"].inputs["Alpha"])

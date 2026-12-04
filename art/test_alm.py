@@ -120,6 +120,8 @@ class AlpineExport(unittest.TestCase):
                 keys = ["Left stride", "Right stride", "Graze"]
                 if name == "goat":
                     keys.append("Gather legs")
+                if name in ("sheep", "goat"):
+                    keys.append("Chew")
                 self.assertEqual(mesh["extras"]["targetNames"], keys)
                 self.assertEqual(mesh["weights"], [0] * len(keys))
                 poses = [doc["accessors"][target["POSITION"]] for target in prim["targets"]]
@@ -130,6 +132,9 @@ class AlpineExport(unittest.TestCase):
                 self.assertLess(poses[2]["min"][1], -0.4)  # The head reaches down to the plants.
                 if name == "goat":
                     self.assertGreater(poses[3]["max"][1], 0.20)  # Hooves lift towards the belly.
+                if name in ("sheep", "goat"):
+                    self.assertGreater(poses[-1]["max"][0], 0.045)  # The lower jaw moves sideways.
+                    self.assertLess(poses[-1]["min"][2], -0.07)
 
     def test_hut_block_covers_the_exported_eaves(self):
         def linear(hex_colour):

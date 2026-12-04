@@ -10,7 +10,7 @@ use crate::{
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 5;
+pub const VERSION: u8 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -55,6 +55,37 @@ pub struct CowPose {
     pub stabled: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct CellPose {
+    bites: u8,
+    heading: u8,
+}
+
+impl CellPose {
+    // Two standing heights and eight directions for the stubble fit in four bits.
+    fn pack(self) -> u8 {
+        if self.bites == 0 {
+            2 + self.heading
+        } else {
+            self.bites - 1
+        }
+    }
+
+    fn unpack(bits: u8) -> Option<Self> {
+        match bits {
+            0..=1 => Some(Self {
+                bites: bits + 1,
+                heading: 0,
+            }),
+            2..=9 => Some(Self {
+                bites: 0,
+                heading: bits - 2,
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// Everything the guest needs to draw the host's garden. Player preferences (sound, which
 /// animal is selected) stay local.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,8 +95,7 @@ pub struct Snapshot {
     pub level: u8,
     pub time: f32,
     pub animals: [Animal; 2],
-    /// Bites left per cell, 0 to 2.
-    pub bites: Vec<u8>,
+    cells: Vec<CellPose>,
     pub weeds: Vec<f32>,
     pub cows: Vec<CowPose>,
     pub bales: Vec<Vec2>,
@@ -86,7 +116,14 @@ impl Snapshot {
             level: garden.level as u8,
             time: garden.time,
             animals: garden.animals.clone(),
-            bites: garden.cells.iter().map(|c| c.bites).collect(),
+            cells: garden
+                .cells
+                .iter()
+                .map(|c| CellPose {
+                    bites: c.bites,
+                    heading: c.cut_heading,
+                })
+                .collect(),
             weeds: garden.weeds.clone(),
             cows: garden
                 .cows
@@ -121,7 +158,7 @@ impl Snapshot {
         if garden.level != level {
             garden.switch_level(level);
         }
-        if self.bites.len() != garden.cells.len()
+        if self.cells.len() != garden.cells.len()
             || self.weeds.len() != garden.weeds.len()
             || self.cows.len() != garden.cows.len()
             || self.bales.len() != garden.bales.len()
@@ -146,14 +183,15 @@ impl Snapshot {
         garden.drained = self.drained;
         (garden.pushes, garden.rings) = (self.pushes, self.rings);
         garden.animals = self.animals.clone();
-        for (cell, &bites) in garden.cells.iter_mut().zip(&self.bites) {
-            if bites < cell.bites {
+        for (cell, pose) in garden.cells.iter_mut().zip(&self.cells) {
+            if pose.bites < cell.bites {
                 match cell.kind {
                     CellKind::Flower => harvest.flower = Some(cell.pos),
                     _ => harvest.grass = Some(cell.pos),
                 }
             }
-            cell.bites = bites;
+            cell.bites = pose.bites;
+            cell.cut_heading = pose.heading;
         }
         let eaten = |flower: bool| {
             let cells = garden.cells.iter();
@@ -231,11 +269,10 @@ impl ToGuest {
                         w.extend(v.to_le_bytes());
                     }
                 }
-                // Two bits per cell, four cells per byte.
-                w.extend((s.bites.len() as u16).to_le_bytes());
-                for chunk in s.bites.chunks(4) {
-                    let byte = chunk.iter().rev().fold(0, |byte, &b| byte << 2 | b.min(3));
-                    w.push(byte);
+                w.extend((s.cells.len() as u16).to_le_bytes());
+                for pair in s.cells.chunks(2) {
+                    let high = pair.get(1).map_or(0, |c| c.pack() << 4);
+                    w.push(pair[0].pack() | high);
                 }
                 w.push(s.weeds.len() as u8);
                 for v in &s.weeds {
@@ -294,11 +331,11 @@ impl ToGuest {
                     })
                 };
                 let animals = [animal()?, animal()?];
-                let cells = r.u16()? as usize;
-                let packed = r.take(cells.div_ceil(4))?;
-                let bites = (0..cells)
-                    .map(|i| packed[i / 4] >> (i % 4 * 2) & 3)
-                    .collect();
+                let count = r.u16()? as usize;
+                let packed = r.take(count.div_ceil(2))?;
+                let cells = (0..count)
+                    .map(|i| CellPose::unpack(packed[i / 2] >> ((i % 2) * 4) & 15))
+                    .collect::<Option<_>>()?;
                 let weeds = (0..r.u8()?).map(|_| r.f32()).collect::<Option<_>>()?;
                 let cows = (0..r.u8()?)
                     .map(|_| {
@@ -333,7 +370,7 @@ impl ToGuest {
                     level,
                     time,
                     animals,
-                    bites,
+                    cells,
                     weeds,
                     cows,
                     bales,
@@ -399,13 +436,27 @@ mod tests {
         g.animals[0].pos = Vec2::new(-3.5, 1.25);
         g.animals[1].jump_left = 0.3;
         g.cells[0].bites = 0;
+        g.cells[0].cut_heading = 6;
         g.cells[7].bites = 0;
+        g.cells[7].cut_heading = 3;
         g.cut = 2;
         g.weeds = vec![0., 0.4];
         g.lane = Some(Vec2::NEG_X);
         g.paused = true;
         g.time = 12.5;
         g
+    }
+
+    #[test]
+    fn a_cell_preserves_both_standing_heights_and_all_eight_cut_headings() {
+        let poses = [1, 2].map(|bites| CellPose { bites, heading: 0 });
+        for pose in poses
+            .into_iter()
+            .chain((0..8).map(|heading| CellPose { bites: 0, heading }))
+        {
+            assert_eq!(CellPose::unpack(pose.pack()), Some(pose));
+        }
+        assert!((10..=15).all(|reserved| CellPose::unpack(reserved).is_none()));
     }
 
     #[test]
@@ -422,7 +473,7 @@ mod tests {
         }
         let snapshot = Snapshot::capture(&busy_garden(), 41);
         assert!(
-            snapshot.bites.contains(&2),
+            snapshot.cells.iter().any(|c| c.bites == 2),
             "no tall grass in the test garden"
         );
         for m in [
@@ -472,6 +523,10 @@ mod tests {
         assert_eq!(guest.animals, host.animals);
         assert_eq!(guest.cut, 2);
         assert!(guest.cells[7].cut() && !guest.cells[1].cut());
+        assert_eq!(
+            (guest.cells[0].cut_heading, guest.cells[7].cut_heading),
+            (6, 3)
+        );
         assert_eq!(
             (guest.lane, guest.paused, guest.time),
             (host.lane, host.paused, host.time)
@@ -609,7 +664,7 @@ mod tests {
     #[test]
     fn a_snapshot_that_does_not_fit_is_ignored() {
         let mut snapshot = Snapshot::capture(&busy_garden(), 1);
-        snapshot.bites.pop();
+        snapshot.cells.pop();
         let mut guest = Garden::new(3);
         let before = guest.animals.clone();
         snapshot.apply(&mut guest);

@@ -180,6 +180,8 @@ pub struct Cell {
     pub kind: CellKind,
     /// Bites until mown, or until eaten for a flower.
     pub bites: u8,
+    /// Direction of the last bite in eighths of a turn, starting at +Z.
+    pub cut_heading: u8,
     rest: f32,
 }
 
@@ -189,12 +191,17 @@ impl Cell {
             pos,
             kind,
             bites: if kind == CellKind::Tall { 2 } else { 1 },
+            cut_heading: 0,
             rest: 0.,
         }
     }
 
     pub fn cut(&self) -> bool {
         self.bites == 0
+    }
+
+    pub fn cut_yaw(&self) -> f32 {
+        f32::from(self.cut_heading) * std::f32::consts::FRAC_PI_4
     }
 }
 
@@ -1202,6 +1209,9 @@ impl Garden {
                 harvest.flower = Some(cell.pos);
             } else {
                 if cell.bites == 0 {
+                    let yaw = sheep.facing.x.atan2(sheep.facing.y);
+                    cell.cut_heading =
+                        ((yaw / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as u8;
                     self.cut += 1;
                 }
                 harvest.grass = Some(cell.pos);
@@ -1886,8 +1896,12 @@ mod tests {
         // A quick pass takes one bite, the second comes only after a rest.
         run(&mut g, 0.5, Vec2::ZERO, Vec2::ZERO);
         assert_eq!(g.cells[tall].bites, 1);
+        // The last bite, taken from the opposite side, sets the permanent lay of the stubble.
+        g.animals[0].facing = Vec2::NEG_X;
+        g.animals[0].pos = spot + Vec2::X * MUZZLE;
         run(&mut g, 0.5, Vec2::ZERO, Vec2::ZERO);
         assert!(g.cells[tall].cut());
+        assert_eq!(g.cells[tall].cut_heading, 6);
         assert_eq!(g.cut, 1);
     }
 

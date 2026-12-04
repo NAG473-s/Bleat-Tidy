@@ -113,7 +113,7 @@ impl Finale {
 pub struct Stripe {
     index: usize,
     yaw: f32,
-    cut: bool,
+    heading: Option<u8>,
 }
 
 #[derive(Component)]
@@ -185,6 +185,7 @@ pub struct Effects {
 
 /// The plants of a world: lawn tufts, tall grass and the flowers in the beds.
 pub struct Flora {
+    stubble: Handle<Mesh>,
     grass: [Handle<Mesh>; 3],
     tall: Handle<Mesh>,
     blossoms: [Handle<Mesh>; 3],
@@ -197,7 +198,6 @@ pub struct Kit {
     village: Flora,
     alm: Flora,
     coast: Flora,
-    stubble: Handle<Mesh>,
     undergrowth: Handle<Mesh>,
     ground_paint: Handle<StandardMaterial>,
     cut_ground: Handle<Mesh>,
@@ -334,7 +334,7 @@ pub fn setup(
         commands.spawn((
             Model(kind),
             MeshMorphWeights::Value {
-                weights: vec![0.; if kind == Kind::Goat { 4 } else { 3 }],
+                weights: vec![0.; if kind == Kind::Goat { 5 } else { 4 }],
             },
             Mesh3d(assets.load(path)),
             MeshMaterial3d(pigment.clone()),
@@ -376,6 +376,7 @@ pub fn setup(
     commands.insert_resource(Kit {
         pigment,
         village: Flora {
+            stubble: assets.load("models/stubble.glb#Mesh0/Primitive0"),
             grass: ["grass", "grass_fine", "grass_clover"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
             tall: assets.load("models/tall_grass.glb#Mesh0/Primitive0"),
@@ -383,12 +384,14 @@ pub fn setup(
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
         },
         coast: Flora {
+            stubble: assets.load("models/coast_stubble.glb#Mesh0/Primitive0"),
             grass: std::array::from_fn(|_| assets.load("models/coast_grass.glb#Mesh0/Primitive0")),
             tall: assets.load("models/coast_grass_tall.glb#Mesh0/Primitive0"),
             blossoms: ["marram", "sea_lavender", "sea_aster"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
         },
         alm: Flora {
+            stubble: assets.load("models/alm_stubble.glb#Mesh0/Primitive0"),
             grass: ["alm_grass", "alm_matgrass", "alm_mantle"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
             tall: assets.load("models/alm_grass_tall.glb#Mesh0/Primitive0"),
@@ -401,8 +404,7 @@ pub fn setup(
             unlit: true,
             ..default()
         }),
-        cut_ground: meshes.add(Plane3d::default().mesh().size(0.87, 0.87)),
-        stubble: assets.load("models/stubble.glb#Mesh0/Primitive0"),
+        cut_ground: assets.load("models/grazed_turf.glb#Mesh0/Primitive0"),
         picnic: assets.load("models/picnic.glb#Mesh0/Primitive0"),
         guests: [0, 1, 2].map(|i| assets.load(format!("models/guests.glb#Mesh{i}/Primitive0"))),
         jets: assets.load("models/spray.glb#Mesh0/Primitive0"),
@@ -448,13 +450,13 @@ pub fn setup(
         }),
         // A thin veil over the lawn, so the stripes work on every garden's green.
         stripe_light: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.96, 0.94, 0.62, 0.21),
+            base_color: Color::srgba(0.93, 0.92, 0.59, 0.33),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
         }),
         stripe_dark: materials.add(StandardMaterial {
-            base_color: Color::srgba(0.18, 0.35, 0.19, 0.19),
+            base_color: Color::srgba(0.24, 0.42, 0.24, 0.25),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
@@ -705,7 +707,7 @@ pub fn build_level(
                 Stripe {
                     index: i,
                     yaw: angle,
-                    cut: false,
+                    heading: None,
                 },
                 NotShadowCaster,
                 piece(&kit.undergrowth, &kit.ground_paint, ground),
@@ -904,15 +906,27 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
 
 /// The Blender meshes share left stride, right stride and grazing poses. The goat also
 /// folds its legs in the air. Blend the head independently so the sheep can eat on the move.
-fn pose_animal(morphs: &mut MeshMorphWeights, step: f32, graze: f32, tuck: f32, dt: f32) {
+fn pose_animal(
+    morphs: &mut MeshMorphWeights,
+    step: f32,
+    graze: f32,
+    tuck: f32,
+    chew: f32,
+    dt: f32,
+) {
     let MeshMorphWeights::Value { weights } = morphs else {
         return;
     };
     weights[0] = step.max(0.) * (1. - tuck);
     weights[1] = (-step).max(0.) * (1. - tuck);
     weights[2] += (graze * (1. - tuck) - weights[2]) * (1. - (-dt * 13.).exp());
-    if let Some(gather) = weights.get_mut(3) {
-        *gather = tuck;
+    let jaw_stroke = weights[2] * chew;
+    // Cows have only the shared poses. The player models end in Chew, after the goat's Gather legs.
+    if let Some((jaw, jumping)) = weights[3..].split_last_mut() {
+        *jaw = jaw_stroke;
+        if let [gather] = jumping {
+            *gather = tuck;
+        }
     }
 }
 
@@ -948,6 +962,7 @@ pub fn move_animals(
             step,
             graze,
             (height / JUMP_HEIGHT).clamp(0., 1.),
+            0.5 + 0.5 * (garden.time * 17. + model.0.index() as f32 * 1.7).sin(),
             dt,
         );
         let rotation =
@@ -1023,7 +1038,7 @@ pub fn animate(
                 ));
                 if cell.kind != CellKind::Flower {
                     let stage = if cell.cut() {
-                        &kit.stubble
+                        &flora.stubble
                     } else if cell.bites == 2 {
                         &flora.tall
                     } else {
@@ -1033,8 +1048,12 @@ pub fn animate(
                         mesh.0 = stage.clone();
                     }
                 }
+                if cell.cut() {
+                    // The clipped blades lie in the direction the sheep last grazed here.
+                    t.rotation = Quat::from_rotation_y(cell.cut_yaw() + 0.22 * tuft.yaw.sin());
+                    continue;
+                }
                 let reach = match (cell.kind, cell.bites) {
-                    (_, 0) => 0.,
                     (CellKind::Tall, 2) => 0.145,
                     (CellKind::Flower, _) => 0.035,
                     _ => 0.085,
@@ -1043,7 +1062,7 @@ pub fn animate(
                 let breeze = 0.68 * wave.sin() + 0.32 * (wave * 1.63 + tuft.yaw * 0.37).sin();
                 let wind = Quat::from_rotation_z(reach * breeze) * Quat::from_rotation_y(tuft.yaw);
                 let mut push = Vec2::ZERO;
-                if cell.kind != CellKind::Flower && !cell.cut() {
+                if cell.kind != CellKind::Flower {
                     // Nearby tufts yield outwards. A goat in the air doesn't press the lawn flat.
                     for (pos, contact) in hooves {
                         let offset = t.translation.xz() - pos;
@@ -1126,29 +1145,23 @@ pub fn stripes(
         &mut MeshMaterial3d<StandardMaterial>,
     )>,
 ) {
-    let facing = garden.animals[0].facing;
-    let light = if facing.x.abs() > facing.y.abs() {
-        facing.x > 0.
-    } else {
-        facing.y > 0.
-    };
     for (mut stripe, mut at, mut mesh, mut paint) in &mut veils {
         let Some(cell) = garden.cells.get(stripe.index) else {
             continue;
         };
-        let cut = cell.cut();
-        if stripe.cut == cut {
+        let heading = cell.cut().then_some(cell.cut_heading);
+        if stripe.heading == heading {
             continue;
         }
-        stripe.cut = cut;
-        if cut {
+        stripe.heading = heading;
+        if let Some(octant) = heading {
             mesh.0 = kit.cut_ground.clone();
-            paint.0 = if light {
+            paint.0 = if octant < 4 {
                 kit.stripe_light.clone()
             } else {
                 kit.stripe_dark.clone()
             };
-            at.rotation = Quat::IDENTITY;
+            at.rotation = Quat::from_rotation_y(cell.cut_yaw());
         } else {
             mesh.0 = kit.undergrowth.clone();
             paint.0 = kit.ground_paint.clone();
@@ -1457,7 +1470,7 @@ pub fn move_cows(
         } else {
             (1. - pace) * (0.88 + 0.09 * (garden.time * 3. + piece.index as f32).sin())
         };
-        pose_animal(&mut morphs, step, graze, 0., dt);
+        pose_animal(&mut morphs, step, graze, 0., 0., dt);
         let rotation = Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y))
             * Quat::from_rotation_z(0.027 * step);
         t.rotation = t.rotation.slerp(rotation, 1. - (-dt * 10.).exp());

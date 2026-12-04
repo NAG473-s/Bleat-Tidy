@@ -47,9 +47,9 @@ Im Koop steuert Gamepad 1 das Schaf und Gamepad 2 die Ziege. Mit nur einem Gamep
 
 Beim Start und beim Wechsel in einen neuen Garten zeigt ein Ladebildschirm die illustrierte Obstwiese, bis Modelle und Shader bereit sind. Die Zeit läuft erst danach.
 
-Zwischen den Halmen im Dorf wächst Klee. Auf der Alm wechseln sich Blauschwingel, Borstgras und die gefächerten Blätter des Frauenmantels ab. Die Halme biegen sich an den Hufen zur Seite. Beim Mähen fliegen grüne Grasspitzen auf, beim Knabbern an einer Latsche dunkle Nadeln. Im Schlosspark erkennst du hohes Gras an den goldenen Ähren. Beim ersten Biss wird es kurz, beim zweiten bleiben Stoppeln stehen. An den hellen und dunklen Bahnen siehst du, in welche Richtung das Schaf gemäht hat.
+Zwischen den Halmen im Dorf wächst Klee. Auf der Alm wechseln sich Blauschwingel, Borstgras und die gefächerten Blätter des Frauenmantels ab. Die Halme biegen sich an den Hufen zur Seite. Beim Mähen fliegen grüne Grasspitzen auf, beim Knabbern an einer Latsche dunkle Nadeln. Im Schlosspark erkennst du hohes Gras an den goldenen Ähren. Beim ersten Biss wird es kurz, beim zweiten bleiben Stoppeln stehen. Die Stoppeln liegen in Mährichtung. Im Dorf bleiben niedrige Kleeblätter zurück, auf der Alm einzelne strohfarbene Halme und an der Küste die dickeren Blätter der Salzwiese. Beim Wenden legt das Schaf neben die erste Bahn einen Streifen in der Gegenrichtung. Im Online-Koop sehen beide dasselbe Muster. [Mähspuren in den drei Welten](art/maehspuren.webp)
 
-Beim Grasen senkt das Schaf den Kopf. Die Ziege zieht über dem Bach die Hufe an und streckt sie vor der Landung wieder aus. Die Nahaufnahme zeigt einen Sprung über die nördliche Furt der Almwiese. [Sprung im Spiel ansehen](art/bachfurt.webp)
+Beim Grasen senkt das Schaf den Kopf, zieht ein paar Halme zwischen die Lippen und bewegt den Unterkiefer seitwärts. Die Ziege hat einen dunklen Rückenstreifen, eine helle Blesse und einen zweigeteilten Bart, der sich beim Kauen mitbewegt. Beim Sprung über den Bach zieht sie die Hufe an und streckt sie vor der Landung wieder aus. [Schaf und Ziege beim Grasen](art/weidegang.webp) · [Sprung über die Furt](art/bachfurt.webp)
 
 Die Dorfgärten stehen auf einem gesäumten Leinentuch. Im Schlosspark breiten sich unter den acht Brunnenstrahlen kleine Wellenringe aus. Auf der Alm fließt der Bach zwischen Trittsteinen hindurch und über den Weiderand ins Geröll. An der Viehtränke kräuselt sich das Wasser unter dem Holzrohr. [Wasser im Spiel ansehen](art/gartenwasser.webp)
 
@@ -97,7 +97,7 @@ Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt
 
 **Einladen** oben rechts öffnet das Steam-Overlay mit deiner Freundesliste. Wer einlädt, ist Gastgeber und spielt das Schaf. Der Freund spielt die Ziege und tritt über die Einladung bei oder in der Steam-Freundesliste über „Spiel beitreten“. Beide laufen mit WASD, den Pfeiltasten oder per Klick. Die Leertaste hält beim Schaf die Bahn und lässt die Ziege springen. Pause, Neustart, Fertig und der nächste Garten gelten für beide. **Verlassen** beendet die Partie.
 
-Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Rest des Spiels läuft wie gewohnt. Solange das Spiel keine eigene Steam-App-ID hat, verwendet es Valves Test-App 480. Steam zeigt dann „Spacewar“ als laufendes Spiel an, und der Freund muss Bleat & Tidy schon gestartet haben, bevor er die Einladung annimmt. Die App-ID steht als `STEAM_APP_ID` in [src/online.rs](src/online.rs). Ob die Verbindung zum laufenden Steam-Client klappt, prüft `cargo test --locked -- --ignored steam`.
+Beide brauchen dieselbe Spielversion und einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Rest des Spiels läuft wie gewohnt. Solange das Spiel keine eigene Steam-App-ID hat, verwendet es Valves Test-App 480. Steam zeigt dann „Spacewar“ als laufendes Spiel an, und der Freund muss Bleat & Tidy schon gestartet haben, bevor er die Einladung annimmt. Die App-ID steht als `STEAM_APP_ID` in [src/online.rs](src/online.rs). Ob die Verbindung zum laufenden Steam-Client klappt, prüft `cargo test --locked -- --ignored steam`.
 
 ## Modelle bearbeiten
 
@@ -109,7 +109,7 @@ In der fünften Blender-Datei liegen die Küstengärten, ihre Pflanzen, die beid
 
 [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
 
-Schaf, Ziege und Weidekuh haben in Blender eigene Formschlüssel für die beiden Schritte und zum Senken des Kopfs. Die Ziege zieht beim Sprung zusätzlich die Beine an. Die Blender-Skripte erzeugen die Quelldateien und die zugehörigen GLB-Exporte. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
+Schaf, Ziege und Weidekuh haben in Blender eigene Formschlüssel für die beiden Schritte und zum Senken des Kopfs. Der Formschlüssel `Chew` bewegt den Unterkiefer von Schaf und Ziege beim Grasen. Die Ziege zieht beim Sprung zusätzlich die Beine an. Die Blender-Skripte erzeugen die Quelldateien und die zugehörigen GLB-Exporte. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 
 Zu jeder Gartenkulisse gehören auch die unsichtbaren Spielmarkierungen, etwa `Schaf` und `Ziege` für die Startpunkte, `Luecke` für einen Mauerdurchgang sowie `Sprenger` für ein Wasserfeld und `Picknick` für die Decke. Blende in Blender die Overlays ein, um die Markierungen zu bearbeiten. Position, Skalierung und benutzerdefinierte Eigenschaften werden zusammen mit dem Garten als GLB exportiert. Diese Befehle übernehmen Änderungen aus den gespeicherten Blender-Dateien.
 

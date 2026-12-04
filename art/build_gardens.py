@@ -12,7 +12,7 @@ from mathutils import Vector
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
 from garden_details import canopy, dress, spray, tabletop
-from meadow_plants import patch, undergrowth
+from meadow_plants import patch, stubble, undergrowth
 from mesh_parts import Part, export_model, prepare_model, water_patch
 
 MODELS = ART.parent / "assets" / "models"
@@ -710,7 +710,10 @@ def main():
         ("grass_clover", "Kleewiese", lambda g: patch(g, "clover", 917)),
         ("grass_fine", "Schwingel", lambda g: patch(g, "fescue", 813)),
         ("undergrowth", "Grasnarbe", undergrowth),
-        ("stubble", "Stoppeln", lambda g: patch(g, "stubble", 60)),
+        ("grazed_turf", "Mähspur", lambda g: undergrowth(g, mown=True)),
+        ("stubble", "Stoppeln im Dorf", lambda g: stubble(g, "village", 60)),
+        ("alm_stubble", "Stoppeln auf der Alm", lambda g: stubble(g, "alm", 84)),
+        ("coast_stubble", "Stoppeln an der Küste", lambda g: stubble(g, "coast", 213)),
         ("tall_grass", "Hohes Gras", lambda g: patch(g, "oats", 142)),
         ("sprinkler", "Rasensprenger", sprinkler),
         ("spray", "Wasserbögen", spray),
