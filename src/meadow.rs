@@ -358,6 +358,26 @@ fn slab(kit: &Kit, paint: &Handle<StandardMaterial>, r: Rect, height: f32) -> im
     )
 }
 
+/// Two stones on each bank of a narrow stretch of stream, across from each other.
+fn jump_stones(body: Rect) -> Vec<Circle> {
+    // The goat jumps across the short side.
+    let (across, along) = if body.half.x < body.half.y {
+        (Vec2::X, Vec2::Y)
+    } else {
+        (Vec2::Y, Vec2::X)
+    };
+    let bank = across * (body.half.dot(across) + 0.4);
+    let spread = along * body.half.dot(along) * 0.45;
+    [bank, -bank]
+        .into_iter()
+        .flat_map(|b| [b + spread, b - spread])
+        .map(|offset| Circle {
+            pos: body.pos + offset,
+            r: 0.3,
+        })
+        .collect()
+}
+
 fn disc(kit: &Kit, paint: &Handle<StandardMaterial>, c: Circle, y: f32) -> impl Bundle {
     piece(
         &kit.cylinder,
@@ -410,6 +430,13 @@ pub fn build_level(
             ));
         }
         Look::Shapes => shapes(&mut commands, &kit, &garden),
+    }
+    // Until the models show them (zeichnen.md), light stepping stones on both banks mark where
+    // the goat can jump a stream.
+    for wall in level.walls.iter().filter(|w| w.water && w.jumpable) {
+        for stone in jump_stones(wall.body) {
+            commands.spawn((NotShadowCaster, disc(&kit, &kit.gravel, stone, 0.05)));
+        }
     }
     if let Some(pos) = level.picnic {
         for (guest, mesh) in std::iter::once((None, &kit.picnic))
@@ -1208,6 +1235,22 @@ mod tests {
 
     const VIEW: Vec2 = Vec2::new(28.4, 21.6);
     const ALM: Vec2 = Vec2::new(20., 12.);
+
+    #[test]
+    fn jump_stones_lie_on_both_banks() {
+        // A stream running along z: the stones sit left and right of it, outside the water.
+        let body = Rect {
+            pos: Vec2::new(0.5, -4.8),
+            half: Vec2::new(0.47, 0.7),
+        };
+        let stones = jump_stones(body);
+        assert_eq!(stones.len(), 4);
+        for stone in &stones {
+            assert!((stone.pos.x - body.pos.x).abs() > body.half.x + stone.r - 0.01);
+            assert!((stone.pos.y - body.pos.y).abs() < body.half.y);
+        }
+        assert_eq!(stones.iter().filter(|s| s.pos.x > body.pos.x).count(), 2);
+    }
 
     #[test]
     fn village_gardens_keep_the_camera_still() {

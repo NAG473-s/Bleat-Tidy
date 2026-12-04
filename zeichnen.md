@@ -22,6 +22,13 @@ Im Spiel sind die fünf Dorfgärten, die Almwiese und der Kuhweg eingebaut. Die 
 - **Liefern:** den Wegpunkt in `art/Alm.blend` so setzen, dass die Kuh die Hütte umrundet oder vor ihr wendet, mit gut einem Meter Abstand zu Hütte und Zaun. Dann `kuhweg.glb` neu exportieren.
 - **Größe:** Das Spiel zeichnet die Kühe 1,45-mal so groß wie geliefert (`COW_SCALE` in [src/garden.rs](src/garden.rs)), weil Schaf und Ziege im Spiel größer sind als in echt und die Kuh sonst kleiner als das Schaf wäre. Wird `cow.glb` in Blender auf etwa 2,7 m Länge gebracht, kommt `COW_SCALE` auf 1.
 
+### 28. Sprungstellen im Bach erkennbar machen
+
+- **Wofür:** die schmalen Bachstellen der Almwiese (und später der Gipfelalm), an denen die Ziege über den Bach springt. Beim Spielen sind sie bisher kaum vom übrigen Bach zu unterscheiden.
+- **Platzhalter jetzt:** je zwei helle, flache Trittsteine an beiden Ufern jeder Sprungstelle, die das Spiel selbst setzt (`jump_stones` in [src/meadow.rs](src/meadow.rs)).
+- **Liefern:** `alm_wiese.glb` und `gipfelalm.glb` neu, mit gleichen Markern. An jedem `Bach` mit `springbar` soll man die Stelle auf einen Blick sehen: Der Bach wird dort sichtbar schmal, an beiden Ufern liegt je ein großer flacher Absprungstein, gern mit ein paar Steinen im Wasser dazwischen. An den breiten Abschnitten keine solchen Steine, damit sie nicht wie Sprungstellen wirken.
+- **Einbau:** Sind die Steine im Modell, entfallen die Platzhalter: in `build_level` die Schleife über `jump_stones` streichen.
+
 ## Erledigt
 
 ### 1. Spielsymbol

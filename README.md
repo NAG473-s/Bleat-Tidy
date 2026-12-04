@@ -61,7 +61,7 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 | 3 Der Schrebergarten | Disteln, an denen das Schaf nicht vorbeikommt, bis die Ziege sie frisst |
 | 4 Der Schlosspark | Hohes Gras, über das das Schaf zweimal muss |
 | 5 Der Vorgarten | Rasensprenger, vor denen das Schaf flieht, solange sie laufen |
-| 6 Die Almwiese | Ein Bach, über den das Schaf nur auf dem Steg kommt. Latschen versperren ihn, die Ziege springt an schmalen Stellen hinüber |
+| 6 Die Almwiese | Ein Bach, über den das Schaf nur auf dem Steg kommt. Latschen versperren ihn, die Ziege springt an den schmalen Stellen mit den hellen Trittsteinen hinüber |
 | 7 Der Kuhweg | Kühe ziehen ihre Runden, schieben das Schaf zur Seite und zertrampeln Enzian. Kommt die Ziege nah, trotten sie davon |
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
