@@ -87,7 +87,7 @@ Die Ziege frisst zuerst den Seetang, öffnet dann das Siel, schiebt Ballen und l
 
 ## Reihenfolge der Umsetzung
 
-1. Welt `Küste` mit Kartenseite, Himmel und Platzhaltern. Markerdateien der fünf Gärten.
-2. Seetang, Gezeiten, Möwen, Siel mit Tests. Snapshot-Version 5.
-3. Bot, Zielzeiten, Bilder.
+1. Welt `Küste` mit Kartenseite, Himmel und Platzhaltern. Markerdateien der fünf Gärten. *Erledigt.*
+2. Seetang, Gezeiten, Möwen, Siel mit Tests. Snapshot-Version 5. *Erledigt.*
+3. Bot, Zielzeiten, Bilder. *Erledigt: Strand 1:50, Salzwiese 1:55, Seedeich 2:10, Koog 2:30, Hallig 3:10. Echte Läufe stehen noch aus.*
 4. Nach Lieferung: Modelle, Pflanzen, Möwen, Kulisse, Karte, Klang einbauen und die Platzhalter entfernen.
