@@ -6,28 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Im Spiel sind die fünf Dorfgärten, die Almwiese und der Kuhweg eingebaut. Die Spielregeln und die Freischaltung der Alm sind in der [Weltplanung](planung-alm.md) beschrieben.
-
-### 26. Symbol für das letzte Gras
-
-- **Wofür:** die Blase am Bildrand, die ab 90 Prozent gemähter Wiese zum nächsten übrigen Halm zeigt, wenn keiner im Bild ist. Ein Klick darauf wählt das Schaf.
-- **Platzhalter jetzt:** das Wort „Gras“ in der Blase.
-- **Liefern:** `assets/ui/last_grass.png`, 128 × 128 px mit transparentem Hintergrund. Das Spiel zeigt es mit 44 × 44 Punkten in der runden Papierblase, genau wie die Porträts von Schaf und Ziege. Liegt die Datei da, nimmt das Spiel sie von selbst.
-- **Gestaltung:** ein Grasbüschel mit goldenen Spitzen im Stil der Porträts, passend zu den golden leuchtenden letzten Halmen im Spiel.
-
-### 27. Kuhweg: Wegpunkt in der Hütte und Größe der Kuh
-
-- **Wofür:** die Runde der zweiten Kuh im Kuhweg.
-- **Jetzt:** `Kuhweg.005` von `Kuh.002` liegt bei (10,1 | 5,9) im `Block.001` der Hütte. Dort hat keine Kuh Platz, das Spiel lässt den Punkt weg, und die Kuh läuft von (10,1 | 0,7) schräg zurück zum ersten Wegpunkt.
-- **Liefern:** den Wegpunkt in `art/Alm.blend` so setzen, dass die Kuh die Hütte umrundet oder vor ihr wendet, mit gut einem Meter Abstand zu Hütte und Zaun. Dann `kuhweg.glb` neu exportieren.
-- **Größe:** Das Spiel zeichnet die Kühe 1,45-mal so groß wie geliefert (`COW_SCALE` in [src/garden.rs](src/garden.rs)), weil Schaf und Ziege im Spiel größer sind als in echt und die Kuh sonst kleiner als das Schaf wäre. Wird `cow.glb` in Blender auf etwa 2,7 m Länge gebracht, kommt `COW_SCALE` auf 1.
-
-### 28. Sprungstellen im Bach erkennbar machen
-
-- **Wofür:** die schmalen Bachstellen der Almwiese (und später der Gipfelalm), an denen die Ziege über den Bach springt. Beim Spielen sind sie bisher kaum vom übrigen Bach zu unterscheiden.
-- **Platzhalter jetzt:** je zwei helle, flache Trittsteine an beiden Ufern jeder Sprungstelle, die das Spiel selbst setzt (`jump_stones` in [src/meadow.rs](src/meadow.rs)).
-- **Liefern:** `alm_wiese.glb` und `gipfelalm.glb` neu, mit gleichen Markern. An jedem `Bach` mit `springbar` soll man die Stelle auf einen Blick sehen: Der Bach wird dort sichtbar schmal, an beiden Ufern liegt je ein großer flacher Absprungstein, gern mit ein paar Steinen im Wasser dazwischen. An den breiten Abschnitten keine solchen Steine, damit sie nicht wie Sprungstellen wirken.
-- **Einbau:** Sind die Steine im Modell, entfallen die Platzhalter: in `build_level` die Schleife über `jump_stones` streichen.
+Alle 28 Zeichenaufträge sind geliefert. Spielbar sind die fünf Dorfgärten, die Almwiese und der Kuhweg. Die weiteren Almweiden und ihre Freischaltung beschreibt die Weltplanung. [Weltplanung](planung-alm.md)
 
 ## Erledigt
 
@@ -103,7 +82,7 @@ Die illustrierte Dorfkarte misst 1944 × 800 Pixel. Apfelbäume, Kapelle, Laube,
 
 ### 16. Die fünf Almweiden
 
-Kreuzzäune aus warmem Lärchenholz fassen die fünf Weiden ein. Ein `Weide`-Empty in jeder Blender-Szene gibt mit seiner X- und Z-Skalierung im GLB die halbe Spielfeldgröße an. Kurzer Blauschwingel und höheres, rispentragendes Almgras liegen als eigene Modelle vor, damit sich die Wiese Zelle für Zelle mähen lässt. [Blender-Datei](art/Alm.blend) · [Almgras](assets/models/alm_grass.glb) · [Hohe Gräser](assets/models/alm_grass_tall.glb)
+Kreuzzäune aus warmem Lärchenholz fassen die fünf Weiden ein. Ein `Weide`-Empty in jeder Blender-Szene gibt mit seiner X- und Z-Skalierung im GLB die halbe Spielfeldgröße an. Zwischen Blauschwingel und Borstgras stehen niedrige Frauenmantelrosetten. Höheres Almgras trägt verzweigte Rispen. Alle vier Modelle lassen sich Zelle für Zelle mähen. [Blender-Datei](art/Alm.blend) · [Almgras](assets/models/alm_grass.glb) · [Hohe Gräser](assets/models/alm_grass_tall.glb)
 
 | Weide | Spielfläche | Landschaft und Marker |
 | --- | --- | --- |
@@ -119,7 +98,7 @@ Hinter den Weiden steigen Lärchenwald, graue Felsgrate und Schneefelder in drei
 
 ### 18. Weidekuh und Festkuh
 
-Beide Kühe sind rund 1,86 m lang, stehen mit dem Ursprung unter dem Bauch auf dem Boden und schauen im GLB nach +Z. Sie tragen ein geflecktes Fell, kurze helle Hörner und eine Messingglocke. Die Festkuh trägt dazu einen Kranz aus Enzian, Margeriten und roten Blüten sowie bestickte Bänder. [Weidekuh](assets/models/cow.glb) · [Festkuh](assets/models/cow_festive.glb)
+Die Weidekuh misst vom Maul bis zum Schwanz 2,70 m. Die Festkuh ist für das geschmückte Tor des Almabtriebs 1,86 m lang. Beide stehen mit dem Ursprung unter dem Bauch auf dem Boden und schauen im GLB nach +Z. Sie tragen ein geflecktes Fell, kurze helle Hörner und eine Messingglocke. Die Festkuh trägt dazu einen Kranz aus Enzian, Margeriten und roten Blüten sowie bestickte Bänder. [Weidekuh](assets/models/cow.glb) · [Festkuh](assets/models/cow_festive.glb)
 
 ### 19. Heuballen
 
@@ -148,3 +127,15 @@ Eine Sennerin mit Wanderstab führt drei geschmückte Kühe in zehn Sekunden dur
 ### 25. Klang der Alm
 
 Ein ruhiger Walzer für Zither, Hackbrett und Akkordeon kehrt nach knapp 76 Sekunden zum ersten Takt zurück. Auch Bachrauschen, ferne Kuhglocken und Föhn sind als Schleifen angelegt. Muhen, Läuten am Pfosten und das Rollen des Heuballens sind einzelne Geräusche. Alle sieben Dateien liegen als 16-Bit-PCM-WAV vor. [Almwalzer](assets/audio/music_alm.wav) · [Bach](assets/audio/stream.wav) · [Ferne Kuhglocken](assets/audio/cowbells.wav) · [Muhen](assets/audio/moo.wav) · [Föhn](assets/audio/foehn.wav) · [Glockenpfosten](assets/audio/bell.wav) · [Heuballen](assets/audio/hay_roll.wav) · [Partitur und Klangerzeugung](art/make_alm_audio.py)
+
+### 26. Symbol für das letzte Gras
+
+Eine goldene Haferrispe ragt zwischen den gefalteten grünen Blättern hervor. Das transparente Porträt misst 128 × 128 Pixel. Die Papierblase am Bildrand zeigt es mit 44 × 44 Punkten, sobald mindestens 90 Prozent gemäht sind und alle übrigen Halme außerhalb des Bildes liegen. Ein Klick wählt das Schaf. [Grasporträt](assets/ui/last_grass.png) · [Blender-Vorlage](art/render_grass_icon.py)
+
+### 27. Kuhweg und Größe der Weidekuh
+
+Die zweite Kuh wendet vor der Hütte. Ihr fünfter Wegpunkt liegt bei X = 8,05 m und Z = 5,55 m, mit 1,73 m Abstand zur Hüttenwand. Alle fünf Stationen sind für die Kuh erreichbar. Die 2,70 m lange Weidekuh kommt in Originalgröße aus Blender und kann beim Grasen den Kopf samt Glocke senken. [Kuhweg](assets/models/kuhweg.glb) · [Weidekuh](assets/models/cow.glb) · [Blender-Datei](art/Alm.blend)
+
+### 28. Sprungstellen im Bach
+
+Auf Almwiese und Gipfelalm liegen an den beiden schmalen Furten je zwei helle Gneisplatten mit Quarzadern, eine pro Ufer. Zwei kleinere Steine ragen dazwischen aus dem Wasser. An den breiten Bachläufen bleiben die Ufer frei. Die vier Furten gehören zu den Gartenmodellen und folgen ihren ursprünglichen Bachmarkern. [Sprung im Spiel ansehen](art/bachfurt.webp) · [Almwiese](assets/models/alm_wiese.glb) · [Gipfelalm](assets/models/gipfelalm.glb)

@@ -135,10 +135,10 @@ impl Snapshot {
                 .count()
         };
         (garden.cut, garden.flowers_eaten) = (eaten(false), eaten(true));
-        let spots = garden.level().weeds.iter().map(|w| w.spot.pos);
-        for ((old, new), spot) in garden.weeds.iter().zip(&self.weeds).zip(spots) {
+        let plants = &garden.level().weeds;
+        for ((old, new), plant) in garden.weeds.iter().zip(&self.weeds).zip(plants) {
             if *old > 0. && *new <= 0. {
-                harvest.weed = Some(spot);
+                harvest.weed = Some((plant.spot.pos, plant.kind));
             }
         }
         harvest.won = self.finished && !garden.finished;
@@ -417,7 +417,8 @@ mod tests {
             (host.lane, host.paused, host.time)
         );
         assert_eq!(harvest.grass, Some(guest.cells[7].pos));
-        assert_eq!(harvest.weed, Some(guest.level().weeds[0].spot.pos));
+        let plant = &guest.level().weeds[0];
+        assert_eq!(harvest.weed, Some((plant.spot.pos, plant.kind)));
         assert!(!harvest.won);
         // The guest keeps its own preferences.
         assert!(!guest.sound);

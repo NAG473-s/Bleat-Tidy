@@ -85,7 +85,7 @@ fn main() {
                 meadow::celebrate,
                 meadow::stripes,
                 meadow::animate,
-                meadow::move_cows,
+                (meadow::move_animals, meadow::move_cows),
                 meadow::light_leftovers,
                 meadow::follow_camera,
                 (
@@ -493,8 +493,8 @@ fn play(
     if let Some(pos) = harvested.flower {
         meadow::scatter(&mut commands, &art, pos, meadow::Chip::Petal);
     }
-    if let Some(pos) = harvested.weed {
-        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Berry);
+    if let Some((pos, kind)) = harvested.weed {
+        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Weed(kind));
         if garden.sound {
             sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
         }

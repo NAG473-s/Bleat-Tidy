@@ -275,6 +275,59 @@ def chalet(p, x, z, barn=False):
         p.board((x + 0.64, y + 0.35, eaves + rise + 0.36), (0.41, 0.44, 0.10), "787b73")
 
 
+def ford_stone(p, x, y, rx, ry, height, turn, rng):
+    # A low piece of split gneiss: pale walking face, dark wet foot and a quartz vein.
+    profile = [
+        (-0.91, -0.44),
+        (-0.42, -0.95),
+        (0.40, -0.84),
+        (0.96, -0.36),
+        (0.89, 0.36),
+        (0.33, 0.90),
+        (-0.51, 0.85),
+        (-0.99, 0.29),
+    ]
+
+    def point(u, v, h):
+        u, v = u * rx, v * ry
+        return (x + u * math.cos(turn) - v * math.sin(turn), y + u * math.sin(turn) + v * math.cos(turn), h)
+
+    rings = [
+        [point(u * scale, v * scale, h) for u, v in profile]
+        for scale, h in ((0.87, 0.008), (1, height * 0.53), (0.91, height * 0.83), (0.78, height))
+    ]
+    for a, b, colours in zip(
+        rings, rings[1:], [("637f7b", "76908a"), ("9fa795", "abb09b"), ("c2c3ab", "ced0b8")]
+    ):
+        for k in range(len(profile)):
+            j = (k + 1) % len(profile)
+            poly(p, [a[k], a[j], b[j], b[k]], colours[k % 2])
+    poly(p, rings[-1], rng.choice(["d3d5c2", "daddc9", "d7d9c3"]))
+    for u, v, du, dv in [(-0.39, -0.31, 0.45, 0.12), (0.04, -0.20, 0.31, 0.16)]:
+        poly(
+            p,
+            [
+                point(u, v, height + 0.001),
+                point(u + du, v + dv, height + 0.001),
+                point(u + du - 0.02, v + dv + 0.041, height + 0.001),
+                point(u + 0.01, v + 0.027, height + 0.001),
+            ],
+            "e9e9d8",
+        )
+
+
+def ford(group, cx, back, front, half_width, rng):
+    mid = (front + back) / 2
+    p = Part(group, f"Goat ford at {mid:g} | take-off ledges and water stones")
+    for side in (-1, 1):
+        x = cx + side * (half_width + 0.18)
+        y = -mid + side * 0.065
+        ford_stone(p, x, y, 0.47, 0.54, 0.17 + rng.uniform(-0.015, 0.015), side * 0.16, rng)
+    for dx, dz, r in [(-0.11, -0.23, 0.13), (0.14, 0.20, 0.16)]:
+        ford_stone(p, cx + dx, -mid + dz, r, r * 0.79, 0.083, rng.uniform(-0.52, 0.52), rng)
+    p.finish()
+
+
 def stream(p, m, rng):
     # At narrow crossings the water keeps the marker width. On the other reaches
     # the bank tapers into each ford. Ripples and gravel follow the same contour.
@@ -528,6 +581,8 @@ def garden(group, m, seed):
         cx, half = stream(p, m, rng)
         p.finish()
         for back, front, x, r, jump in m.river:
+            if jump:
+                ford(group, x, back, front, r, rng)
             marker("Bach", x, (back + front) / 2, (r, (front - back) / 2), {"springbar": jump})
         marker("Steg", cx, m.bridge_z, (half, 0.78))
         for x in (cx - half * 0.76, cx + half * 0.76):

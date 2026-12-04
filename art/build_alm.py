@@ -12,6 +12,7 @@ from alm_landscape import SKY, backdrop, garden
 from alm_layouts import MEADOWS
 from alm_parade import animate
 from alm_props import alpine_sward, cow, flower, hay, scrub
+from animal_poses import pasture_poses
 from mesh_parts import export_model, linear
 
 
@@ -35,14 +36,25 @@ def build():
         garden(group, meadow, 829 + number)
     _, group = make_scene("Bergkulisse", "alm_kulisse")
     backdrop(group)
-    for tall in (False, True):
-        _, group = make_scene(
-            "Hohe Almgräser" if tall else "Almgras", "alm_grass_tall" if tall else "alm_grass"
-        )
-        alpine_sward(group, tall)
+    for title, model in [
+        ("Almgras", "alm_grass"),
+        ("Borstgras", "alm_matgrass"),
+        ("Frauenmantel", "alm_mantle"),
+        ("Hohe Almgräser", "alm_grass_tall"),
+    ]:
+        _, group = make_scene(title, model)
+        alpine_sward(group, model)
     for festive in (False, True):
         _, group = make_scene("Festkuh" if festive else "Weidekuh", "cow_festive" if festive else "cow")
-        cow(group, festive)
+        legs, head, bell, _ = cow(group, festive)
+        if not festive:
+            pasture_poses(
+                group, [(leg, tuple(leg.location)) for leg in legs], head, (0, -0.33, 0.79), bell=bell
+            )
+            # The pasture cow is 2.7 m from nose to tail at the game’s native scale.
+            for obj in group.objects:
+                obj.location *= 1.45
+                obj.scale *= 1.45
     _, group = make_scene("Heuballen", "hay_bale")
     hay(group)
     for file, title in [

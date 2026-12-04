@@ -46,7 +46,9 @@ Im Koop steuert Gamepad 1 das Schaf und Gamepad 2 die Ziege. Mit nur einem Gamep
 
 Beim Start und beim Wechsel in einen neuen Garten zeigt ein Ladebildschirm die illustrierte Obstwiese, bis Modelle und Shader bereit sind. Die Zeit läuft erst danach.
 
-Zwischen den Halmen wächst Klee. Im Schlosspark erkennst du hohes Gras an den goldenen Ähren. Beim ersten Biss wird es kurz, beim zweiten bleiben Stoppeln stehen. An den hellen und dunklen Bahnen siehst du, in welche Richtung das Schaf gemäht hat.
+Zwischen den Halmen im Dorf wächst Klee. Auf der Alm wechseln sich Blauschwingel, Borstgras und die gefächerten Blätter des Frauenmantels ab. Die Halme biegen sich an den Hufen zur Seite. Beim Mähen fliegen grüne Grasspitzen auf, beim Knabbern an einer Latsche dunkle Nadeln. Im Schlosspark erkennst du hohes Gras an den goldenen Ähren. Beim ersten Biss wird es kurz, beim zweiten bleiben Stoppeln stehen. An den hellen und dunklen Bahnen siehst du, in welche Richtung das Schaf gemäht hat.
+
+Beim Grasen senkt das Schaf den Kopf. Die Ziege zieht über dem Bach die Hufe an und streckt sie vor der Landung wieder aus. Die Nahaufnahme zeigt einen Sprung über die nördliche Furt der Almwiese. [Sprung im Spiel ansehen](art/bachfurt.webp)
 
 Die Almweiden sind größer als der Bildschirm. Die Kamera folgt dem gewählten Tier und hält am Zaun an, im Koop behält sie beide im Bild. Mit Q oder LB gedrückt siehst du die ganze Weide. Ist das andere Tier außer Sicht, zeigt sein Porträt am Bildrand in seine Richtung. Ein Klick darauf wechselt zu ihm.
 
@@ -68,7 +70,7 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 
 Die Gartenauswahl hat zwei Seiten, Dorf und Alm. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png)
 
-Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt eine Blase am Bildrand zum nächsten. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
+Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt ein Grasbüschel mit goldenen Spitzen am Bildrand zum nächsten. Ein Klick darauf wählt das Schaf. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 
 ![Schaf, Ziege und ihre Gäste beim Abschlusspicknick](art/picknick.webp)
 
@@ -88,7 +90,7 @@ Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in
 
 Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Almwiese und Kuhweg sind als Garten 6 und 7 spielbar. Die Weiden 8 bis 10 warten noch auf ihre Spielregeln für Heuballen, Föhn und Glocke. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
 
-Die Blender-Skripte erzeugen jeweils die Quelldatei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
+Schaf, Ziege und Weidekuh haben in Blender eigene Formschlüssel für die beiden Schritte und zum Senken des Kopfs. Die Ziege zieht beim Sprung zusätzlich die Beine an. Die Blender-Skripte erzeugen die Quelldateien und die zugehörigen GLB-Exporte. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 
 Zu jeder Gartenkulisse gehören auch die unsichtbaren Spielmarkierungen, etwa `Schaf` und `Ziege` für die Startpunkte, `Luecke` für einen Mauerdurchgang sowie `Sprenger` für ein Wasserfeld und `Picknick` für die Decke. Blende in Blender die Overlays ein, um die Markierungen zu bearbeiten. Position, Skalierung und benutzerdefinierte Eigenschaften werden zusammen mit dem Garten als GLB exportiert. Diese Befehle übernehmen Änderungen aus den gespeicherten Blender-Dateien.
 
@@ -107,9 +109,10 @@ blender --background --python-exit-code 1 --python art/build_gardens.py
 blender --background --python-exit-code 1 --python art/build_picnic.py
 blender --background --python-exit-code 1 --python art/build_alm.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
+blender --background --python-exit-code 1 --python art/render_grass_icon.py
 ```
 
-`blender --background --python-exit-code 1 --python art/render_alm.py` nimmt die fünf Alm-Medaillons aus den exportierten Spielmodellen neu auf. `python art/test_alm.py` prüft ihre Weidemaße, Kuhwege, Bodenursprünge und den Tor-Durchgang der vier Figuren.
+`blender --background --python-exit-code 1 --python art/render_alm.py` nimmt die fünf Alm-Medaillons aus den exportierten Spielmodellen neu auf. `python art/test_alm.py` prüft Weidemaße, Kuhwege, Trittsteine, Tierposen, Bodenursprünge und den Tor-Durchgang der vier Figuren.
 
 Das Hauptmenü zeigt eine illustrierte Obstwiese und einen eigenen Schriftzug mit beiden Tieren. In Blender lässt er sich mit F12 neu rendern. Die fünf Medaillons auf der Dorfkarte zeigen Ausschnitte aus der Spielkamera. [Logo-Quelldatei](art/logo.blend) · [Menügrafiken](assets/ui)
 

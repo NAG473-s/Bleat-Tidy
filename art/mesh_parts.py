@@ -196,7 +196,7 @@ def export_model(group, path):
         copy.parent = None
         copy.matrix_world = Matrix.Identity(4)
         copy.data = original.data.copy()
-        copy.data.transform(transforms[original])
+        copy.data.transform(transforms[original], shape_keys=True)
         bpy.context.scene.collection.objects.link(copy)
         copy.select_set(True)
         copies.append(copy)
@@ -207,7 +207,7 @@ def export_model(group, path):
         merged = bpy.context.view_layer.objects.active
         merged.name = path.stem
         if not merged.matrix_world.is_identity:
-            merged.data.transform(merged.matrix_world.copy())
+            merged.data.transform(merged.matrix_world.copy(), shape_keys=True)
             merged.matrix_world = Matrix.Identity(4)
     for obj in group.objects:
         if obj.type == "EMPTY":
@@ -215,13 +215,13 @@ def export_model(group, path):
     animation = {}
     if clip := group.get("game_animation"):
         # A single scene clip drives all four independent walkers in Bevy.
-        animation = dict(
-            export_animation_mode="SCENE",
-            export_anim_scene_split_object=False,
-            export_frame_range=True,
-            export_nla_strips_merged_animation_name=clip,
-            export_anim_slide_to_zero=True,
-        )
+        animation = {
+            "export_animation_mode": "SCENE",
+            "export_anim_scene_split_object": False,
+            "export_frame_range": True,
+            "export_nla_strips_merged_animation_name": clip,
+            "export_anim_slide_to_zero": True,
+        }
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",

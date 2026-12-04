@@ -10,8 +10,9 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "art"))
-from meadow_plants import patch
+from animal_poses import pasture_poses
 from garden_details import canopy, dress
+from meadow_plants import patch
 from mesh_parts import Part, export_model, prepare_model
 
 OUT = ROOT / "assets" / "models"
@@ -31,15 +32,20 @@ def collection(name):
 
 def animal(goat):
     group = collection("Ziege" if goat else "Schaf")
-    body = Part(group, "Fell und Beine")
+    body = Part(group, "Fell und Rumpf")
     head = Part(group, "Kopf und Ohren")
-    detail = Part(group, "Hörner und Glöckchen" if goat else "Wollflocken und Glöckchen")
+    detail = Part(group, "Halstuch und Fellzeichnung")
     fur, muzzle = ("d9995e", "b67548") if goat else ("f4e4c3", "454342")
     feet = "433c39" if goat else "51483e"
+    legs = []
     for x in (-0.32, 0.32):
         for y in (-0.45, 0.46):
-            body.limb((x, y, 0.17), (x * 0.95, y, 0.88), 0.083, 0.13, feet)
-            body.egg((x, y - 0.025, 0.115), (0.112, 0.14, 0.12), "332f2c", 8, 4)
+            end = "Front" if y < 0 else "Hind"
+            side = "left" if x < 0 else "right"
+            leg = Part(group, f"{end} {side} hoof")
+            leg.limb((x, y, 0.17), (x * 0.95, y, 0.88), 0.083, 0.13, feet)
+            leg.egg((x, y - 0.025, 0.115), (0.112, 0.14, 0.12), "332f2c", 8, 4)
+            legs.append((leg.finish(), (x * 0.95, y, 0.76)))
     body.egg((0, 0.03, 0.89), (0.48 if goat else 0.55, 0.77, 0.44 if goat else 0.53), fur, 14, 7)
     if goat:
         body.egg((0, -0.37, 1.08), (0.39, 0.34, 0.47), "e9bb80", 12, 6)
@@ -88,7 +94,7 @@ def animal(goat):
                 (s * 0.28, 0.01, 2.245),
             ]
             for j in range(3):
-                detail.limb(
+                head.limb(
                     points[j],
                     points[j + 1],
                     [0.12, 0.094, 0.055][j],
@@ -97,7 +103,7 @@ def animal(goat):
                     9,
                 )
     if goat:
-        detail.limb((0, -0.94, 1.18), (0, -0.86, 0.87), 0.12, 0.018, "f0d7a2", 9)
+        head.limb((0, -0.94, 1.18), (0, -0.86, 0.87), 0.12, 0.018, "f0d7a2", 9)
     else:
         for x, y, z, r in [
             (-0.22, -0.61, 1.52, 0.17),
@@ -105,7 +111,7 @@ def animal(goat):
             (0.23, -0.60, 1.51, 0.16),
             (0, -0.81, 1.49, 0.14),
         ]:
-            detail.egg((x, y, z), (r, r * 0.91, r * 0.9), "f8edd4", 10, 5)
+            head.egg((x, y, z), (r, r * 0.91, r * 0.9), "f8edd4", 10, 5)
     scarf = "3a7774" if goat else "b95848"
     detail.egg((0, -0.555, 1.08 if goat else 1.02), (0.345, 0.248, 0.14), scarf, 12, 4)
     detail.limb((0.13, -0.749, 1.05), (0.19, -0.81, 0.81), 0.106, 0.02, scarf, 5)
@@ -127,7 +133,7 @@ def animal(goat):
         face = tuple(a + k for k in (0, 1, 2, 3, 4, 5, 6))
         detail.face(face if side > 0 else face[::-1], scarf)
         detail.limb(ribbon[3], ribbon[4], 0.012, 0.012, "f8dc98", 5)
-        detail.limb(
+        head.limb(
             (side * 0.17, -0.87, face_z + 0.22),
             (side * 0.29, -0.80, face_z + 0.21),
             0.029,
@@ -139,7 +145,7 @@ def animal(goat):
             for j in range(3):
                 y, z = -0.48 + j * 0.055, 1.82 + j * 0.085
                 x = side * (0.21 + j * 0.012)
-                detail.limb(
+                head.limb(
                     (x, y, z), (x, y + 0.012, z + 0.025), 0.113 - j * 0.013, 0.111 - j * 0.013, "c5a67c", 8
                 )
         else:
@@ -148,8 +154,9 @@ def animal(goat):
                 x = (0.17 + 0.077 * math.sin(1.6 * j)) * side
                 z = 1.31 - 0.16 * (y / 0.7) ** 2
                 detail.egg((x, y, z), (0.20, 0.17, 0.13), ["fff0cd", "e6d3ad", "f3e1bd"][j % 3], 9, 4, j)
-    for p in (body, head, detail):
-        p.finish()
+    body.finish()
+    detail.finish()
+    pasture_poses(group, legs, head.finish(), (0, -0.33, 0.91 if goat else 0.86), jumper=goat)
     return group
 
 

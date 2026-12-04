@@ -475,39 +475,75 @@ def scrub(group):
     p.finish().scale = (1.23, 1.23, 1)
 
 
-def alpine_sward(group, tall=False):
-    """Blue fescue, bentgrass and seed panicles sized to the game's one-metre mowing cells."""
+def mantle_rosette(p, x, y, angle, rng):
+    """Pleated, fan-shaped lady's mantle leaves, low enough to sit among the grass."""
+    for leaf in range(4):
+        turn = angle + leaf * 2.4
+        reach = rng.uniform(0.06, 0.11)
+        root = (x + reach * math.cos(turn), y + reach * math.sin(turn), rng.uniform(0.08, 0.14))
+        p.limb((x, y, 0.01), root, 0.008, 0.006, "527748", 4)
+        radius = rng.uniform(0.12, 0.16)
+        centre = len(p.vertices)
+        p.vertices.append(root)
+        for k in range(15):
+            direction = turn + (k - 7) * 0.244
+            lobe = radius * (1 if k % 2 else 0.83) * (1 - 0.16 * abs(k - 7) / 7)
+            p.vertices.append(
+                (
+                    root[0] + lobe * math.cos(direction),
+                    root[1] + lobe * math.sin(direction),
+                    root[2] + radius * (0.32 if k % 2 else 0.15),
+                )
+            )
+        for k in range(14):
+            p.face((centre, centre + k + 1, centre + k + 2), "89a868" if k % 2 else "648b59")
+
+
+def alpine_sward(group, kind):
+    """Four swards for one-metre mowing cells. Flower beds use separate meshes."""
     from meadow_plants import blade as grass_blade
 
-    p = Part(group, "Alpine bentgrass and oat panicles" if tall else "Blue fescue and mountain bentgrass")
-    rng = random.Random(855 if tall else 704)
+    tall = kind == "alm_grass_tall"
+    matgrass = kind == "alm_matgrass"
+    mantle = kind == "alm_mantle"
+    rng = random.Random(
+        {"alm_grass": 704, "alm_matgrass": 292, "alm_mantle": 930, "alm_grass_tall": 855}[kind]
+    )
+    p = Part(group, group.name)
     palette = [
-        ("517f67", "70a079", "aac384"),
-        ("638b69", "81ac78", "bbce8d"),
-        ("497660", "66957a", "a2bd82"),
-        ("63865c", "81a570", "b2bf80"),
+        ("3b6956", "5a8769", "8cae77"),
+        ("507557", "739868", "a6ba7c"),
+        ("477769", "649785", "96b584"),
+        ("597653", "7c985e", "b2b97a"),
     ]
-    for i in range(10):
+    if matgrass:
+        palette = [("4b7056", "708955", "a3ae71"), ("4f7055", "829558", "b7b878")]
+    roots = 9 if tall else 7
+    for i in range(roots):
         a = i * 2.39996
-        r = 0.44 * math.sqrt((i + 0.3) / 10)
-        x, y = r * math.cos(a) + rng.uniform(-0.041, 0.041), r * math.sin(a) + rng.uniform(-0.041, 0.041)
-        count = rng.randrange(4, 8)
-        height = rng.uniform(0.15, 0.31) if not tall else rng.uniform(0.32, 0.54)
+        r = 0.45 * math.sqrt((i + 0.3) / roots)
+        x, y = r * math.cos(a) + rng.uniform(-0.04, 0.04), r * math.sin(a) + rng.uniform(-0.04, 0.04)
+        if mantle and i in (0, 4):
+            mantle_rosette(p, x, y, a, rng)
+            continue
+        count = rng.randrange(4, 7)
+        height = rng.uniform(0.39, 0.58) if tall else rng.uniform(0.17, 0.34)
         for k in range(count):
             angle = a + k * math.tau / count + rng.uniform(-0.29, 0.29)
-            w = rng.uniform(0.010, 0.022)
+            reach = rng.uniform(0.07, 0.17) if matgrass else rng.uniform(0.13, 0.28)
+            width = rng.uniform(0.022, 0.036) if matgrass else rng.uniform(0.030, 0.048)
             grass_blade(
                 p,
                 x + rng.uniform(-0.035, 0.035),
                 y + rng.uniform(-0.035, 0.035),
                 angle,
-                rng.uniform(0.12, 0.29),
+                reach,
                 height * rng.uniform(0.75, 1.18),
-                w,
+                width,
                 rng.choice(palette),
                 False,
             )
-        if i not in ((1, 4, 7, 9) if tall else (4,)):
+        if i not in ((1, 3, 5, 8) if tall else (4,)):
             continue
         h = height * (1.46 if tall else 1.10)
         dirx, diry = math.cos(a), math.sin(a)

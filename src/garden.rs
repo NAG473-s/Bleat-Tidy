@@ -2,6 +2,7 @@ use crate::level::{CowPath, Level, WeedKind, levels};
 use bevy::prelude::*;
 
 const JUMP_TIME: f32 = 0.76;
+pub const JUMP_HEIGHT: f32 = 1.14;
 /// The goat clears a low wall while higher than this.
 const JUMP_CLEAR: f32 = 0.46;
 /// Grass keeps this far from wall stones.
@@ -17,9 +18,6 @@ const SPRINKLER_WARNING: f32 = 1.;
 pub const CLEAN_PERCENT: usize = 95;
 /// From this share mown on, the last tufts show where they are.
 pub const LEFTOVER_PERCENT: usize = 90;
-/// How much bigger a cow is drawn than its model, to stand taller than the sheep. The sizes
-/// below are for a cow of this size, about 2.7 m long.
-pub const COW_SCALE: f32 = 1.45;
 /// A cow and an animal touch at this distance between their middles.
 const COW_REACH: f32 = 1.35;
 /// Cows keep this far apart.
@@ -91,7 +89,7 @@ impl Animal {
         (std::f32::consts::PI * self.jump_left / JUMP_TIME)
             .sin()
             .max(0.)
-            * 1.14
+            * JUMP_HEIGHT
     }
 }
 
@@ -213,7 +211,7 @@ impl Default for Garden {
 pub struct Harvest {
     pub grass: Option<Vec2>,
     pub flower: Option<Vec2>,
-    pub weed: Option<Vec2>,
+    pub weed: Option<(Vec2, WeedKind)>,
     /// A cow that just took fright.
     pub moo: Option<Vec2>,
     pub won: bool,
@@ -775,7 +773,7 @@ impl Garden {
             self.weeds[i] = (self.weeds[i] - dt / level.weeds[i].chew).max(0.);
             goat.nibble = 0.15;
             if self.weeds[i] <= 0. {
-                harvest.weed = Some(level.weeds[i].spot.pos);
+                harvest.weed = Some((level.weeds[i].spot.pos, level.weeds[i].kind));
             }
         }
         // Mowing every last blade ends the garden by itself.
@@ -900,11 +898,16 @@ mod tests {
         }
         // One lap of 14 m takes under 13 s at a walk, plus a rest at each corner.
         assert_eq!(visited[..5], [0, 1, 2, 3, 0]);
-        // In the Kuhweg one waypoint lies in the hut; the cow leaves it out.
+        // Every exported stop of the second cow in the Kuhweg is usable.
         let kuhweg = levels().iter().position(|l| l.cows.len() == 3).unwrap();
         let g = Garden::new(kuhweg);
         assert_eq!(g.level().cows[1].round.len(), 5);
-        assert_eq!(g.cows[1].round.len(), 4);
+        assert_eq!(g.cows[1].round, g.level().cows[1].round);
+        let route = &g.cows[1].round;
+        for (&from, &to) in route.iter().zip(route.iter().cycle().skip(1)) {
+            let steps = (from.distance(to) / 0.1).ceil() as usize;
+            assert!((0..=steps).all(|n| g.cow_fits(from.lerp(to, n as f32 / steps as f32))));
+        }
         // The walking cows fit at every stop; the third stands with its nose at the trough.
         assert!(
             g.cows[..2]

@@ -564,7 +564,7 @@ mod tests {
         assert_eq!(rounds, vec![4, 5, 0]);
         // Waypoints are children: their place is relative to the cow.
         assert!(layout.cows[0].round[0].distance(Vec2::new(-2.2, -6.4)) < 1e-3);
-        assert!(layout.cows[1].round[4].distance(Vec2::new(10.1, 5.9)) < 1e-3);
+        assert!(layout.cows[1].round[4].distance(Vec2::new(8.05, 5.55)) < 1e-3);
         // The cow at the trough looks along +x.
         assert!(layout.cows[2].facing.distance(Vec2::X) < 1e-3);
     }

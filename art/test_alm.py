@@ -1,4 +1,4 @@
-"""Check exported pasture markers, ground pivots and the parade clip with stock Python."""
+"""Check the exported pastures, model poses and parade clip with stock Python."""
 
 import json
 import math
@@ -17,7 +17,7 @@ def glb(name):
     return json.loads(data[20 : 20 + size]), memoryview(data)[28 + size :]
 
 
-def animation_values(doc, data, index, width):
+def float_vectors(doc, data, index, width):
     accessor = doc["accessors"][index]
     view = doc["bufferViews"][accessor["bufferView"]]
     offset = view.get("byteOffset", 0) + accessor.get("byteOffset", 0)
@@ -67,6 +67,59 @@ class AlpineExport(unittest.TestCase):
                 ]:
                     self.assertEqual(name in kinds, bool(present))
 
+    def test_only_narrow_crossings_have_pale_stepping_stones(self):
+        for meadow in (m for m in MEADOWS if m.river):
+            with self.subTest(meadow=meadow.file):
+                doc, data = glb(meadow.file)
+                prim = doc["meshes"][0]["primitives"][0]
+                points = float_vectors(doc, data, prim["attributes"]["POSITION"], 3)
+                paint = float_vectors(doc, data, prim["attributes"]["COLOR_0"], 3)
+                # The quartz on the flat tops distinguishes ford stones from ripples and the bridge.
+                pale = [
+                    p for p, (r, g, b) in zip(points, paint) if r > 0.80 and g > 0.80 and 0.66 < b < 0.72
+                ]
+                for node in doc["nodes"]:
+                    if node["name"].split(".")[0] != "Bach":
+                        continue
+                    cx, _, cz = node.get("translation", [0, 0, 0])
+                    width, _, length = node["scale"]
+                    stones = [
+                        (x - cx, y)
+                        for x, y, z in pale
+                        if abs(z - cz) < length and abs(x - cx) < width + 0.65
+                    ]
+                    if not node["extras"]["springbar"]:
+                        self.assertFalse(stones, node["name"])
+                        continue
+                    for side in (-1, 1):
+                        self.assertTrue(
+                            any(
+                                width - 0.10 < side * x < width + 0.55 and 0.14 < y < 0.21
+                                for x, y in stones
+                            )
+                        )
+                        self.assertTrue(any(0 < side * x < width and 0.06 < y < 0.11 for x, y in stones))
+
+    def test_pasture_animals_export_the_bevy_pose_order(self):
+        for name in ("sheep", "goat", "cow"):
+            with self.subTest(asset=name):
+                doc, _ = glb(name)
+                (mesh,) = doc["meshes"]
+                (prim,) = mesh["primitives"]
+                keys = ["Left stride", "Right stride", "Graze"]
+                if name == "goat":
+                    keys.append("Gather legs")
+                self.assertEqual(mesh["extras"]["targetNames"], keys)
+                self.assertEqual(mesh["weights"], [0] * len(keys))
+                poses = [doc["accessors"][target["POSITION"]] for target in prim["targets"]]
+                self.assertEqual(len(poses), len(keys))
+                for foot in poses[:2]:
+                    self.assertLess(foot["min"][2], -0.15)
+                    self.assertGreater(foot["max"][2], 0.15)
+                self.assertLess(poses[2]["min"][1], -0.4)  # The head reaches down to the plants.
+                if name == "goat":
+                    self.assertGreater(poses[3]["max"][1], 0.20)  # Hooves lift towards the belly.
+
     def test_cow_routes_are_local_children(self):
         for meadow in MEADOWS:
             doc, _ = glb(meadow.file)
@@ -98,7 +151,7 @@ class AlpineExport(unittest.TestCase):
     def test_static_exports_preserve_the_ground_pivots(self):
         # Joining editable parts in another Blender scene must bake their evaluated transforms.
         for name, (low, high) in {
-            "cow": (1.40, 1.66),
+            "cow": (2.12, 2.35),
             "cow_festive": (1.40, 1.68),
             "hay_bale": (1.05, 1.16),
             "gentian_blue": (0.30, 0.39),
@@ -116,7 +169,8 @@ class AlpineExport(unittest.TestCase):
                 self.assertLess(abs(bottom[1]), 0.025)
                 self.assertTrue(low < top[1] < high)
                 if name.startswith("cow"):
-                    self.assertTrue(1.8 < top[2] - bottom[2] < 2.2)
+                    expected_length = 2.70 if name == "cow" else 1.86
+                    self.assertAlmostEqual(top[2] - bottom[2], expected_length, delta=0.06)
                     self.assertGreater(top[2], 0.95)
                 if name == "scrub":
                     self.assertTrue(0.88 < top[0] - bottom[0] < 1.13)
@@ -134,8 +188,8 @@ class AlpineExport(unittest.TestCase):
             if not order or channel["target"]["path"] != "translation":
                 continue
             sampler = clip["samplers"][channel["sampler"]]
-            xyz = animation_values(doc, data, sampler["output"], 3)
-            ts = animation_values(doc, data, sampler["input"], 1)
+            xyz = float_vectors(doc, data, sampler["output"], 3)
+            ts = float_vectors(doc, data, sampler["input"], 1)
             self.assertLess(xyz[0][2], 0)
             self.assertGreater(xyz[-1][2], 0)
             crossings[order] = next(t[0] for t, p in zip(ts, xyz) if p[2] >= 0)

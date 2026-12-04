@@ -17,7 +17,7 @@ from mesh_parts import linear
 MODELS = ART.parent / "assets" / "models"
 CARDS = [
     ((0, 0, 0.24), (2.8, -13, 13.2), 11.1),
-    ((-0.20, 0.15, 0.57), (5.5, -12.5, 9), 9.3),
+    ((-0.35, 0.15, 0.65), (5.5, -12.5, 9), 10.8),
     ((5.22, 0.62, 0.39), (8, -12, 10.6), 10.0),
     ((1.1, 1.35, 1.12), (4.5, -13, 10.9), 10.7),
     ((14.60, -8.50, 1.18), (5, -13, 9.3), 12.2),
@@ -108,7 +108,9 @@ def dress(file, number):
                 continue
             if any(abs(x - cx) < rx + 0.15 and abs(z - cz) < rz + 0.15 for cx, cz, rx, rz, _ in rectangles):
                 continue
-            kind = "alm_grass"
+            kind = ("alm_grass", "alm_matgrass", "alm_mantle")[
+                (col * 5 + row * 7 + row // 2 + col // 3) % 3
+            ]
             if any(abs(x - cx) < rx and abs(z - cz) < rz for cx, cz, rx, rz, _ in tall):
                 kind = "alm_grass_tall"
             stage.place(kind, x, z, rng.uniform(0.85, 1.13), rng.uniform(0, math.tau))

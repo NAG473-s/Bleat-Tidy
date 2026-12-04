@@ -126,9 +126,6 @@ pub struct EdgePointer(Pointee);
 #[derive(Component)]
 pub struct PointerArrow(Pointee);
 
-/// The grass pointer's picture, on order in zeichnen.md. Until then it says "Gras".
-const GRASS_ICON: &str = "ui/last_grass.png";
-
 /// Size of the edge pointer's bubble.
 const POINTER: f32 = 56.;
 /// Height of the bars above and below the garden, with their gap to the window edge.
@@ -301,15 +298,12 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
     });
 }
 
-fn edge_pointer(commands: &mut Commands, assets: &AssetServer, fonts: &Typefaces, to: Pointee) {
+fn edge_pointer(commands: &mut Commands, assets: &AssetServer, to: Pointee) {
     // The grass is the sheep's job, so its pointer selects the sheep.
     let (action, picture) = match to {
-        Pointee::Animal(Kind::Sheep) => (Action::Sheep, Some("portraits/sheep.png")),
-        Pointee::Animal(Kind::Goat) => (Action::Goat, Some("portraits/goat.png")),
-        Pointee::Grass => (
-            Action::Sheep,
-            crate::map::delivered(GRASS_ICON).then_some(GRASS_ICON),
-        ),
+        Pointee::Animal(Kind::Sheep) => (Action::Sheep, "portraits/sheep.png"),
+        Pointee::Animal(Kind::Goat) => (Action::Goat, "portraits/goat.png"),
+        Pointee::Grass => (Action::Sheep, "ui/last_grass.png"),
     };
     let fill = Node {
         position_type: PositionType::Absolute,
@@ -362,21 +356,14 @@ fn edge_pointer(commands: &mut Commands, assets: &AssetServer, fonts: &Typefaces
                 BorderColor::all(CLAY),
                 paper_shadow(),
             ))
-            .with_children(|p| match picture {
-                Some(picture) => {
-                    p.spawn((
-                        ImageNode::new(assets.load(picture)),
-                        Node {
-                            width: px(44),
-                            height: px(44),
-                            ..default()
-                        },
-                    ));
-                }
-                None => {
-                    p.spawn(text_label("Gras", &fonts.title, 16., INK));
-                }
-            });
+            .with_child((
+                ImageNode::new(assets.load(picture)),
+                Node {
+                    width: px(44),
+                    height: px(44),
+                    ..default()
+                },
+            ));
         });
 }
 
@@ -397,7 +384,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
         Pointee::Animal(Kind::Goat),
         Pointee::Grass,
     ] {
-        edge_pointer(&mut commands, &assets, &fonts, to);
+        edge_pointer(&mut commands, &assets, to);
     }
     commands
         .spawn((
