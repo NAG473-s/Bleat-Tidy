@@ -6,7 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Derzeit sind alle Zeichenaufträge geliefert. Im Spielmenü stehen die fünf Dorfgärten zur Auswahl. Die Spielregeln und die Freischaltung der Alm sind in der [Weltplanung](planung-alm.md) beschrieben.
+Derzeit sind alle Zeichenaufträge geliefert. Im Spiel sind die fünf Dorfgärten und die Almwiese eingebaut. Die Spielregeln und die Freischaltung der Alm sind in der [Weltplanung](planung-alm.md) beschrieben.
 
 ## Erledigt
 

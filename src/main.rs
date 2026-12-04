@@ -46,6 +46,7 @@ fn main() {
         .init_resource::<hud::Clicked>()
         .init_resource::<prompts::Device>()
         .init_resource::<meadow::Celebration>()
+        .init_resource::<meadow::CameraRig>()
         .add_plugins(
             DefaultPlugins
                 .set(AssetPlugin {
@@ -84,12 +85,14 @@ fn main() {
                 meadow::celebrate,
                 meadow::stripes,
                 meadow::animate,
+                meadow::follow_camera,
                 (
                     meadow::picnic_camera,
                     meadow::welcome_guests,
                     meadow::spray_jets,
                 ),
                 hud::refresh,
+                hud::edge_pointers,
                 hud::overlay_focus,
             )
                 .chain(),
@@ -402,11 +405,13 @@ fn point_to_walk(
     let Some(distance) = ray.intersect_plane(Vec3::ZERO, InfinitePlane3d::new(Vec3::Y)) else {
         return;
     };
-    let hit = ray.get_point(distance);
-    if hit.x.abs() > 10.1 || hit.z.abs() > 5.85 {
+    let hit = Vec2::new(ray.get_point(distance).x, ray.get_point(distance).z);
+    // A click just past the fence still counts, further out it doesn't.
+    let half = garden.level().half;
+    if hit.abs().cmpgt(half + 0.4).any() {
         return;
     }
-    let target = Vec2::new(hit.x, hit.z).clamp(Vec2::new(-9.65, -5.43), Vec2::new(9.65, 5.43));
+    let target = hit.clamp(-half + 0.03, half - 0.03);
     order.animal = Some(garden.active);
     order.points = garden.route_to(garden.active, target);
     if garden.active == Kind::Sheep {

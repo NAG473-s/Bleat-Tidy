@@ -21,7 +21,8 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 | Laufen | WASD, Pfeiltasten, linker Stick, ein Ziel anklicken oder die Maustaste gedrückt halten, dann läuft das Tier dem Zeiger nach | Schaf mit WASD oder Gamepad 1, Ziege mit Pfeiltasten oder Gamepad 2 |
 | Tier wechseln | Tab, 1 für das Schaf, 2 für die Ziege, oder Porträt anklicken | Jede Person spielt ein Tier |
 | Bahn halten oder stoppen | Leertaste als Schaf | Leertaste |
-| Über die niedrige Mauer springen | Leertaste als Ziege | Rechte Strg-Taste |
+| Über die niedrige Mauer oder schmale Bachstellen springen | Leertaste als Ziege | Rechte Strg-Taste |
+| Ganze Weide zeigen (Alm) | Q gedrückt halten | Q gedrückt halten |
 | Spielmodus wechseln | F2 oder Schaltfläche oben rechts | F2 oder Schaltfläche oben rechts |
 | Pause, Ton umschalten | Esc oder P, M für Ton | Dieselben Tasten |
 
@@ -34,10 +35,12 @@ Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und akt
 | Laufen | Linker Stick oder Steuerkreuz, halb gedrückt läuft das Tier langsamer |
 | Bahn halten oder springen | A |
 | Tier wechseln | X |
+| Ganze Weide zeigen (Alm) | LB gedrückt halten |
 | Garten abschließen, wenn der Auftrag erfüllt ist | Y |
 | Pause | Start |
 | Koop ein- oder ausschalten | Select |
 | In Menüs und Pause | Stick oder Steuerkreuz wählt, A bestätigt, B geht zurück |
+| Gartenauswahl umblättern | LB und RB |
 
 Im Koop steuert Gamepad 1 das Schaf und Gamepad 2 die Ziege. Mit nur einem Gamepad übernimmt es die Ziege, das Schaf bleibt auf WASD. Online steuert das Gamepad das eigene Tier. Die Tastensymbole im Spiel zeigen Tastatur oder Gamepad, je nachdem, was zuletzt benutzt wurde. Sie stammen aus Kenneys „Input Prompts“ (CC0).
 
@@ -45,7 +48,9 @@ Beim Start und beim Wechsel in einen neuen Garten zeigt ein Ladebildschirm die i
 
 Zwischen den Halmen wächst Klee. Im Schlosspark erkennst du hohes Gras an den goldenen Ähren. Beim ersten Biss wird es kurz, beim zweiten bleiben Stoppeln stehen. An den hellen und dunklen Bahnen siehst du, in welche Richtung das Schaf gemäht hat.
 
-Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am Picknickkorb. Im Garten begleitet eine gezupfte Melodie mit Streichern und Glockenspiel das Mähen. In den Menüs und in der Pause hörst du eine leisere Fassung. In den Einstellungen regelst du Musik und Effekte getrennt. **Ton** oben rechts schaltet beides stumm. [Gartenmusik](assets/audio/music.wav) · [Menüfassung](assets/audio/music_menu.wav)
+Die Almweiden sind größer als der Bildschirm. Die Kamera folgt dem gewählten Tier und hält am Zaun an, im Koop behält sie beide im Bild. Mit Q oder LB gedrückt siehst du die ganze Weide. Ist das andere Tier außer Sicht, zeigt sein Porträt am Bildrand in seine Richtung. Ein Klick darauf wechselt zu ihm.
+
+Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am Picknickkorb. Im Garten begleitet eine gezupfte Melodie mit Streichern und Glockenspiel das Mähen, auf der Alm ein Walzer, unter dem der Bach rauscht. In den Menüs und in der Pause hörst du eine leisere Fassung. In den Einstellungen regelst du Musik und Effekte getrennt. **Ton** oben rechts schaltet beides stumm. [Gartenmusik](assets/audio/music.wav) · [Menüfassung](assets/audio/music_menu.wav)
 
 ## Gärten und Sterne
 
@@ -56,10 +61,11 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 | 3 Der Schrebergarten | Disteln, an denen das Schaf nicht vorbeikommt, bis die Ziege sie frisst |
 | 4 Der Schlosspark | Hohes Gras, über das das Schaf zweimal muss |
 | 5 Der Vorgarten | Rasensprenger, vor denen das Schaf flieht, solange sie laufen |
+| 6 Die Almwiese | Ein Bach, über den das Schaf nur auf dem Steg kommt. Latschen versperren ihn, die Ziege springt an schmalen Stellen hinüber |
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
-Auf der illustrierten Dorfkarte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png)
+Die Gartenauswahl hat zwei Seiten, Dorf und Alm. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png)
 
 Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 
@@ -79,7 +85,7 @@ Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Re
 
 Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in der ersten Blender-Datei. Die zweite enthält die vier weiteren Gärten, die Wiesenpflanzen vom Klee bis zu den Stoppeln, den Distelbusch, den Sprenger mit seinen Wasserbögen und den Hintergrund. In der dritten Datei liegen Picknickdecke und Gäste. Über das Szenenmenü oben rechts lässt sich jedes neue Modell einzeln öffnen. [Obstwiese.blend](art/Obstwiese.blend) · [Gaerten.blend](art/Gaerten.blend) · [Picknick.blend](art/Picknick.blend)
 
-Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Die Alm ist als Grafik- und Tonpaket fertig. Die Gartenauswahl im Spiel enthält derzeit die fünf Dorfgärten. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
+Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Die Almwiese ist als Garten 6 spielbar. Die Weiden 7 bis 10 warten noch auf ihre Spielregeln für Kühe, Heuballen, Föhn und Glocke. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
 
 Die Blender-Skripte erzeugen jeweils die Quelldatei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 

@@ -1,14 +1,19 @@
-//! The garden map: the gardens as stops along a winding path. The sheep stands at the next
-//! garden to play; the strip below tells about the garden that is pointed at or focused.
+//! The garden map: the gardens as stops along a winding path, one page per world. The sheep
+//! stands at the next garden to play; the strip below tells about the garden that is pointed at
+//! or focused.
 
 use crate::{
-    hud::{Action, CLAY, INK, LINE, MUTED, PAPER, StarIcons, button, column, text_label},
-    level::levels,
+    hud::{
+        Action, CLAY, Chosen, INK, LINE, MUTED, PAPER, StarIcons, button, button_node, column,
+        text_label,
+    },
+    level::{World, levels},
     menu::{Fonts, Screen, backdrop, hints, menu_button},
     progress::Progress,
     prompts::{Glyph, prompt},
 };
 use bevy::{
+    asset::io::file::FileAssetReader,
     input_focus::{AutoFocus, InputFocus},
     picking::hover::Hovered,
     prelude::*,
@@ -17,8 +22,8 @@ use bevy::{
 
 /// The map's drawing area in logical pixels. The illustration should be twice this size.
 pub const MAP_SIZE: Vec2 = Vec2::new(972., 400.);
-/// Where the gardens lie on the map, as a share of its width and height. The illustration
-/// puts its five garden spots here.
+/// Where the gardens lie on the map, as a share of its width and height. The illustrations
+/// of both worlds put their five garden spots here.
 const SPOTS: [(f32, f32); 5] = [
     (0.11, 0.70),
     (0.30, 0.32),
@@ -29,7 +34,42 @@ const SPOTS: [(f32, f32); 5] = [
 const MEDALLION: f32 = 112.;
 /// Pixel size of the garden previews in assets/ui.
 const PREVIEW: Vec2 = Vec2::new(520., 200.);
-const ILLUSTRATION: &str = "ui/map.png";
+
+/// The world whose page the map shows.
+#[derive(Resource, Default, PartialEq)]
+pub struct MapPage(pub World);
+
+/// The map's drawing area. Its content is rebuilt when the page turns.
+#[derive(Component)]
+struct MapBody;
+
+/// The tab of a world's page above the map.
+#[derive(Component)]
+struct Tab(World);
+
+/// Is this file in the asset folder? Pictures still on order in zeichnen.md are left out
+/// instead of failing to load.
+fn delivered(path: &str) -> bool {
+    FileAssetReader::get_base_path()
+        .join("assets")
+        .join(path)
+        .exists()
+}
+
+/// A world's map illustration, if it has been delivered, and the ground colour under it.
+fn illustration(world: World) -> (Option<&'static str>, Color) {
+    let (path, ground) = match world {
+        World::Village => ("ui/map.png", Color::srgb(0.71, 0.80, 0.55)),
+        World::Alm => ("ui/map_alm.png", Color::srgb(0.68, 0.80, 0.70)),
+    };
+    (delivered(path).then_some(path), ground)
+}
+
+/// A garden's preview picture, if it has been delivered.
+fn preview(garden: usize) -> Option<String> {
+    let path = format!("ui/garden{}.png", garden + 1);
+    delivered(&path).then_some(path)
+}
 
 /// A garden's stop on the map.
 #[derive(Component)]
@@ -54,10 +94,13 @@ struct InfoImage;
 struct InfoStar(usize);
 
 pub fn install(app: &mut App) {
-    app.add_systems(OnEnter(Screen::Gardens), spawn)
+    app.init_resource::<MapPage>()
+        .add_systems(OnEnter(Screen::Gardens), spawn)
         .add_systems(
             Update,
-            (bob_marker, show_info).run_if(in_state(Screen::Gardens)),
+            (fill_map, bob_marker, show_info)
+                .chain()
+                .run_if(in_state(Screen::Gardens)),
         );
 }
 
@@ -115,13 +158,24 @@ fn spawn(
     fonts: Local<Fonts>,
     progress: Res<Progress>,
     stars: Res<StarIcons>,
+    mut page: ResMut<MapPage>,
 ) {
-    let count = levels().len();
-    let next = progress.next_garden();
+    // The map opens on the world of the next garden.
+    page.0 = World::of(progress.next_garden());
     let card = backdrop(&mut commands, Screen::Gardens, 1040.);
     commands.entity(card).with_children(|p| {
-        p.spawn(text_label("Gärten", &fonts.title, 40., INK));
-        let mut map = p.spawn((
+        p.spawn(Node {
+            width: px(MAP_SIZE.x),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            ..default()
+        })
+        .with_children(|p| {
+            p.spawn(text_label("Gärten", &fonts.title, 40., INK));
+            tabs(p, &fonts);
+        });
+        p.spawn((
+            MapBody,
             Node {
                 width: px(MAP_SIZE.x),
                 height: px(MAP_SIZE.y),
@@ -131,46 +185,8 @@ fn spawn(
                 flex_shrink: 0.,
                 ..default()
             },
-            BackgroundColor(Color::srgb(0.71, 0.80, 0.55)),
             BorderColor::all(LINE),
         ));
-        map.with_children(|p| {
-            p.spawn((
-                ImageNode::new(assets.load(ILLUSTRATION)),
-                at(MAP_SIZE / 2., MAP_SIZE),
-                Pickable::IGNORE,
-            ));
-            for i in 1..count {
-                let open = progress.unlocked(i);
-                for dot in path(spot(i - 1, count), spot(i, count)) {
-                    let color = if open { CLAY } else { PAPER.with_alpha(0.7) };
-                    p.spawn((
-                        round(dot, Vec2::splat(9.)),
-                        BackgroundColor(color),
-                        Pickable::IGNORE,
-                    ));
-                }
-            }
-            for (i, level) in levels().iter().enumerate() {
-                stop(
-                    p,
-                    &assets,
-                    &fonts,
-                    &stars,
-                    &progress,
-                    i,
-                    level.name,
-                    i == next,
-                );
-            }
-            let above = spot(next, count) - Vec2::new(0., MEDALLION * 0.5 + 30.);
-            p.spawn((
-                Marker,
-                ImageNode::new(assets.load("portraits/sheep.png")),
-                at(above, Vec2::splat(62.)),
-                Pickable::IGNORE,
-            ));
-        });
         info_strip(p, &assets, &fonts, &stars);
         p.spawn(Node {
             align_items: AlignItems::Center,
@@ -192,6 +208,114 @@ fn spawn(
     });
 }
 
+/// One tab per world. Mouse only, like the HUD bar: keys and bumpers turn the page.
+fn tabs(p: &mut ChildSpawnerCommands, fonts: &Fonts) {
+    p.spawn(Node {
+        align_items: AlignItems::Center,
+        column_gap: px(8),
+        ..default()
+    })
+    .with_children(|p| {
+        p.spawn(prompt(Glyph::PageLeft, 30.));
+        for world in World::ALL {
+            p.spawn((Tab(world), button(Action::World(world))))
+                .insert(Node {
+                    width: px(96),
+                    ..button_node()
+                })
+                .with_children(|p| {
+                    p.spawn(text_label(world.name(), &fonts.title, 19., INK));
+                });
+        }
+        p.spawn(prompt(Glyph::PageRight, 30.));
+    });
+}
+
+/// Draws the open page: illustration, path, stops and the sheep. Runs when the map opens and
+/// whenever the page turns.
+#[allow(clippy::too_many_arguments)]
+fn fill_map(
+    mut commands: Commands,
+    page: Res<MapPage>,
+    body: Single<(Entity, Ref<MapBody>)>,
+    tabs: Query<(Entity, &Tab, Has<Chosen>)>,
+    assets: Res<AssetServer>,
+    fonts: Local<Fonts>,
+    progress: Res<Progress>,
+    stars: Res<StarIcons>,
+) {
+    let (body, made) = *body;
+    if !page.is_changed() && !made.is_added() {
+        return;
+    }
+    for (entity, tab, chosen) in &tabs {
+        match (tab.0 == page.0, chosen) {
+            (true, false) => {
+                commands.entity(entity).insert(Chosen);
+            }
+            (false, true) => {
+                commands.entity(entity).remove::<Chosen>();
+            }
+            _ => {}
+        }
+    }
+    let gardens = page.0.gardens();
+    let count = gardens.len();
+    let next = progress.next_garden();
+    // The focus starts on the next garden, or on the first of this world.
+    let first = if gardens.contains(&next) {
+        next
+    } else {
+        gardens[0]
+    };
+    let (picture, ground) = illustration(page.0);
+    commands
+        .entity(body)
+        .despawn_children()
+        .insert(BackgroundColor(ground));
+    commands.entity(body).with_children(|p| {
+        if let Some(picture) = picture {
+            p.spawn((
+                ImageNode::new(assets.load(picture)),
+                at(MAP_SIZE / 2., MAP_SIZE),
+                Pickable::IGNORE,
+            ));
+        }
+        for (n, pair) in gardens.windows(2).enumerate() {
+            let open = progress.unlocked(pair[1]);
+            for dot in path(spot(n, count), spot(n + 1, count)) {
+                let color = if open { CLAY } else { PAPER.with_alpha(0.7) };
+                p.spawn((
+                    round(dot, Vec2::splat(9.)),
+                    BackgroundColor(color),
+                    Pickable::IGNORE,
+                ));
+            }
+        }
+        for (n, &i) in gardens.iter().enumerate() {
+            stop(
+                p,
+                &assets,
+                &fonts,
+                &stars,
+                &progress,
+                (i, spot(n, count)),
+                levels()[i].name,
+                i == first,
+            );
+        }
+        if let Some(n) = gardens.iter().position(|&i| i == next) {
+            let above = spot(n, count) - Vec2::new(0., MEDALLION * 0.5 + 30.);
+            p.spawn((
+                Marker,
+                ImageNode::new(assets.load("portraits/sheep.png")),
+                at(above, Vec2::splat(62.)),
+                Pickable::IGNORE,
+            ));
+        }
+    });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn stop(
     p: &mut ChildSpawnerCommands,
@@ -199,11 +323,10 @@ fn stop(
     fonts: &Fonts,
     stars: &StarIcons,
     progress: &Progress,
-    i: usize,
+    (i, center): (usize, Vec2),
     name: &str,
-    current: bool,
+    focused: bool,
 ) {
-    let center = spot(i, levels().len());
     let open = progress.unlocked(i);
     let mut medal = p.spawn((
         Stop(i),
@@ -222,20 +345,22 @@ fn stop(
         PREVIEW.x / 2. + PREVIEW.y / 2.,
         PREVIEW.y,
     );
-    medal.insert((
-        Node {
-            border: UiRect::all(px(4)),
-            border_radius: BorderRadius::MAX,
-            ..at(center, Vec2::splat(MEDALLION))
-        },
-        ImageNode {
-            image: assets.load(format!("ui/garden{}.png", i + 1)),
+    medal.insert(Node {
+        border: UiRect::all(px(4)),
+        border_radius: BorderRadius::MAX,
+        ..at(center, Vec2::splat(MEDALLION))
+    });
+    // Without its preview yet, the medallion is a plain disc.
+    match preview(i) {
+        Some(picture) => medal.insert(ImageNode {
+            image: assets.load(picture),
             color: tint,
             rect: Some(middle),
             ..default()
-        },
-    ));
-    if current {
+        }),
+        None => medal.insert(ImageNode::solid_color(tint.mix(&LINE, 0.6))),
+    };
+    if focused {
         medal.insert(AutoFocus);
     }
     // The number sits on the rim of the medallion.
@@ -317,7 +442,7 @@ fn info_strip(
     .with_children(|p| {
         p.spawn((
             InfoImage,
-            ImageNode::new(assets.load("ui/garden1.png")),
+            ImageNode::new(assets.load("ui/garden_cover.png")),
             Node {
                 width: px(234),
                 height: px(90),
@@ -424,11 +549,14 @@ fn show_info(
             Info::Action => if open { "Starten" } else { "Gesperrt" }.to_string(),
         };
     }
-    picture.image = assets.load(format!("ui/garden{}.png", garden + 1));
-    picture.color = if open {
+    let tint = if open {
         Color::WHITE
     } else {
         Color::srgb(0.55, 0.57, 0.5)
+    };
+    (picture.image, picture.color) = match preview(garden) {
+        Some(path) => (assets.load(path), tint),
+        None => (Handle::default(), tint.mix(&LINE, 0.6)),
     };
     for (slot, mut picture) in &mut star_slots {
         picture.image = stars.image(record.stars()[slot.0]).clone();
@@ -464,5 +592,23 @@ mod tests {
         }
         assert_eq!(clock(75.), "1:15");
         assert_eq!(clock(-3.), "0:00");
+    }
+
+    #[test]
+    fn each_world_has_its_own_page_of_gardens() {
+        // The worlds split the gardens in playing order, each fitting the five spots.
+        let all: Vec<usize> = World::ALL.iter().flat_map(|w| w.gardens()).collect();
+        assert_eq!(all, (0..levels().len()).collect::<Vec<_>>());
+        for world in World::ALL {
+            let count = world.gardens().len();
+            assert!((1..=SPOTS.len()).contains(&count), "{world:?}: {count}");
+            assert!(world.gardens().iter().all(|&i| World::of(i) == world));
+        }
+        assert_eq!(World::Village.beside(false), World::Village);
+        assert_eq!(World::Village.beside(true), World::Alm);
+        assert_eq!(World::Alm.beside(true), World::Alm);
+        // The village pictures are delivered.
+        assert!(illustration(World::Village).0.is_some());
+        assert!((0..5).all(|i| preview(i).is_some()));
     }
 }

@@ -1,7 +1,7 @@
 use crate::{
     Sounds,
     garden::{CellKind, Garden, Kind, Spray},
-    level::{Circle, HALF, Look, Rect, WeedKind},
+    level::{Circle, Look, Rect, WeedKind, World},
 };
 use bevy::{
     camera::ScalingMode,
@@ -66,6 +66,9 @@ pub struct WeedPiece {
 }
 #[derive(Component)]
 pub struct WetZone(usize);
+/// The scenery around the gardens of one world: the linen tabletop or the mountains.
+#[derive(Component)]
+pub struct Backdrop(World);
 #[derive(Component)]
 pub struct Clipping {
     velocity: Vec3,
@@ -88,11 +91,19 @@ pub struct Effects {
     confetti: Vec<Handle<StandardMaterial>>,
 }
 
+/// The plants of a world: lawn tufts, tall grass and the flowers in the beds.
+pub struct Flora {
+    grass: [Handle<Mesh>; 3],
+    tall: Handle<Mesh>,
+    blossoms: [Handle<Mesh>; 3],
+}
+
 /// Meshes and materials the gardens are built from.
 #[derive(Resource)]
 pub struct Kit {
     pigment: Handle<StandardMaterial>,
-    grass: [Handle<Mesh>; 3],
+    village: Flora,
+    alm: Flora,
     stubble: Handle<Mesh>,
     undergrowth: Handle<Mesh>,
     ground_paint: Handle<StandardMaterial>,
@@ -101,8 +112,8 @@ pub struct Kit {
     guests: [Handle<Mesh>; 3],
     jets: Handle<Mesh>,
     grass_paint: Handle<StandardMaterial>,
-    tall_grass: Handle<Mesh>,
     bramble: Handle<Mesh>,
+    scrub: Handle<Mesh>,
     cube: Handle<Mesh>,
     cylinder: Handle<Mesh>,
     sphere: Handle<Mesh>,
@@ -118,9 +129,18 @@ pub struct Kit {
     thistle: Handle<Mesh>,
     sprinkler: Handle<Mesh>,
     water: Handle<StandardMaterial>,
-    blossoms: [Handle<Mesh>; 3],
+    stream: Handle<StandardMaterial>,
     stripe_light: Handle<StandardMaterial>,
     stripe_dark: Handle<StandardMaterial>,
+}
+
+impl Kit {
+    fn flora(&self, world: World) -> &Flora {
+        match world {
+            World::Village => &self.village,
+            World::Alm => &self.alm,
+        }
+    }
 }
 
 fn matte(hex: u32) -> StandardMaterial {
@@ -138,7 +158,7 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    commands.insert_resource(ClearColor(Color::srgb_u8(180, 191, 160)));
+    commands.insert_resource(ClearColor(sky(World::Village)));
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb_u8(242, 246, 245),
         brightness: 325.,
@@ -173,13 +193,20 @@ pub fn setup(
             },
             ..OrthographicProjection::default_3d()
         }),
-        garden_camera(),
+        camera_view(Vec2::ZERO),
     ));
     let pigment: Handle<StandardMaterial> = assets.load("models/grass.glb#Material0/std");
     commands.spawn((
+        Backdrop(World::Village),
         Mesh3d(assets.load("models/tabletop.glb#Mesh0/Primitive0")),
         MeshMaterial3d(pigment.clone()),
         Transform::from_xyz(0., -1.10, 0.),
+    ));
+    commands.spawn((
+        Backdrop(World::Alm),
+        Mesh3d(assets.load("models/alm_kulisse.glb#Mesh0/Primitive0")),
+        MeshMaterial3d(pigment.clone()),
+        Visibility::Hidden,
     ));
     let ring = meshes.add(Torus::new(0.78, 0.825));
     let shade = meshes.add(Cylinder::new(0.59, 0.016));
@@ -222,8 +249,19 @@ pub fn setup(
     });
     commands.insert_resource(Kit {
         pigment,
-        grass: ["grass", "grass_fine", "grass_clover"]
-            .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+        village: Flora {
+            grass: ["grass", "grass_fine", "grass_clover"]
+                .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+            tall: assets.load("models/tall_grass.glb#Mesh0/Primitive0"),
+            blossoms: ["flower_pink", "flower_yellow", "flower_white"]
+                .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+        },
+        alm: Flora {
+            grass: [(); 3].map(|_| assets.load("models/alm_grass.glb#Mesh0/Primitive0")),
+            tall: assets.load("models/alm_grass_tall.glb#Mesh0/Primitive0"),
+            blossoms: ["gentian_blue", "gentian_violet", "edelweiss"]
+                .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+        },
         undergrowth: assets.load("models/undergrowth.glb#Mesh0/Primitive0"),
         ground_paint: materials.add(StandardMaterial {
             alpha_mode: AlphaMode::Blend,
@@ -240,8 +278,8 @@ pub fn setup(
             cull_mode: None,
             ..default()
         }),
-        tall_grass: assets.load("models/tall_grass.glb#Mesh0/Primitive0"),
         bramble: assets.load("models/bramble.glb#Mesh0/Primitive0"),
+        scrub: assets.load("models/scrub.glb#Mesh0/Primitive0"),
         cube: meshes.add(Cuboid::new(1., 1., 1.)),
         cylinder: meshes.add(Cylinder::new(0.5, 1.)),
         sphere: meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),
@@ -256,17 +294,13 @@ pub fn setup(
         gnome: materials.add(matte(0xc4553a)),
         thistle: assets.load("models/thistle.glb#Mesh0/Primitive0"),
         sprinkler: assets.load("models/sprinkler.glb#Mesh0/Primitive0"),
+        stream: materials.add(matte(0x7fb3d5)),
         water: materials.add(StandardMaterial {
             base_color: Color::srgba(0.34, 0.72, 0.76, 0.24),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             ..default()
         }),
-        blossoms: [
-            assets.load("models/flower_pink.glb#Mesh0/Primitive0"),
-            assets.load("models/flower_yellow.glb#Mesh0/Primitive0"),
-            assets.load("models/flower_white.glb#Mesh0/Primitive0"),
-        ],
         // A thin veil over the lawn, so the stripes work on every garden's green.
         stripe_light: materials.add(StandardMaterial {
             base_color: Color::srgba(0.96, 0.94, 0.62, 0.21),
@@ -320,12 +354,21 @@ fn disc(kit: &Kit, paint: &Handle<StandardMaterial>, c: Circle, y: f32) -> impl 
 }
 
 /// Rebuilds the scene whenever another garden is loaded, also on the guest of an online game.
+/// The colour around the garden: village haze, or the Alm sky (`sky_srgb` of the Alm models).
+fn sky(world: World) -> Color {
+    match world {
+        World::Village => Color::srgb_u8(180, 191, 160),
+        World::Alm => Color::srgb_u8(0xbb, 0xd9, 0xe0),
+    }
+}
+
 pub fn build_level(
     mut commands: Commands,
     assets: Res<AssetServer>,
     garden: Res<Garden>,
     kit: Res<Kit>,
     old: Query<Entity, With<LevelPiece>>,
+    mut backdrops: Query<(&Backdrop, &mut Visibility)>,
     mut built: Local<Option<usize>>,
 ) {
     if *built == Some(garden.level) {
@@ -336,6 +379,15 @@ pub fn build_level(
         commands.entity(entity).despawn();
     }
     let level = garden.level();
+    commands.insert_resource(ClearColor(sky(level.world)));
+    for (backdrop, mut visible) in &mut backdrops {
+        visible.set_if_neq(if backdrop.0 == level.world {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    let flora = kit.flora(level.world);
     match level.look {
         Look::Model(path) => {
             commands.spawn((
@@ -360,6 +412,7 @@ pub fn build_level(
     for (i, weed) in level.weeds.iter().enumerate() {
         let (mesh, radius) = match weed.kind {
             WeedKind::Bramble => (&kit.bramble, 1.),
+            WeedKind::Scrub => (&kit.scrub, 1.),
             WeedKind::Thistle => (&kit.thistle, weed.spot.r),
         };
         let at = Transform::from_xyz(weed.spot.pos.x, 0.02, weed.spot.pos.y)
@@ -373,12 +426,16 @@ pub fn build_level(
         // A reproducible planting pattern on both peers, with continuous orientation.
         let seed = (i as u32 + garden.level as u32 * 283 + 1).wrapping_mul(0x9e37_79b9);
         let seed = (seed ^ (seed >> 16)).wrapping_mul(0x85eb_ca6b);
-        let variety = ((seed >> 12) as usize) % kit.grass.len();
+        let variety = ((seed >> 12) as usize) % flora.grass.len();
         let angle = (seed & 0xffff) as f32 * (std::f32::consts::TAU / 65536.);
         let (mesh, paint, height) = match cell.kind {
-            CellKind::Tall => (&kit.tall_grass, &kit.grass_paint, 0.028),
-            CellKind::Grass => (&kit.grass[variety], &kit.grass_paint, 0.028),
-            CellKind::Flower => (&kit.blossoms[i % kit.blossoms.len()], &kit.pigment, 0.072),
+            CellKind::Tall => (&flora.tall, &kit.grass_paint, 0.028),
+            CellKind::Grass => (&flora.grass[variety], &kit.grass_paint, 0.028),
+            CellKind::Flower => (
+                &flora.blossoms[i % flora.blossoms.len()],
+                &kit.pigment,
+                0.072,
+            ),
         };
         let at = Transform::from_xyz(cell.pos.x, height, cell.pos.y)
             .with_rotation(Quat::from_rotation_y(angle));
@@ -430,13 +487,43 @@ pub fn build_level(
     }
 }
 
+/// The parts of a wall on both sides of its gap, cut off at the edge of the pasture.
+fn wall_pieces(body: Rect, gap: Option<Rect>, half: Vec2) -> Vec<Rect> {
+    let low = (body.pos - body.half).max(-half - 0.3);
+    let high = (body.pos + body.half).min(half + 0.3);
+    let rect = |low: Vec2, high: Vec2| Rect {
+        pos: (low + high) / 2.,
+        half: (high - low) / 2.,
+    };
+    let Some(gap) = gap else {
+        return vec![rect(low, high)];
+    };
+    let (gap_low, gap_high) = (gap.pos - gap.half, gap.pos + gap.half);
+    // Cut along the wall's long side.
+    let pieces = if body.half.x > body.half.y {
+        [
+            rect(low, Vec2::new(gap_low.x, high.y)),
+            rect(Vec2::new(gap_high.x, low.y), high),
+        ]
+    } else {
+        [
+            rect(low, Vec2::new(high.x, gap_low.y)),
+            rect(Vec2::new(low.x, gap_high.y), high),
+        ]
+    };
+    pieces
+        .into_iter()
+        .filter(|r| r.half.min_element() > 0.)
+        .collect()
+}
+
 /// The stand-in for a garden without a Blender model: lawn, fence, walls and props as plain
 /// boxes, cylinders and balls in the game's colours.
 fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
     let level = garden.level();
     let outer = Rect {
         pos: Vec2::ZERO,
-        half: HALF + 0.45,
+        half: level.half + 0.45,
     };
     commands.spawn(piece(
         &kit.cube,
@@ -456,7 +543,7 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
             outer.half.y * 2. + 0.1,
         )),
     ));
-    let fence = HALF + 0.25;
+    let fence = level.half + 0.25;
     for (pos, half) in [
         (Vec2::new(0., -fence.y), Vec2::new(fence.x, 0.05)),
         (Vec2::new(0., fence.y), Vec2::new(fence.x, 0.05)),
@@ -466,35 +553,17 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
         commands.spawn(slab(kit, &kit.wood, Rect { pos, half }, 0.45));
     }
     for wall in &level.walls {
-        let body = wall.body;
-        // Leave the gap open; the brambles fill it.
-        let pieces = match wall.gap {
-            Some(gap) if body.half.x > body.half.y => {
-                let left = Rect {
-                    pos: Vec2::new((-HALF.x - 0.3 + gap.pos.x - gap.half.x) / 2., body.pos.y),
-                    half: Vec2::new((gap.pos.x - gap.half.x + HALF.x + 0.3) / 2., body.half.y),
-                };
-                let right = Rect {
-                    pos: Vec2::new((HALF.x + 0.3 + gap.pos.x + gap.half.x) / 2., body.pos.y),
-                    half: Vec2::new((HALF.x + 0.3 - gap.pos.x - gap.half.x) / 2., body.half.y),
-                };
-                vec![left, right]
-            }
-            Some(gap) => {
-                let top = Rect {
-                    pos: Vec2::new(body.pos.x, (-HALF.y - 0.3 + gap.pos.y - gap.half.y) / 2.),
-                    half: Vec2::new(body.half.x, (gap.pos.y - gap.half.y + HALF.y + 0.3) / 2.),
-                };
-                let bottom = Rect {
-                    pos: Vec2::new(body.pos.x, (HALF.y + 0.3 + gap.pos.y + gap.half.y) / 2.),
-                    half: Vec2::new(body.half.x, (HALF.y + 0.3 - gap.pos.y - gap.half.y) / 2.),
-                };
-                vec![top, bottom]
-            }
-            None => vec![body],
+        let (paint, height) = if wall.water {
+            (&kit.stream, 0.06)
+        } else {
+            (&kit.stone, 0.55)
         };
-        for r in pieces {
-            commands.spawn(slab(kit, &kit.stone, r, 0.55));
+        for piece in wall_pieces(wall.body, wall.gap, level.half) {
+            commands.spawn(slab(kit, paint, piece, height));
+        }
+        // A footbridge over the gap of a stream; the scrub sits on it until the goat eats it.
+        if let (true, Some(gap)) = (wall.water, wall.gap) {
+            commands.spawn(slab(kit, &kit.wood, gap.grown(0.1), 0.12));
         }
     }
     for &tree in &level.trees {
@@ -569,6 +638,7 @@ pub fn animate(
     )>,
 ) {
     let dt = time.delta_secs().min(0.06);
+    let flora = kit.flora(garden.level().world);
     let shown = |show: bool| {
         if show {
             Visibility::Inherited
@@ -616,9 +686,9 @@ pub fn animate(
                     let stage = if cell.cut() {
                         &kit.stubble
                     } else if cell.bites == 2 {
-                        &kit.tall_grass
+                        &flora.tall
                     } else {
-                        &kit.grass[tuft.variety]
+                        &flora.grass[tuft.variety]
                     };
                     if mesh.0 != *stage {
                         mesh.0 = stage.clone();
@@ -804,18 +874,121 @@ impl Celebration {
     }
 }
 
-fn garden_camera() -> Transform {
-    Transform::from_xyz(1.7, 19.8, 17.4).looking_at(Vec3::new(0., 0.20, -0.30), Vec3::Y)
+/// Where the camera looks and how far it is zoomed out. On pastures bigger than the screen it
+/// follows the selected animal and stops at the fence; the village gardens fit and stay still.
+#[derive(Resource, Default)]
+pub struct CameraRig {
+    focus: Vec2,
+    zoom: f32,
+    level: Option<usize>,
 }
 
+/// The camera's position relative to the spot it looks at.
+const CAMERA_OFFSET: Vec3 = Vec3::new(1.7, 19.6, 17.7);
+/// Ground the camera shows beyond the fence: at the sides, and behind and in front of the
+/// pasture, where the bars cover part of it.
+const RIM: Vec2 = Vec2::new(1.6, 1.6);
+/// How quickly the camera catches up, per second.
+const FOLLOW_RATE: f32 = 4.;
+/// Room around both animals in co-op, so neither walks along the screen edge.
+const COOP_ROOM: Vec2 = Vec2::new(8., 6.);
+/// Orthographic scale of the picnic close-up.
+const PICNIC_SCALE: f32 = 0.285;
+
+/// The camera looking at a spot of the pasture. Slightly behind the middle, so the pasture sits
+/// between the bars.
+fn camera_view(focus: Vec2) -> Transform {
+    let look = Vec3::new(focus.x, 0.2, focus.y - 0.3);
+    Transform::from_translation(look + CAMERA_OFFSET).looking_at(look, Vec3::Y)
+}
+
+/// Ground metres the camera sees at zoom 1: across, and in depth along the tilted view.
+fn footprint(projection: &Projection) -> Vec2 {
+    let tilt = CAMERA_OFFSET.y / CAMERA_OFFSET.length();
+    match projection {
+        Projection::Orthographic(o) if o.area.width() > 0. && o.scale > 0. => {
+            Vec2::new(o.area.width(), o.area.height() / tilt) / o.scale
+        }
+        _ => Vec2::new(25.7, 16. / tilt),
+    }
+}
+
+/// Where the camera should look and how far out: on the followed animal, on both in co-op, or
+/// on the whole pasture for the overview. `view` is the ground seen at zoom 1.
+pub fn camera_goal(
+    half: Vec2,
+    animals: [Vec2; 2],
+    follow: Option<Kind>,
+    overview: bool,
+    view: Vec2,
+) -> (Vec2, f32) {
+    let whole = ((half + RIM) * 2. / view).max_element().max(1.);
+    let (focus, zoom) = match follow {
+        _ if overview => (Vec2::ZERO, whole),
+        Some(kind) => (animals[kind.index()], 1.),
+        None => {
+            let [a, b] = animals;
+            let need = ((a - b).abs() + COOP_ROOM) / view;
+            ((a + b) / 2., need.max_element().clamp(1., whole))
+        }
+    };
+    let room = (half + RIM - view * zoom / 2.).max(Vec2::ZERO);
+    (focus.clamp(-room, room), zoom)
+}
+
+/// Moves the rig smoothly towards its goal. Q or LB held shows the whole pasture.
+#[allow(clippy::too_many_arguments)]
+pub fn follow_camera(
+    garden: Res<Garden>,
+    screen: Res<State<crate::menu::Screen>>,
+    online: Res<crate::online::Online>,
+    keys: Res<ButtonInput<KeyCode>>,
+    pads: Query<&Gamepad>,
+    projection: Single<&Projection, With<Camera3d>>,
+    time: Res<Time>,
+    mut rig: ResMut<CameraRig>,
+) {
+    let overview = *screen.get() == crate::menu::Screen::Playing
+        && !garden.finished
+        && (keys.pressed(KeyCode::KeyQ)
+            || pads.iter().any(|p| p.pressed(GamepadButton::LeftTrigger)));
+    // Online each player follows their own animal; local co-op keeps both in view.
+    let follow = match online.plays() {
+        Some(kind) => Some(kind),
+        None if garden.coop => None,
+        None => Some(garden.active),
+    };
+    let animals = [Kind::Sheep, Kind::Goat].map(|kind| garden.animals[kind.index()].pos);
+    let (focus, zoom) = camera_goal(
+        garden.level().half,
+        animals,
+        follow,
+        overview,
+        footprint(&projection),
+    );
+    if rig.level != Some(garden.level) {
+        *rig = CameraRig {
+            focus,
+            zoom,
+            level: Some(garden.level),
+        };
+        return;
+    }
+    let catch_up = 1. - (-time.delta_secs() * FOLLOW_RATE).exp();
+    rig.focus = rig.focus.lerp(focus, catch_up);
+    rig.zoom += (zoom - rig.zoom) * catch_up;
+}
+
+/// Places the camera from the rig and, once a garden is finished, glides it to the picnic.
 pub fn picnic_camera(
     garden: Res<Garden>,
     screen: Res<State<crate::menu::Screen>>,
     celebration: Res<Celebration>,
+    rig: Res<CameraRig>,
     mut camera: Single<(&mut Transform, &mut Projection), With<Camera3d>>,
 ) {
     let (transform, projection) = &mut *camera;
-    let normal = garden_camera();
+    let normal = camera_view(rig.focus);
     let since = celebration.since.unwrap_or(0.);
     let blend = if *screen.get() == crate::menu::Screen::Playing
         && garden.finished
@@ -832,7 +1005,8 @@ pub fn picnic_camera(
     let view = Transform::from_translation(normal.translation.lerp(close.translation, blend))
         .with_rotation(normal.rotation.slerp(close.rotation, blend));
     transform.set_if_neq(view);
-    let scale = 1. - blend * 0.715;
+    let zoom = rig.zoom.max(0.1);
+    let scale = zoom + (PICNIC_SCALE - zoom) * blend;
     if matches!(&**projection, Projection::Orthographic(o) if o.scale != scale)
         && let Projection::Orthographic(o) = projection.as_mut()
     {
@@ -872,12 +1046,13 @@ pub fn welcome_guests(
             Vec2::new(1., 0.48),
         ][i];
         let to = p + seat;
-        let from = Vec2::new(to.x + [-2.4, -0.5, 2.6][i], HALF.y + 3.1);
+        let edge = garden.level().half.y;
+        let from = Vec2::new(to.x + [-2.4, -0.5, 2.6][i], edge + 3.1);
         let walk = smooth(elapsed / 2.35);
         let at = from.lerp(to, walk);
         let hop = (elapsed * [12., 16., 9.][i]).sin().abs() * (1. - walk) * [0.23, 0.07, 0.116][i];
-        let fence = 1. - ((at.y - (HALF.y + 0.32)) / 0.90).abs().min(1.);
-        let ground = -1.06 + 1.11 * smooth((HALF.y + 1.3 - at.y) / 0.88);
+        let fence = 1. - ((at.y - (edge + 0.32)) / 0.90).abs().min(1.);
+        let ground = -1.06 + 1.11 * smooth((edge + 1.3 - at.y) / 0.88);
         transform.translation = Vec3::new(at.x, ground + hop + smooth(fence) * 0.66, at.y);
         let greeting = smooth((elapsed - 2.15) / 0.65);
         let towards_camera = Vec2::new([0.57, 0.24, -0.52][i], 0.86);
@@ -948,6 +1123,65 @@ pub fn clippings(
         t.rotate_z(6. * dt);
         if c.life <= 0. {
             commands.entity(entity).despawn();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::level::HALF;
+
+    const VIEW: Vec2 = Vec2::new(28.4, 21.6);
+    const ALM: Vec2 = Vec2::new(20., 12.);
+
+    #[test]
+    fn village_gardens_keep_the_camera_still() {
+        for at in [Vec2::new(-9., -5.), Vec2::new(9., 5.), Vec2::ZERO] {
+            for follow in [Some(Kind::Sheep), Some(Kind::Goat), None] {
+                assert_eq!(
+                    camera_goal(HALF, [at, -at], follow, false, VIEW),
+                    (Vec2::ZERO, 1.)
+                );
+            }
+            assert_eq!(
+                camera_goal(HALF, [at, at], None, true, VIEW),
+                (Vec2::ZERO, 1.)
+            );
+        }
+    }
+
+    #[test]
+    fn the_camera_follows_on_big_pastures_and_stops_at_the_fence() {
+        let sheep = Vec2::new(2., 1.);
+        let goat = Vec2::new(-19., 11.);
+        let (focus, zoom) = camera_goal(ALM, [sheep, goat], Some(Kind::Sheep), false, VIEW);
+        assert_eq!((focus, zoom), (sheep, 1.));
+        let (focus, _) = camera_goal(ALM, [sheep, goat], Some(Kind::Goat), false, VIEW);
+        // The fence plus its rim ends right at the screen edge.
+        assert!((focus.x - (-(ALM.x + RIM.x) + VIEW.x / 2.)).abs() < 1e-4);
+        assert!((focus.y - (ALM.y + RIM.y - VIEW.y / 2.)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn overview_and_coop_show_what_is_needed() {
+        let (focus, zoom) = camera_goal(ALM, [Vec2::ZERO; 2], Some(Kind::Sheep), true, VIEW);
+        assert_eq!(focus, Vec2::ZERO);
+        let seen = VIEW * zoom;
+        assert!(seen.x >= 2. * (ALM.x + RIM.x) - 1e-3 && seen.y >= 2. * (ALM.y + RIM.y) - 1e-3);
+        // Close together the camera stays at zoom 1, far apart it zooms out up to the overview.
+        let near = [Vec2::new(3., 0.), Vec2::new(5., 2.)];
+        assert_eq!(
+            camera_goal(ALM, near, None, false, VIEW),
+            (Vec2::new(4., 1.), 1.)
+        );
+        let far = [Vec2::new(-19., -11.), Vec2::new(19., 11.)];
+        assert_eq!(camera_goal(ALM, far, None, false, VIEW).1, zoom);
+        let apart = [Vec2::new(-10., 0.), Vec2::new(14., 0.)];
+        let (focus, coop) = camera_goal(ALM, apart, None, false, VIEW);
+        assert!(coop > 1. && coop < zoom);
+        for animal in apart {
+            assert!((animal - focus).abs().x <= VIEW.x * coop / 2.);
         }
     }
 }

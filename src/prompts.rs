@@ -20,6 +20,9 @@ pub enum Glyph {
     Navigate,
     Confirm,
     Back,
+    /// Turns the garden map to the page on the left or right.
+    PageLeft,
+    PageRight,
 }
 
 impl Glyph {
@@ -33,6 +36,8 @@ impl Glyph {
             Glyph::Navigate => ("keyboard_arrows", "xbox_dpad"),
             Glyph::Confirm => ("keyboard_enter", "xbox_button_color_a"),
             Glyph::Back => ("keyboard_escape", "xbox_button_color_b"),
+            Glyph::PageLeft => ("keyboard_page_up", "xbox_lb"),
+            Glyph::PageRight => ("keyboard_page_down", "xbox_rb"),
         };
         match device {
             Device::Keyboard => (key, false),

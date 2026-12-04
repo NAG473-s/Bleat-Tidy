@@ -170,17 +170,17 @@ Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, dre
 
 ## Was die Welt als Ganzes braucht
 
-- **Zweite Karte:** Die Gartenauswahl bekommt oben zwei Reiter, „Das Dorf“ und „Die Alm“, umschaltbar mit LB und RB, Bild auf und ab oder per Klick. Jede Welt hat ihre eigene Kartenillustration und ihre eigenen Stationspositionen. Die Zahlentasten wählen innerhalb der angezeigten Welt.
+- **Zweite Karte:** Die Gartenauswahl hat oben zwei Reiter, „Dorf“ und „Alm“, umschaltbar mit LB und RB, Bild auf und ab oder per Klick. Jede Welt hat ihre eigene Kartenillustration, die Stationen liegen auf beiden Karten an denselben Stellen. Die Zahlentasten wählen innerhalb der angezeigten Welt.
 - **Kulisse:** Ein Bergpanorama hinter dem Zaun, ein anderer Himmel und Grüntöne der Alm. Das Spiel wählt Kulisse und Himmelsfarbe je Welt.
 - **Musik und Klang:** ein eigenes Almstück und Umgebungsgeräusche, die man je nach Garten hört: Bachrauschen, Kuhglocken in der Ferne, Wind.
 - **Abschluss der Welt:** Nach Garten 10 folgt der Almabtrieb als Abschlussbild, das Gegenstück zum Picknick in Welt 1.
 
 ## Reihenfolge der Umsetzung
 
-1. **Zeit-Bot:** misst die Dorfgärten jetzt schon und schlägt Zielzeiten vor.
-2. **Größere Weiden:** Weide-Marker, wachsende Raster, mitlaufende Kamera, Übersicht, Zeiger auf das andere Tier, alles mit Tests. An den Dorfgärten ändert sich dabei nichts.
-3. **Welt-Rahmen:** zwei Welten in `level.rs`, Reiter auf der Karte, Kulisse und Himmel je Welt. Garten 6 zuerst als Platzhalter aus einfachen Formen.
-4. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests, Platzhalter-Optik.
+1. **Zeit-Bot:** misst die Dorfgärten jetzt schon und schlägt Zielzeiten vor. *Erledigt.*
+2. **Größere Weiden:** Weide-Marker, wachsende Raster, mitlaufende Kamera, Übersicht, Zeiger auf das andere Tier, alles mit Tests. An den Dorfgärten ändert sich dabei nichts. *Erledigt.*
+3. **Welt-Rahmen:** zwei Welten in `level.rs`, Reiter auf der Karte, Kulisse und Himmel je Welt. *Erledigt, mit den gelieferten Modellen statt Platzhaltern.*
+4. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests. Die Ziege und der Bot springen an den schmalen Bachstellen. *Erledigt, Zielzeit vom Bot 1:25, ein echter Lauf steht noch aus.*
 5. **Garten 7, Kühe:** die größte neue Spiellogik, mit Tests für Wege, Schieben, Erschrecken und Trampeln. Protokollversion 3.
 6. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten.
 7. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen.

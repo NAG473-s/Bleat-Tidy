@@ -7,7 +7,7 @@ use crate::{
         Action, GOLD, INK, LINE, MUTED, PAPER, button, button_node, column, paper_shadow,
         text_label,
     },
-    level::levels,
+    map::MapPage,
     online::Online,
     progress::Progress,
     prompts::{Glyph, prompt},
@@ -241,7 +241,7 @@ pub(crate) fn hints(p: &mut ChildSpawnerCommands, fonts: &Fonts, items: &[(Glyph
 }
 
 /// The keyboard way through the menus: what each key does on which screen.
-fn key_actions(screen: Screen, keys: &ButtonInput<KeyCode>) -> Vec<Action> {
+fn key_actions(screen: Screen, keys: &ButtonInput<KeyCode>, page: &MapPage) -> Vec<Action> {
     let mut actions = Vec::new();
     let mut on = |key: KeyCode, action: Action| {
         if keys.just_pressed(key) {
@@ -256,6 +256,7 @@ fn key_actions(screen: Screen, keys: &ButtonInput<KeyCode>) -> Vec<Action> {
             on(KeyCode::KeyA, Action::Credits);
         }
         Screen::Gardens => {
+            // The digits count the gardens of the page shown.
             let digits = [
                 KeyCode::Digit1,
                 KeyCode::Digit2,
@@ -267,9 +268,11 @@ fn key_actions(screen: Screen, keys: &ButtonInput<KeyCode>) -> Vec<Action> {
                 KeyCode::Digit8,
                 KeyCode::Digit9,
             ];
-            for (i, key) in digits.into_iter().take(levels().len()).enumerate() {
-                on(key, Action::Play(i));
+            for (key, garden) in digits.into_iter().zip(page.0.gardens()) {
+                on(key, Action::Play(garden));
             }
+            on(KeyCode::PageUp, Action::World(page.0.beside(false)));
+            on(KeyCode::PageDown, Action::World(page.0.beside(true)));
         }
         Screen::Settings | Screen::Credits | Screen::Playing => {}
     }
@@ -401,10 +404,11 @@ fn navigate(
     mut next: ResMut<NextState<Screen>>,
     mut garden: ResMut<Garden>,
     mut progress: ResMut<Progress>,
+    mut page: ResMut<MapPage>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let mut actions = std::mem::take(&mut clicked.0);
-    actions.extend(key_actions(*screen.get(), &keys));
+    actions.extend(key_actions(*screen.get(), &keys, &page));
     for action in actions {
         match action {
             Action::Continue => {
@@ -418,6 +422,9 @@ fn navigate(
                 next.set(Screen::Playing);
             }
             Action::Gardens => next.set(Screen::Gardens),
+            Action::World(world) => {
+                page.set_if_neq(MapPage(world));
+            }
             Action::Settings => next.set(Screen::Settings),
             Action::Credits => next.set(Screen::Credits),
             Action::Back => next.set(Screen::Title),
@@ -452,6 +459,7 @@ pub fn steer_focus(
     gamepads: Query<&Gamepad>,
     screen: Res<State<Screen>>,
     garden: Res<Garden>,
+    page: Res<MapPage>,
     actions: Query<&Action>,
     mut navigator: AutoDirectionalNavigator,
     mut clicked: ResMut<crate::hud::Clicked>,
@@ -506,6 +514,17 @@ pub fn steer_focus(
         }
         press |= pad.just_pressed(GamepadButton::South);
         back |= pad.just_pressed(GamepadButton::East);
+        // The bumpers turn the pages of the garden map.
+        if *screen.get() == Screen::Gardens {
+            for (button, right) in [
+                (GamepadButton::LeftTrigger, false),
+                (GamepadButton::RightTrigger, true),
+            ] {
+                if pad.just_pressed(button) {
+                    clicked.0.push(Action::World(page.0.beside(right)));
+                }
+            }
+        }
     }
     if let Some(way) = way {
         let _ = navigator.navigate(way);

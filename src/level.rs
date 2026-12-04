@@ -59,12 +59,18 @@ impl Rect {
 pub struct Wall {
     pub body: Rect,
     pub gap: Option<Rect>,
+    /// The goat can jump it. Walls can, streams only where marked.
+    pub jumpable: bool,
+    /// A stream instead of stones: drawn as water, its gap as a footbridge.
+    pub water: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum WeedKind {
     /// Grows in a wall gap and closes it for both animals.
     Bramble,
+    /// Mountain pine scrub on a footbridge: a bramble in Alm dress.
+    Scrub,
     /// A prickly patch that stops the sheep. The goat walks in and eats it.
     Thistle,
 }
@@ -97,9 +103,52 @@ pub enum Look {
     Shapes,
 }
 
+/// The regions of the game. Each has its own page on the garden map.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum World {
+    #[default]
+    Village,
+    Alm,
+}
+
+impl World {
+    pub const ALL: [World; 2] = [World::Village, World::Alm];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            World::Village => "Dorf",
+            World::Alm => "Alm",
+        }
+    }
+
+    /// The gardens of this world, in playing order.
+    pub fn gardens(self) -> Vec<usize> {
+        (0..GARDENS.len())
+            .filter(|&i| GARDENS[i].world == self)
+            .collect()
+    }
+
+    /// The world a garden belongs to.
+    pub fn of(garden: usize) -> World {
+        GARDENS[garden].world
+    }
+
+    /// The next page to the left or right, staying on the first or last.
+    pub fn beside(self, right: bool) -> World {
+        let i = World::ALL.iter().position(|w| *w == self).unwrap_or(0);
+        let j = if right {
+            (i + 1).min(World::ALL.len() - 1)
+        } else {
+            i.saturating_sub(1)
+        };
+        World::ALL[j]
+    }
+}
+
 /// What the code says about a garden.
 struct Info {
     name: &'static str,
+    world: World,
     /// One line for the garden choice: what is new in this garden.
     about: &'static str,
     look: Look,
@@ -112,9 +161,10 @@ struct Info {
     goat_tip: &'static str,
 }
 
-const GARDENS: [Info; 5] = [
+const GARDENS: [Info; 6] = [
     Info {
         name: "Die Obstwiese",
+        world: World::Village,
         about: "Brombeeren in der Mauerlücke",
         look: Look::Model("models/orchard.glb#Mesh0/Primitive0"),
         markers: "models/orchard.glb",
@@ -125,6 +175,7 @@ const GARDENS: [Info; 5] = [
     },
     Info {
         name: "Der Pfarrgarten",
+        world: World::Village,
         about: "Beete, die das Schaf nicht fressen darf",
         look: Look::Model("models/vicarage.glb#Mesh0/Primitive0"),
         markers: "models/vicarage.glb",
@@ -135,6 +186,7 @@ const GARDENS: [Info; 5] = [
     },
     Info {
         name: "Der Schrebergarten",
+        world: World::Village,
         about: "Disteln, die nur die Ziege frisst",
         look: Look::Model("models/allotment.glb#Mesh0/Primitive0"),
         markers: "models/allotment.glb",
@@ -145,6 +197,7 @@ const GARDENS: [Info; 5] = [
     },
     Info {
         name: "Der Schlosspark",
+        world: World::Village,
         about: "Hohes Gras braucht zwei Bahnen",
         look: Look::Model("models/palace_park.glb#Mesh0/Primitive0"),
         markers: "models/palace_park.glb",
@@ -155,6 +208,7 @@ const GARDENS: [Info; 5] = [
     },
     Info {
         name: "Der Vorgarten",
+        world: World::Village,
         about: "Rasensprenger verscheuchen das Schaf",
         look: Look::Model("models/front_garden.glb#Mesh0/Primitive0"),
         markers: "models/front_garden.glb",
@@ -163,10 +217,24 @@ const GARDENS: [Info; 5] = [
         sheep_tip: "Läuft ein Sprenger, flieht das Schaf. Warte ab.",
         goat_tip: "Friss die Disteln am Zaun.",
     },
+    Info {
+        name: "Die Almwiese",
+        world: World::Alm,
+        about: "Ein Bach, über den nur ein Steg führt",
+        look: Look::Model("models/alm_wiese.glb#Mesh0/Primitive0"),
+        markers: "models/alm_wiese.glb",
+        goal: 80,
+        par: 85.,
+        sheep_tip: "Über den Bach kommst du nur auf dem Steg.",
+        goat_tip: "Friss die Latschen am Steg. Schmale Stellen im Bach überspringst du.",
+    },
 ];
 
 pub struct Level {
     pub name: &'static str,
+    pub world: World,
+    /// Half the width and depth of the pasture, centred on the origin.
+    pub half: Vec2,
     pub about: &'static str,
     pub look: Look,
     /// Percent of the lawn to mow before the job is done.
@@ -199,12 +267,14 @@ impl Level {
     fn new(info: &Info, layout: Layout) -> Self {
         Self {
             name: info.name,
+            world: info.world,
             about: info.about,
             look: info.look,
             goal: info.goal,
             par: info.par,
             sheep_tip: info.sheep_tip,
             goat_tip: info.goat_tip,
+            half: layout.half,
             spawns: layout.spawns,
             walls: layout.walls,
             trees: layout.trees,

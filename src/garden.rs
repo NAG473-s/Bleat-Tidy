@@ -1,4 +1,4 @@
-use crate::level::{HALF, Level, WeedKind, levels};
+use crate::level::{Level, WeedKind, levels};
 use bevy::prelude::*;
 
 const JUMP_TIME: f32 = 0.76;
@@ -154,9 +154,15 @@ impl Garden {
     pub fn new(level: usize) -> Self {
         let def = &levels()[level];
         let mut cells = Vec::new();
-        for row in 0..12 {
-            for col in 0..22 {
-                let p = Vec2::new((col as f32 - 10.5) * 0.87, (row as f32 - 5.5) * 0.87);
+        // Lawn cells cover the pasture, centred like the pasture itself.
+        let cols = (def.half.x * 2. / CELL) as usize;
+        let rows = (def.half.y * 2. / CELL) as usize;
+        for row in 0..rows {
+            for col in 0..cols {
+                let p = Vec2::new(
+                    (col as f32 - (cols as f32 - 1.) / 2.) * CELL,
+                    (row as f32 - (rows as f32 - 1.) / 2.) * CELL,
+                );
                 let blocked = def
                     .walls
                     .iter()
@@ -290,7 +296,7 @@ impl Garden {
         };
         let weeds = self.level().weeds.iter().zip(&self.weeds);
         weeds
-            .filter(|(w, _)| w.kind == WeedKind::Bramble && gap.contains(w.spot.pos))
+            .filter(|(w, _)| w.kind != WeedKind::Thistle && gap.contains(w.spot.pos))
             .all(|(_, left)| *left <= 0.)
     }
 
@@ -305,7 +311,7 @@ impl Garden {
             }
             let blocks = match wall.gap {
                 Some(gap) if gap.contains(p) => !self.gate_open(i),
-                _ => !(kind == Kind::Goat && height > JUMP_CLEAR),
+                _ => !(kind == Kind::Goat && height > JUMP_CLEAR && wall.jumpable),
             };
             if blocks {
                 found.push((i, wall.body.depth(p)));
@@ -335,7 +341,22 @@ impl Garden {
 
     /// Where routes may lead. Sprinklers are ignored: by the time the animal arrives they may be off.
     fn passable(&self, kind: Kind, p: Vec2) -> bool {
-        p.x.abs() <= HALF.x && p.y.abs() <= HALF.y && self.blockers(kind, 0., p, false).is_empty()
+        self.open(kind, p, false)
+    }
+
+    /// Like `passable`, and with `leaps` the goat is in the air, above every wall it can jump.
+    fn open(&self, kind: Kind, p: Vec2, leaps: bool) -> bool {
+        let half = self.level().half;
+        let height = if leaps { 1. } else { 0. };
+        p.x.abs() <= half.x
+            && p.y.abs() <= half.y
+            && self.blockers(kind, height, p, false).is_empty()
+    }
+
+    /// Would the goat walking from `pos` along `dir` run into something it has to jump?
+    pub fn jump_ahead(&self, pos: Vec2, dir: Vec2) -> bool {
+        let ahead = pos + dir.normalize_or_zero() * 0.4;
+        !self.passable(Kind::Goat, ahead) && self.open(Kind::Goat, ahead, true)
     }
 
     /// Nothing may move deeper into what blocks it. An animal that ends up inside anyway (a goat
@@ -349,27 +370,32 @@ impl Garden {
 
     /// Breadth-first search over a coarse grid of walkable points, starting next to `start`.
     /// Returns the start point and the predecessor of every point it reached.
-    fn flood(&self, kind: Kind, start: Vec2) -> (usize, Vec<usize>) {
-        let source = (0..COLS * ROWS)
-            .filter(|&id| self.passable(kind, grid_point(id)))
+    fn grid(&self) -> Grid {
+        Grid::of(self.level().half)
+    }
+
+    fn flood(&self, kind: Kind, start: Vec2, leaps: bool) -> (usize, Vec<usize>) {
+        let grid = self.grid();
+        let source = (0..grid.len())
+            .filter(|&id| self.open(kind, grid.point(id), leaps))
             .min_by(|&a, &b| {
-                grid_point(a)
+                grid.point(a)
                     .distance_squared(start)
-                    .total_cmp(&grid_point(b).distance_squared(start))
+                    .total_cmp(&grid.point(b).distance_squared(start))
             })
             .expect("every garden has walkable ground");
-        let mut previous = vec![usize::MAX; COLS * ROWS];
+        let mut previous = vec![usize::MAX; grid.len()];
         previous[source] = source;
         let mut queue = std::collections::VecDeque::from([source]);
         while let Some(id) = queue.pop_front() {
             for (dx, dz) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                let x = (id % COLS) as isize + dx;
-                let z = (id / COLS) as isize + dz;
-                if !(0..COLS as isize).contains(&x) || !(0..ROWS as isize).contains(&z) {
+                let x = (id % grid.cols) as isize + dx;
+                let z = (id / grid.cols) as isize + dz;
+                if !(0..grid.cols as isize).contains(&x) || !(0..grid.rows as isize).contains(&z) {
                     continue;
                 }
-                let next = z as usize * COLS + x as usize;
-                if previous[next] == usize::MAX && self.passable(kind, grid_point(next)) {
+                let next = z as usize * grid.cols + x as usize;
+                if previous[next] == usize::MAX && self.open(kind, grid.point(next), leaps) {
                     previous[next] = id;
                     queue.push_back(next);
                 }
@@ -379,31 +405,42 @@ impl Garden {
     }
 
     pub fn route_to(&self, kind: Kind, target: Vec2) -> Vec<Vec2> {
+        self.route(kind, target, false)
+    }
+
+    /// A route for the goat that jumps the walls and narrow streams it can on the way. Whoever
+    /// follows it has to jump there, see `jump_ahead`.
+    pub fn leaping_route(&self, target: Vec2) -> Vec<Vec2> {
+        self.route(Kind::Goat, target, true)
+    }
+
+    fn route(&self, kind: Kind, target: Vec2, leaps: bool) -> Vec<Vec2> {
         let start = self.animals[kind.index()].pos;
         let clear_line = |from: Vec2, to: Vec2| {
             let steps = (from.distance(to) / 0.10).ceil().max(1.0) as usize;
-            (1..=steps).all(|s| self.passable(kind, from.lerp(to, s as f32 / steps as f32)))
+            (1..=steps).all(|s| self.open(kind, from.lerp(to, s as f32 / steps as f32), leaps))
         };
         if clear_line(start, target) {
             return vec![target];
         }
-        let (source, previous) = self.flood(kind, start);
-        let closest = (0..COLS * ROWS)
+        let (source, previous) = self.flood(kind, start, leaps);
+        let grid = self.grid();
+        let closest = (0..grid.len())
             .filter(|&id| previous[id] != usize::MAX)
             .min_by(|&a, &b| {
-                grid_point(a)
+                grid.point(a)
                     .distance_squared(target)
-                    .total_cmp(&grid_point(b).distance_squared(target))
+                    .total_cmp(&grid.point(b).distance_squared(target))
             })
             .unwrap_or(source);
         // Keep the list in reverse so a completed waypoint can be popped without shifting it.
         let mut route = Vec::new();
-        if clear_line(grid_point(closest), target) {
+        if clear_line(grid.point(closest), target) {
             route.push(target);
         }
         let mut id = closest;
         while id != source {
-            let p = grid_point(id);
+            let p = grid.point(id);
             if route.len() >= 2 && clear_line(p, route[route.len() - 2]) {
                 route.pop();
             }
@@ -432,7 +469,8 @@ impl Garden {
         let start = a.pos;
         let delta = dir.clamp_length_max(1.) * speed * dt;
         for shift in [Vec2::new(delta.x, 0.), Vec2::new(0., delta.y)] {
-            let p = (a.pos + shift).clamp(-HALF, HALF);
+            let half = self.level().half;
+            let p = (a.pos + shift).clamp(-half, half);
             if self.can_move(kind, a.height(), a.pos, p) {
                 a.pos = p;
             }
@@ -517,12 +555,35 @@ impl Garden {
     }
 }
 
-const COLS: usize = 47;
-const ROWS: usize = 27;
+/// Spacing of the lawn cells.
+const CELL: f32 = 0.87;
+/// Spacing of the walkable points the route search runs on.
 const STEP: f32 = 0.42;
 
-fn grid_point(id: usize) -> Vec2 {
-    Vec2::new((id % COLS) as f32 - 23.0, (id / COLS) as f32 - 13.0) * STEP
+/// The route search grid over a pasture: an odd number of points each way, centred.
+#[derive(Clone, Copy)]
+struct Grid {
+    cols: usize,
+    rows: usize,
+}
+
+impl Grid {
+    fn of(half: Vec2) -> Self {
+        Self {
+            cols: 2 * (half.x / STEP) as usize + 1,
+            rows: 2 * (half.y / STEP) as usize + 1,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.cols * self.rows
+    }
+
+    fn point(&self, id: usize) -> Vec2 {
+        let x = (id % self.cols) as f32 - (self.cols / 2) as f32;
+        let z = (id / self.cols) as f32 - (self.rows / 2) as f32;
+        Vec2::new(x, z) * STEP
+    }
 }
 
 #[cfg(test)]
@@ -567,6 +628,18 @@ mod tests {
         };
         assert!(jump_from(3.) > 0.73, "the goat should clear the wall");
         assert!(jump_from(0.) < 0., "the goat jumped the brambles");
+        // Walking at the wall it sees the jump coming, but not at the brambles.
+        let g = Garden::default();
+        assert!(g.jump_ahead(Vec2::new(-1.0, 3.), Vec2::X));
+        assert!(!g.jump_ahead(Vec2::new(-1.0, 0.), Vec2::X));
+        assert!(!g.jump_ahead(Vec2::new(-4.0, 3.), Vec2::X));
+        // A route to the other side of the wall goes straight over it. On foot, with the gap
+        // still closed, the goat can't get there.
+        let mut g = Garden::default();
+        g.animals[1].pos = Vec2::new(-2., 3.);
+        let across = Vec2::new(2., 3.);
+        assert_eq!(g.leaping_route(across), vec![across]);
+        assert_ne!(g.route_to(Kind::Goat, across).first(), Some(&across));
     }
 
     #[test]
@@ -578,7 +651,7 @@ mod tests {
         g.active = Kind::Goat;
         run(&mut g, 4., Vec2::ZERO, Vec2::ZERO);
         assert!(g.cut > 8 && g.lane.is_none());
-        assert!((g.animals[0].pos.x + HALF.x).abs() < 0.05);
+        assert!((g.animals[0].pos.x + g.level().half.x).abs() < 0.05);
     }
 
     #[test]
@@ -713,11 +786,13 @@ mod tests {
                 );
             }
             assert!(g.lawn >= 100, "{name}: only {} lawn cells", g.lawn);
-            let (_, goat_reach) = g.flood(Kind::Goat, g.animals[1].pos);
+            let grid = g.grid();
+            // The goat may jump walls and narrow streams on its way.
+            let (_, goat_reach) = g.flood(Kind::Goat, g.animals[1].pos, true);
             for weed in &level.weeds {
-                let reachable = (0..COLS * ROWS).any(|id| {
+                let reachable = (0..grid.len()).any(|id| {
                     goat_reach[id] != usize::MAX
-                        && grid_point(id).distance(weed.spot.pos) < weed.reach - 0.05
+                        && grid.point(id).distance(weed.spot.pos) < weed.reach - 0.05
                 });
                 assert!(
                     reachable,
@@ -732,11 +807,11 @@ mod tests {
                 }
             }
             g.weeds.fill(0.);
-            let (_, sheep_reach) = g.flood(Kind::Sheep, g.animals[0].pos);
+            let (_, sheep_reach) = g.flood(Kind::Sheep, g.animals[0].pos, false);
             for cell in g.cells.iter().filter(|c| c.kind != CellKind::Flower) {
-                let reachable = (0..COLS * ROWS).any(|id| {
+                let reachable = (0..grid.len()).any(|id| {
                     sheep_reach[id] != usize::MAX
-                        && grid_point(id).distance(cell.pos) < MUZZLE + BITE - 0.05
+                        && grid.point(id).distance(cell.pos) < MUZZLE + BITE - 0.05
                 });
                 assert!(reachable, "{name}: the sheep can't mow {:?}", cell.pos);
             }

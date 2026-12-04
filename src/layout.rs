@@ -9,8 +9,11 @@
 //! | ----------- | ---------------------------- | ------------------------------ | ------------------------------ |
 //! | `Schaf`     | where the sheep starts       | facing -Y in Blender (+Z in glTF) |                                |
 //! | `Ziege`     | where the goat starts        | (same)                         |                                |
+//! | `Weide`     | the pasture (centred)        | half width and depth (cube)    |                                |
 //! | `Mauer`     | low wall, the goat jumps it  | half width and depth (cube)    |                                |
+//! | `Bach`      | stream, stops both animals   | half width and depth (cube)    | `springbar` (the goat jumps it)|
 //! | `Luecke`    | gap in the wall it lies on   | half width and depth (cube)    |                                |
+//! | `Steg`      | footbridge over a stream     | half width and depth (cube)    |                                |
 //! | `Baum`      | solid round obstacle         | radius (sphere)                |                                |
 //! | `Block`     | solid square obstacle        | half width and depth (cube)    |                                |
 //! | `Beet`      | bed without grass            | radius                         |                                |
@@ -18,6 +21,7 @@
 //! | `Kies`      | no grass: path, blanket      | half width and depth           |                                |
 //! | `HohesGras` | tall grass, mown twice       | half width and depth           |                                |
 //! | `Brombeere` | bramble in a wall gap        | radius                         | `reichweite`, `kauzeit`        |
+//! | `Latsche`   | scrub on a footbridge        | radius                         | `reichweite`, `kauzeit`        |
 //! | `Distel`    | thistle patch                | radius                         | `reichweite`, `kauzeit`        |
 //! | `Picknick`  | centre of the finish picnic  |                                |                                |
 //! | `Sprenger`  | sprinkler                    | radius of the wet circle       | `takt`, `an`, `versatz` (s)    |
@@ -25,14 +29,16 @@
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the two start points;
 //! everything else is axis-aligned.
 
-use crate::level::{Circle, Rect, Sprinkler, Wall, Weed, WeedKind};
+use crate::level::{Circle, HALF, Rect, Sprinkler, Wall, Weed, WeedKind};
 use bevy::math::{Mat4, Quat, Vec2, Vec3};
 use serde_json::Value;
 #[cfg(test)]
 use serde_json::json;
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Layout {
+    /// Half the width and depth of the pasture. Without a `Weide` marker, the village size.
+    pub half: Vec2,
     /// Position and facing of the sheep, then the goat.
     pub spawns: [(Vec2, Vec2); 2],
     pub walls: Vec<Wall>,
@@ -45,6 +51,25 @@ pub struct Layout {
     pub weeds: Vec<Weed>,
     pub picnic: Option<Vec2>,
     pub sprinklers: Vec<Sprinkler>,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            half: HALF,
+            spawns: Default::default(),
+            walls: Vec::new(),
+            trees: Vec::new(),
+            blocks: Vec::new(),
+            beds: Vec::new(),
+            flowers: Vec::new(),
+            bare: Vec::new(),
+            tall: Vec::new(),
+            weeds: Vec::new(),
+            picnic: None,
+            sprinklers: Vec::new(),
+        }
+    }
 }
 
 // Defaults for markers without custom properties.
@@ -154,19 +179,35 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                 spawns[(marker_kind(name) == "ziege") as usize] = Some((pos, facing));
             }
             "picknick" => layout.picnic = Some(pos),
+            "weide" => layout.half = half,
             "mauer" => layout.walls.push(Wall {
                 body: rect,
                 gap: None,
+                jumpable: true,
+                water: false,
             }),
-            "luecke" => gaps.push(rect),
+            "bach" => layout.walls.push(Wall {
+                body: rect,
+                gap: None,
+                jumpable: extras
+                    .get("springbar")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+                water: true,
+            }),
+            "luecke" | "steg" => gaps.push(rect),
             "baum" => layout.trees.push(circle),
             "block" => layout.blocks.push(rect),
             "beet" => layout.beds.push(circle),
             "blumen" => layout.flowers.push(circle),
             "kies" => layout.bare.push(rect),
             "hohesgras" => layout.tall.push(rect),
-            "brombeere" => layout.weeds.push(Weed {
-                kind: WeedKind::Bramble,
+            "brombeere" | "latsche" => layout.weeds.push(Weed {
+                kind: if marker_kind(name) == "latsche" {
+                    WeedKind::Scrub
+                } else {
+                    WeedKind::Bramble
+                },
                 spot: circle,
                 reach: property(extras, "reichweite", BRAMBLE_REACH),
                 chew: property(extras, "kauzeit", BRAMBLE_CHEW),
@@ -250,10 +291,19 @@ pub fn to_gltf(layout: &Layout) -> String {
     if let Some(pos) = layout.picnic {
         add("Picknick", pos, Vec2::ONE, json!({}), None);
     }
+    if layout.half != HALF {
+        add("Weide", Vec2::ZERO, layout.half, json!({}), None);
+    }
     for wall in &layout.walls {
-        add("Mauer", wall.body.pos, wall.body.half, json!({}), None);
+        if wall.water {
+            let extras = json!({ "springbar": wall.jumpable });
+            add("Bach", wall.body.pos, wall.body.half, extras, None);
+        } else {
+            add("Mauer", wall.body.pos, wall.body.half, json!({}), None);
+        }
         if let Some(gap) = wall.gap {
-            add("Luecke", gap.pos, gap.half, json!({}), None);
+            let kind = if wall.water { "Steg" } else { "Luecke" };
+            add(kind, gap.pos, gap.half, json!({}), None);
         }
     }
     let circles = [
@@ -279,6 +329,7 @@ pub fn to_gltf(layout: &Layout) -> String {
     for w in &layout.weeds {
         let kind = match w.kind {
             WeedKind::Bramble => "Brombeere",
+            WeedKind::Scrub => "Latsche",
             WeedKind::Thistle => "Distel",
         };
         let extras = json!({ "reichweite": n(w.reach), "kauzeit": n(w.chew) });
@@ -317,6 +368,8 @@ mod tests {
                     pos: Vec2::ZERO,
                     half: Vec2::new(0.74, 1.24),
                 }),
+                jumpable: true,
+                water: false,
             }],
             trees: vec![Circle {
                 pos: Vec2::new(-8.57, -4.63),

@@ -1,6 +1,6 @@
 use crate::{
     garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
-    level::{WeedKind, levels},
+    level::{HALF, WeedKind, levels},
     meadow::{CHEER_SECONDS, Celebration},
     menu::Screen,
     online::{Mode, Online},
@@ -57,6 +57,8 @@ pub enum Action {
     Quit,
     Back,
     Play(usize),
+    /// Turns the garden map to a world's page.
+    World(crate::level::World),
     VolumeDown,
     VolumeUp,
     MusicDown,
@@ -103,6 +105,23 @@ pub enum Show {
 
 #[derive(Component)]
 pub struct StarSlot(usize);
+
+/// A button for what is chosen right now, like the open page of the garden map.
+#[derive(Component)]
+pub struct Chosen;
+
+/// The portrait at the screen edge for an animal the camera doesn't show.
+#[derive(Component)]
+pub struct EdgePointer(Kind);
+
+/// Turns the pointer's arrow towards its animal.
+#[derive(Component)]
+pub struct PointerArrow(Kind);
+
+/// Size of the edge pointer's bubble.
+const POINTER: f32 = 56.;
+/// Height of the bars above and below the garden, with their gap to the window edge.
+const BAR_SPACE: f32 = 83.;
 
 #[derive(Resource)]
 pub struct StarIcons {
@@ -271,6 +290,73 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
     });
 }
 
+fn edge_pointer(commands: &mut Commands, assets: &AssetServer, kind: Kind) {
+    let (action, portrait) = match kind {
+        Kind::Sheep => (Action::Sheep, "portraits/sheep.png"),
+        Kind::Goat => (Action::Goat, "portraits/goat.png"),
+    };
+    let fill = Node {
+        position_type: PositionType::Absolute,
+        width: percent(100),
+        height: percent(100),
+        ..default()
+    };
+    // Mouse only like the other bar buttons, so the focus never jumps here.
+    commands
+        .spawn((
+            EdgePointer(kind),
+            action,
+            Button,
+            Hovered::default(),
+            Node {
+                display: Display::None,
+                position_type: PositionType::Absolute,
+                width: px(POINTER),
+                height: px(POINTER),
+                ..default()
+            },
+            UiTransform::default(),
+        ))
+        .with_children(|p| {
+            p.spawn((PointerArrow(kind), fill.clone(), UiTransform::default()))
+                .with_child((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(POINTER - 13.),
+                        top: px(POINTER / 2. - 8.),
+                        width: px(16),
+                        height: px(16),
+                        ..default()
+                    },
+                    UiTransform {
+                        rotation: Rot2::degrees(45.),
+                        ..default()
+                    },
+                    BackgroundColor(CLAY),
+                ));
+            p.spawn((
+                Node {
+                    border: UiRect::all(px(2)),
+                    border_radius: BorderRadius::MAX,
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..fill
+                },
+                BackgroundColor(PAPER),
+                BorderColor::all(CLAY),
+                paper_shadow(),
+            ))
+            .with_child((
+                ImageNode::new(assets.load(portrait)),
+                Node {
+                    width: px(44),
+                    height: px(44),
+                    ..default()
+                },
+            ));
+        });
+}
+
 fn stat(p: &mut ChildSpawnerCommands, fonts: &Typefaces, label: Label, show: Option<Show>) {
     let mut s = p.spawn((label, text_label("", &fonts.body, 16., PAPER)));
     if let Some(show) = show {
@@ -283,6 +369,9 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
         title: assets.load("fonts/DMSerifText-Regular.ttf"),
         body: assets.load("fonts/Barlow-Medium.ttf"),
     };
+    for kind in [Kind::Sheep, Kind::Goat] {
+        edge_pointer(&mut commands, &assets, kind);
+    }
     commands
         .spawn((
             Node {
@@ -549,6 +638,20 @@ struct Inputs {
 }
 
 fn texts(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> String {
+    let text = label_text(label, g, online, inputs);
+    // Big pastures don't fit the screen: tell how to see all of it.
+    if matches!(label, Label::Controls) && g.level().half.cmpgt(HALF).any() {
+        let key = match inputs.device {
+            Device::Gamepad => "LB",
+            Device::Keyboard => "Q",
+        };
+        format!("{text}    ·    {key} Übersicht")
+    } else {
+        text
+    }
+}
+
+fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> String {
     let walk = match inputs.device {
         Device::Gamepad => "Linker Stick läuft",
         Device::Keyboard => "WASD, Pfeile oder Maus halten",
@@ -565,11 +668,12 @@ fn texts(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> String {
         Label::Level => format!("{}  ·  {}", g.level + 1, level.name),
         Label::Grass => format!("Wiese  {pc} / {} %", level.goal),
         Label::Weeds => {
-            let brambles = level.weeds.iter().any(|w| w.kind == WeedKind::Bramble);
-            let thistles = level.weeds.iter().any(|w| w.kind == WeedKind::Thistle);
-            let name = match (brambles, thistles) {
-                (true, false) => "Brombeeren",
-                (false, true) => "Disteln",
+            let has = |kind| level.weeds.iter().any(|w| w.kind == kind);
+            let kinds = [WeedKind::Bramble, WeedKind::Scrub, WeedKind::Thistle];
+            let name = match kinds.map(has) {
+                [true, false, false] => "Brombeeren",
+                [false, true, false] => "Latschen",
+                [false, false, true] => "Disteln",
                 _ => "Unkraut",
             };
             format!("{name}  {} / {}", g.cleared(), level.weeds.len())
@@ -697,14 +801,19 @@ pub fn refresh(
     mut shown: Query<(&Show, &mut Node), Without<ProgressBar>>,
     mut bar: Query<&mut Node, (With<ProgressBar>, Without<Show>)>,
     mut stars: Query<(&StarSlot, &mut ImageNode)>,
-    mut buttons: Query<(
-        Entity,
-        &Action,
-        &Hovered,
-        Has<Pressed>,
-        &mut BackgroundColor,
-        &mut BorderColor,
-    )>,
+    // The edge pointers draw their own round bubble.
+    mut buttons: Query<
+        (
+            Entity,
+            &Action,
+            &Hovered,
+            Has<Pressed>,
+            Has<Chosen>,
+            &mut BackgroundColor,
+            &mut BorderColor,
+        ),
+        Without<EdgePointer>,
+    >,
     focus: Res<InputFocus>,
     device: Res<Device>,
     gamepads: Query<&Gamepad>,
@@ -771,8 +880,9 @@ pub fn refresh(
             icon.image = image.clone();
         }
     }
-    for (entity, action, hovered, pressed, mut bg, mut border) in &mut buttons {
-        let selected = (*action == Action::Sheep && (g.coop || g.active == Kind::Sheep))
+    for (entity, action, hovered, pressed, chosen, mut bg, mut border) in &mut buttons {
+        let selected = chosen
+            || (*action == Action::Sheep && (g.coop || g.active == Kind::Sheep))
             || (*action == Action::Goat && (g.coop || g.active == Kind::Goat));
         let focused = focus.get() == Some(entity);
         let primary = *action == Action::Continue;
@@ -780,10 +890,10 @@ pub fn refresh(
         let base = if primary {
             if active { FOREST } else { INK }
         } else if selected {
-            if *action == Action::Sheep {
-                Color::srgb(0.96, 0.81, 0.62)
-            } else {
-                Color::srgb(0.71, 0.86, 0.75)
+            match *action {
+                Action::Sheep => Color::srgb(0.96, 0.81, 0.62),
+                Action::Goat => Color::srgb(0.71, 0.86, 0.75),
+                _ => GOLD,
             }
         } else if active {
             SAGE
@@ -827,9 +937,97 @@ pub fn overlay_focus(
     *was_open = open;
 }
 
+/// Where the pointer for something at `at` (window pixels) goes: nowhere while `seen` shows it,
+/// else on the edge of `rim`, on the line from the middle towards it, with the arrow's angle.
+fn edge_spot(at: Vec2, seen: Rect, rim: Rect) -> Option<(Vec2, f32)> {
+    let dir = at - rim.center();
+    if seen.contains(at) || dir == Vec2::ZERO {
+        return None;
+    }
+    let half = rim.half_size().max(Vec2::ZERO);
+    let reach = (half.x / dir.x.abs()).min(half.y / dir.y.abs());
+    Some((rim.center() + dir * reach, dir.y.atan2(dir.x)))
+}
+
+/// Shows a portrait with an arrow at the screen edge for an animal off screen, like the other
+/// animal on a big pasture. Clicking it switches to that animal.
+#[allow(clippy::type_complexity)]
+pub fn edge_pointers(
+    g: Res<Garden>,
+    screen: Res<State<Screen>>,
+    window: Single<&Window, With<PrimaryWindow>>,
+    camera: Single<(&Camera, &Transform), With<Camera3d>>,
+    ui_scale: Res<UiScale>,
+    mut pointers: Query<
+        (&EdgePointer, &Hovered, &mut Node, &mut UiTransform),
+        Without<PointerArrow>,
+    >,
+    mut arrows: Query<(&PointerArrow, &mut UiTransform), Without<EdgePointer>>,
+) {
+    let scale = ui_scale.0;
+    let size = window.size();
+    let bar = BAR_SPACE * scale;
+    // An animal half under a bar or the window edge still counts as seen.
+    let seen = Rect::new(0., bar, size.x, size.y - bar).inflate(12. * scale);
+    let rim = Rect::new(0., bar, size.x, size.y - bar).inflate(-(POINTER / 2. + 16.) * scale);
+    let (camera, transform) = *camera;
+    let view = GlobalTransform::from(*transform);
+    let live = *screen.get() == Screen::Playing && !g.finished && !g.paused;
+    for (pointer, hovered, mut node, mut ui) in &mut pointers {
+        let pos = g.animals[pointer.0.index()].pos;
+        let spot = camera
+            .world_to_viewport(&view, Vec3::new(pos.x, 0.4, pos.y))
+            .ok()
+            .and_then(|at| edge_spot(at, seen, rim))
+            .filter(|_| live);
+        let display = if spot.is_some() {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
+        let Some((at, angle)) = spot else {
+            continue;
+        };
+        let (left, top) = (
+            px(at.x / scale - POINTER / 2.),
+            px(at.y / scale - POINTER / 2.),
+        );
+        if node.left != left || node.top != top {
+            node.left = left;
+            node.top = top;
+        }
+        let grow = Vec2::splat(if hovered.get() { 1.12 } else { 1. });
+        if ui.scale != grow {
+            ui.scale = grow;
+        }
+        for (arrow, mut turn) in &mut arrows {
+            let rotation = Rot2::radians(angle);
+            if arrow.0 == pointer.0 && turn.rotation != rotation {
+                turn.rotation = rotation;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edge_pointers_sit_on_the_rim_towards_their_animal() {
+        let seen = Rect::new(0., 0., 1000., 600.);
+        let rim = seen.inflate(-40.);
+        assert_eq!(edge_spot(Vec2::new(300., 200.), seen, rim), None);
+        let (at, angle) = edge_spot(Vec2::new(1600., 300.), seen, rim).unwrap();
+        assert_eq!((at, angle), (Vec2::new(960., 300.), 0.));
+        // Below and to the left: on the bottom edge, the arrow pointing down-left.
+        let (at, angle) = edge_spot(Vec2::new(300., 900.), seen, rim).unwrap();
+        assert!((at.y - 560.).abs() < 1e-3 && at.x < 500. && at.x > 40.);
+        assert!(angle > std::f32::consts::FRAC_PI_2 && angle < std::f32::consts::PI);
+    }
 
     #[test]
     fn activating_a_button_queues_its_action() {

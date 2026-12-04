@@ -2,8 +2,8 @@
 //! how long the job takes. `cargo run --release -- --bot` prints a table with a par time
 //! suggestion for every garden.
 //!
-//! The goat walks to the nearest weed and eats it. The sheep heads for the nearest unmown cell
-//! and mows everything on its way. It plays twice: solo (first the goat clears everything, then
+//! The goat walks to the nearest weed and eats it, jumping walls and narrow streams on the way.
+//! The sheep heads for the nearest unmown cell and mows everything on its way. It plays twice: solo (first the goat clears everything, then
 //! the sheep mows, like one player switching once) and in co-op (both at the same time).
 
 use crate::{
@@ -47,7 +47,10 @@ impl Walker {
     fn go(&mut self, g: &Garden, kind: Kind, target: Vec2) {
         if self.target != Some(target) {
             self.target = Some(target);
-            self.points = g.route_to(kind, target);
+            self.points = match kind {
+                Kind::Goat => g.leaping_route(target),
+                Kind::Sheep => g.route_to(kind, target),
+            };
             self.stuck = 0.;
         }
     }
@@ -74,7 +77,8 @@ impl Walker {
     }
 }
 
-fn goat_input(g: &Garden, walker: &mut Walker) -> Vec2 {
+/// The goat's direction this step, and whether it jumps now.
+fn goat_input(g: &Garden, walker: &mut Walker) -> (Vec2, bool) {
     let pos = g.animals[Kind::Goat.index()].pos;
     let level = g.level();
     let next = level
@@ -90,21 +94,20 @@ fn goat_input(g: &Garden, walker: &mut Walker) -> Vec2 {
         });
     let Some((weed, _)) = next else {
         walker.reset();
-        return Vec2::ZERO;
+        return (Vec2::ZERO, false);
     };
     // Close enough: the goat eats by itself, it only has to stand still.
     if weed.spot.pos.distance(pos) < weed.reach * 0.8 {
         walker.reset();
-        return Vec2::ZERO;
+        return (Vec2::ZERO, false);
     }
     walker.go(g, Kind::Goat, weed.spot.pos);
-    let step = walker.step(pos);
+    let mut step = walker.step(pos);
     if step == Vec2::ZERO {
         // The route ended short of the weed: walk straight on.
-        (weed.spot.pos - pos).normalize_or_zero()
-    } else {
-        step
+        step = (weed.spot.pos - pos).normalize_or_zero();
     }
+    (step, g.jump_ahead(pos, step))
 }
 
 struct Sheep {
@@ -168,7 +171,10 @@ pub fn play(level: usize, style: Style) -> Report {
     };
     while g.time < LIMIT && !g.finished {
         let goat_busy = !g.weeds_cleared();
-        let goat_step = goat_input(&g, &mut goat);
+        let (goat_step, jump) = goat_input(&g, &mut goat);
+        if jump {
+            g.command(Kind::Goat);
+        }
         let sheep_step = if style == Style::Coop || !goat_busy {
             sheep_input(&g, &mut sheep)
         } else {
