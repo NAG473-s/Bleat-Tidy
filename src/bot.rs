@@ -195,43 +195,50 @@ fn clock(seconds: Option<f32>) -> String {
     })
 }
 
-/// How much longer a person takes than the bot, which steers perfectly and never hesitates.
-/// A guess until someone compares it with their own times.
-pub const HUMAN_FACTOR: f32 = 2.5;
+/// A person against the bot, which steers perfectly and never hesitates. Fitted to real runs
+/// (Obstwiese 0:52, Schrebergarten 1:03, Schlosspark 1:20 against bot solo times of about 0:19,
+/// 0:30 and 0:52): some 37 seconds to find the way around, then 0.84 seconds per bot second.
+pub const HUMAN_BASE: f32 = 37.;
+pub const HUMAN_RATE: f32 = 0.84;
+/// Par leaves this much room over a good run, so the time star takes effort but no luck.
+pub const PAR_MARGIN: f32 = 1.15;
 
-/// What the bot suggests as par time: its solo time with room for a person, in 5-second steps.
+/// How long a good player takes, judged from the bot's solo time.
+pub fn human_time(solo_goal: f32) -> f32 {
+    HUMAN_BASE + HUMAN_RATE * solo_goal
+}
+
+/// What the bot suggests as par time, in 5-second steps.
 pub fn suggested_par(solo_goal: f32) -> f32 {
-    (solo_goal * HUMAN_FACTOR / 5.).ceil() * 5.
+    (human_time(solo_goal) * PAR_MARGIN / 5.).ceil() * 5.
 }
 
 /// Plays every garden in both styles and prints a table.
 pub fn print_report() {
     println!("Zeit-Bot: jeder Garten solo und im Koop, Ziel und {CLEAN_PERCENT} % gemäht\n");
     println!(
-        "{:<22} {:>7} {:>7}   {:>7} {:>7}   {:>6}   {:>9} {:>9}",
-        "Garten", "Solo", "95 %", "Koop", "95 %", "Blumen", "Zielzeit", "Vorschlag"
+        "{:<22} {:>7} {:>7}   {:>7} {:>7}   {:>6}   {:>7} {:>9} {:>9}",
+        "Garten", "Solo", "95 %", "Koop", "95 %", "Blumen", "Mensch", "Zielzeit", "Vorschlag"
     );
     for (i, level) in levels().iter().enumerate() {
         let solo = play(i, Style::Solo);
         let coop = play(i, Style::Coop);
         let suggestion = solo.goal.map(suggested_par);
         println!(
-            "{:<22} {:>7} {:>7}   {:>7} {:>7}   {:>6}   {:>9} {:>9}",
+            "{:<22} {:>7} {:>7}   {:>7} {:>7}   {:>6}   {:>7} {:>9} {:>9}",
             format!("{} {}", i + 1, level.name),
             clock(solo.goal),
             clock(solo.clean),
             clock(coop.goal),
             clock(coop.clean),
             solo.flowers_eaten.max(coop.flowers_eaten),
+            clock(solo.goal.map(human_time)),
             clock(Some(level.par)),
             clock(suggestion),
         );
     }
     println!(
-        "\nDer Bot lenkt perfekt. Vorschlag = seine Solo-Zeit mal {HUMAN_FACTOR} (geschätzt), auf 5 s aufgerundet."
-    );
-    println!(
-        "Den Faktor eichen: einen Garten selbst spielen und die eigene Zeit mit der des Bots vergleichen."
+        "\nMensch = {HUMAN_BASE} s + {HUMAN_RATE} × Bot solo, geeicht an echten Runden. Vorschlag = Mensch × {PAR_MARGIN}, auf 5 s aufgerundet."
     );
     println!("Blumen = vom Bot gefressene Blumen; er weicht ihnen nicht aus.");
 }
@@ -255,9 +262,16 @@ mod tests {
 
     #[test]
     fn par_suggestions_round_up_to_five_seconds() {
-        assert_eq!(suggested_par(20.), 50.);
-        assert_eq!(suggested_par(21.), 55.);
-        assert_eq!(suggested_par(30.), 75.);
+        // The three calibration runs come out within a second or two.
+        for (bot, person) in [(19.4, 52.), (30.2, 63.), (52.5, 80.)] {
+            assert!(
+                (human_time(bot) - person).abs() < 2.,
+                "{bot} s gives {}",
+                human_time(bot)
+            );
+        }
+        assert_eq!(suggested_par(19.4), 65.);
+        assert_eq!(suggested_par(52.5), 95.);
         assert_eq!(clock(Some(65.)), "1:05");
         assert_eq!(clock(None), "–");
     }

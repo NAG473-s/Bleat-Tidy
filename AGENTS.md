@@ -30,7 +30,7 @@ The first build compiles Bevy and takes a few minutes; run long builds in the ba
 - `src/level.rs` holds each garden’s model, title, goal, par time and tips. `src/layout.rs` reads walls, props, plants, sprinklers and starts from named empty nodes in the garden GLB.
 - `src/garden.rs`: all game rules without rendering (animals, grass grid, weeds, obstacles, pathfinding, finishing, stars) plus the unit tests, including `every_garden_is_playable`.
 - `src/main.rs`: app setup, input (keyboard, gamepads, click or hold to walk), the per-frame game loop, sounds.
-- `src/bot.rs`: the time bot. It plays a garden through `Garden::tick` and `route_to` like a player (goat to the nearest weed, sheep to the nearest unmown cell), solo and in co-op, and reports goal and 95 % times. `the_bot_finishes_every_garden` keeps every garden winnable; `HUMAN_FACTOR` turns its solo time into a par suggestion and should be calibrated against real play.
+- `src/bot.rs`: the time bot. It plays a garden through `Garden::tick` and `route_to` like a player (goat to the nearest weed, sheep to the nearest unmown cell), solo and in co-op, and reports goal and 95 % times. `the_bot_finishes_every_garden` keeps every garden winnable; `human_time` (37 s + 0.84 × bot solo, fitted to the user's runs) and `PAR_MARGIN` (1.15) turn its solo time into the par suggestion; the `par` values in level.rs come from it. New gardens get their par from the bot, then a real run checks it.
 - `src/prompts.rs`: key and gamepad icons (Kenney's Input Prompts, CC0, in `assets/ui/prompts`) that follow the device used last.
 - `src/loading.rs`: the loading screen and the `loading::ready` run condition.
 - `src/music.rs`: the garden and menu arrangements in `assets/audio/`, their crossfade and volume.

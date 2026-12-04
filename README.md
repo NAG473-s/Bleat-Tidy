@@ -65,7 +65,7 @@ Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Gart
 
 ![Schaf, Ziege und ihre Gäste beim Abschlusspicknick](art/picknick.webp)
 
-`cargo run --release -- --bot` lässt einen Bot alle Gärten durchspielen, ohne Fenster. Er misst solo und im Koop, wann das Ziel und wann 95 % erreicht sind, und schlägt daraus Zielzeiten vor. Er spielt perfekt, deshalb rechnet er für Menschen mit dem Faktor 2,5, der noch an echten Runden geeicht werden muss.
+`cargo run --release -- --bot` lässt einen Bot alle Gärten durchspielen, ohne Fenster. Er misst solo und im Koop, wann das Ziel und wann 95 % erreicht sind, und schlägt daraus Zielzeiten vor. Weil er perfekt spielt, rechnet er seine Zeit auf einen Menschen um: 37 Sekunden plus 0,84 Sekunden je Bot-Sekunde. Diese Formel ist an drei echten Runden geeicht (Obstwiese 0:52, Schrebergarten 1:03, Schlosspark 1:20). Die Zielzeiten im Spiel liegen 15 % darüber.
 
 `cargo run -- --garden 3` startet direkt in einem Garten, `cargo run -- --unlock-all` öffnet alle Gärten zum Ausprobieren, ohne das im Spielstand zu speichern.
 
