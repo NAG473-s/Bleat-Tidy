@@ -180,8 +180,8 @@ Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, dre
 1. **Zeit-Bot:** misst die Dorfgärten jetzt schon und schlägt Zielzeiten vor. *Erledigt.*
 2. **Größere Weiden:** Weide-Marker, wachsende Raster, mitlaufende Kamera, Übersicht, Zeiger auf das andere Tier, alles mit Tests. An den Dorfgärten ändert sich dabei nichts. *Erledigt.*
 3. **Welt-Rahmen:** zwei Welten in `level.rs`, Reiter auf der Karte, Kulisse und Himmel je Welt. *Erledigt, mit den gelieferten Modellen statt Platzhaltern.*
-4. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests. Die Ziege und der Bot springen an den schmalen Bachstellen. *Erledigt, Zielzeit vom Bot 1:25, ein echter Lauf steht noch aus.*
-5. **Garten 7, Kühe:** die größte neue Spiellogik, mit Tests für Wege, Schieben, Erschrecken und Trampeln. Protokollversion 3.
+4. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests. Die Ziege und der Bot springen an den schmalen Bachstellen. *Erledigt. Der erste echte Lauf (1:48 bei 98 %) hat die Bot-Formel für große Weiden nachgeeicht, Zielzeit jetzt 1:45.*
+5. **Garten 7, Kühe:** die größte neue Spiellogik, mit Tests für Wege, Schieben, Erschrecken und Trampeln. Protokollversion 3. *Erledigt. Die Kühe grasen zu Beginn und an jedem Wegpunkt 3 Sekunden, damit die Ziege rechtzeitig zu den Beeten kommt. Zielzeit vom Bot 2:00.*
 6. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten.
 7. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen.
 8. **Garten 10, Glocke und Finale:** dazu der Almabtrieb als Abschluss.

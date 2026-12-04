@@ -85,6 +85,8 @@ fn main() {
                 meadow::celebrate,
                 meadow::stripes,
                 meadow::animate,
+                meadow::move_cows,
+                meadow::light_leftovers,
                 meadow::follow_camera,
                 (
                     meadow::picnic_camera,
@@ -173,6 +175,7 @@ struct Sounds {
     berries: Handle<AudioSource>,
     finish: Handle<AudioSource>,
     bleat: Handle<AudioSource>,
+    moo: Handle<AudioSource>,
 }
 
 fn sound(commands: &mut Commands, clip: &Handle<AudioSource>, volume: f32) {
@@ -496,6 +499,9 @@ fn play(
             sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
         }
     }
+    if harvested.moo.is_some() && garden.sound {
+        sound(&mut commands, &sounds.moo, 0.34 * progress.volume);
+    }
     if harvested.won && garden.sound {
         sound(&mut commands, &sounds.finish, 0.40 * progress.volume);
     }
@@ -524,6 +530,7 @@ fn step(garden: &mut Garden, order: &mut WalkOrder, manual: [Vec2; 2], dt: f32) 
         harvested.grass = bite.grass.or(harvested.grass);
         harvested.flower = bite.flower.or(harvested.flower);
         harvested.weed = bite.weed.or(harvested.weed);
+        harvested.moo = bite.moo.or(harvested.moo);
         harvested.won |= bite.won;
         if !order.points.is_empty()
             && input[active] != Vec2::ZERO

@@ -1,4 +1,4 @@
-use crate::level::{Level, WeedKind, levels};
+use crate::level::{CowPath, Level, WeedKind, levels};
 use bevy::prelude::*;
 
 const JUMP_TIME: f32 = 0.76;
@@ -15,6 +15,33 @@ const TALL_REST: f32 = 0.8;
 const SPRINKLER_WARNING: f32 = 1.;
 /// The share of the lawn that earns the clean star.
 pub const CLEAN_PERCENT: usize = 95;
+/// From this share mown on, the last tufts show where they are.
+pub const LEFTOVER_PERCENT: usize = 90;
+/// How much bigger a cow is drawn than its model, to stand taller than the sheep. The sizes
+/// below are for a cow of this size, about 2.7 m long.
+pub const COW_SCALE: f32 = 1.45;
+/// A cow and an animal touch at this distance between their middles.
+const COW_REACH: f32 = 1.35;
+/// Cows keep this far apart.
+const COW_SPACE: f32 = 2.2;
+/// Cows keep their middle this far inside the fence.
+const COW_FENCE: f32 = 1.2;
+/// How far ahead of its middle a cow's nose is.
+const COW_NOSE: f32 = 1.1;
+const COW_WALK: f32 = 1.1;
+const COW_TROT: f32 = 2.6;
+/// How fast a cow nudges an animal in its way to the side.
+const COW_NUDGE: f32 = 1.2;
+/// A goat closer than this (middle to middle, about 1 m between them) sends a cow trotting
+/// away for `SCARE_SECONDS`.
+const SCARE_DISTANCE: f32 = 2.2;
+pub const SCARE_SECONDS: f32 = 4.;
+/// Flowers this close to a cow's middle are trampled.
+const TRAMPLE: f32 = 0.8;
+/// A cow that gets nowhere this long gives up on its waypoint and heads for the next.
+const COW_PATIENCE: f32 = 1.;
+/// Cows graze this long at every waypoint and at the start, which gives the goat time to come.
+const GRAZE_SECONDS: f32 = 3.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -65,6 +92,45 @@ impl Animal {
             .sin()
             .max(0.)
             * 1.14
+    }
+}
+
+/// A cow on the pasture. It walks its round, is in the way of both animals, pushes them aside
+/// and tramples flowers. A goat that comes close scares it off for a while.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cow {
+    pub pos: Vec2,
+    pub facing: Vec2,
+    /// How fast it moved in the last step, for the walk.
+    pub speed: f32,
+    /// Seconds it still runs from the goat.
+    pub scared: f32,
+    /// Where it walks, in turn. A cow without a round keeps to its starting spot.
+    round: Vec<Vec2>,
+    next: usize,
+    /// Seconds it still grazes before walking on.
+    graze: f32,
+    /// Seconds without getting anywhere.
+    stuck: f32,
+}
+
+impl Cow {
+    fn new(path: &CowPath) -> Self {
+        let round = if path.round.is_empty() {
+            vec![path.start]
+        } else {
+            path.round.clone()
+        };
+        Self {
+            pos: path.start,
+            facing: path.facing.normalize_or(Vec2::Y),
+            speed: 0.,
+            scared: 0.,
+            round,
+            next: 0,
+            graze: GRAZE_SECONDS,
+            stuck: 0.,
+        }
     }
 }
 
@@ -131,6 +197,7 @@ pub struct Garden {
     pub flowers_eaten: usize,
     /// What is left of each weed of the level: 1 untouched, 0 eaten.
     pub weeds: Vec<f32>,
+    pub cows: Vec<Cow>,
     pub lane: Option<Vec2>,
     /// Seconds played, pauses not counted.
     pub time: f32,
@@ -147,6 +214,8 @@ pub struct Harvest {
     pub grass: Option<Vec2>,
     pub flower: Option<Vec2>,
     pub weed: Option<Vec2>,
+    /// A cow that just took fright.
+    pub moo: Option<Vec2>,
     pub won: bool,
 }
 
@@ -185,7 +254,7 @@ impl Garden {
             }
         }
         let lawn = cells.iter().filter(|c| c.kind != CellKind::Flower).count();
-        Self {
+        let mut garden = Self {
             level,
             animals: def.spawns.map(Animal::new),
             active: Kind::Sheep,
@@ -198,9 +267,23 @@ impl Garden {
             lawn,
             flowers_eaten: 0,
             weeds: vec![1.; def.weeds.len()],
+            cows: def.cows.iter().map(Cow::new).collect(),
             lane: None,
             time: 0.,
+        };
+        // A waypoint where no cow fits (inside a hut, at the fence) is left out.
+        for i in 0..garden.cows.len() {
+            let round = &garden.cows[i].round;
+            let fits: Vec<Vec2> = round
+                .iter()
+                .copied()
+                .filter(|&p| garden.cow_fits(p))
+                .collect();
+            if !fits.is_empty() {
+                garden.cows[i].round = fits;
+            }
         }
+        garden
     }
 
     pub fn level(&self) -> &'static Level {
@@ -236,6 +319,18 @@ impl Garden {
 
     pub fn percent(&self) -> usize {
         (self.cut * 100).checked_div(self.lawn).unwrap_or(100)
+    }
+
+    /// The lawn still to mow once most of it is done, so the last tufts can be pointed out.
+    pub fn leftover(&self) -> Vec<Vec2> {
+        if self.finished || self.percent() < LEFTOVER_PERCENT {
+            return Vec::new();
+        }
+        let left = self
+            .cells
+            .iter()
+            .filter(|c| c.kind != CellKind::Flower && !c.cut());
+        left.map(|c| c.pos).collect()
     }
 
     /// The job is done: the player may finish now or keep mowing for the clean star.
@@ -301,8 +396,8 @@ impl Garden {
     }
 
     /// Everything that stops `kind` at `p`, as (obstacle id, how deep `p` is inside it).
-    /// Running sprinklers count only with `wet`, since they stop again soon.
-    fn blockers(&self, kind: Kind, height: f32, p: Vec2, wet: bool) -> Vec<(usize, f32)> {
+    /// Cows and running sprinklers count only with `live`, since they move on or stop again.
+    fn blockers(&self, kind: Kind, height: f32, p: Vec2, live: bool) -> Vec<(usize, f32)> {
         let level = self.level();
         let mut found = Vec::new();
         for (i, wall) in level.walls.iter().enumerate() {
@@ -331,8 +426,16 @@ impl Garden {
                 }
             }
             for (i, s) in level.sprinklers.iter().enumerate() {
-                if wet && self.spray(i) == Spray::On && s.spot.contains(p) {
+                if live && self.spray(i) == Spray::On && s.spot.contains(p) {
                     found.push((3000 + i, s.spot.depth(p)));
+                }
+            }
+        }
+        if live {
+            for (i, cow) in self.cows.iter().enumerate() {
+                let depth = COW_REACH - cow.pos.distance(p);
+                if depth > 0. {
+                    found.push((4000 + i, depth));
                 }
             }
         }
@@ -487,6 +590,133 @@ impl Garden {
         self.animals[kind.index()] = a;
     }
 
+    /// Is there room for a cow at `p`, whichever way it looks?
+    fn cow_fits(&self, p: Vec2) -> bool {
+        let inside = self.level().half - COW_FENCE;
+        let around = [Vec2::ZERO, Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y];
+        p.abs().cmple(inside).all()
+            && around.iter().all(|d| {
+                self.blockers(Kind::Goat, 0., p + *d * COW_NOSE, false)
+                    .is_empty()
+            })
+    }
+
+    /// May cow `i` stand at `p`, looking along `dir`? Walls, trees, blocks and the fence stop
+    /// it, and it keeps its distance from the other cows.
+    fn cow_room(&self, i: usize, from: Vec2, p: Vec2, dir: Vec2) -> bool {
+        let inside = self.level().half - COW_FENCE;
+        let nose = p + dir * COW_NOSE;
+        p.abs().cmple(inside).all()
+            && [p, nose]
+                .iter()
+                .all(|&q| self.blockers(Kind::Goat, 0., q, false).is_empty())
+            && self.cows.iter().enumerate().all(|(j, c)| {
+                j == i || c.pos.distance(p) >= COW_SPACE || c.pos.distance(p) > c.pos.distance(from)
+            })
+    }
+
+    /// Moves the animals out of the way of cow `i` stepping to `p`. Returns false if one of them
+    /// has nowhere to go; then the cow waits.
+    fn make_room(&mut self, i: usize, p: Vec2, dir: Vec2, dt: f32) -> bool {
+        for kind in [Kind::Sheep, Kind::Goat] {
+            let at = self.animals[kind.index()].pos;
+            let offset = at - p;
+            if offset.length() >= COW_REACH {
+                continue;
+            }
+            // Out to the cow's side, and a little further aside each step.
+            let mut side = Vec2::new(-dir.y, dir.x);
+            if offset.dot(side) < 0. {
+                side = -side;
+            }
+            let to = p + offset.normalize_or(side) * COW_REACH + side * COW_NUDGE * dt;
+            let others = self.cows.iter().enumerate().filter(|(j, _)| *j != i);
+            let clear = self.passable(kind, to)
+                && others
+                    .map(|(_, c)| c.pos)
+                    .all(|c| c.distance(to) >= COW_REACH - 0.01);
+            if !clear {
+                return false;
+            }
+            self.animals[kind.index()].pos = to;
+        }
+        true
+    }
+
+    /// Cows walk their rounds, trot away from a goat that comes close, push the animals aside
+    /// and trample the flowers they walk over.
+    fn herd(&mut self, dt: f32, harvest: &mut Harvest) {
+        let goat = self.animals[1].pos;
+        for i in 0..self.cows.len() {
+            let mut cow = self.cows[i].clone();
+            if cow.pos.distance(goat) < SCARE_DISTANCE {
+                if cow.scared <= 0. {
+                    harvest.moo = Some(cow.pos);
+                }
+                cow.scared = SCARE_SECONDS;
+            }
+            let (dir, speed) = if cow.scared > 0. {
+                cow.scared = (cow.scared - dt).max(0.);
+                cow.graze = 0.;
+                ((cow.pos - goat).normalize_or(cow.facing), COW_TROT)
+            } else if cow.graze > 0. {
+                cow.graze = (cow.graze - dt).max(0.);
+                (Vec2::ZERO, 0.)
+            } else {
+                let target = cow.round[cow.next];
+                if cow.pos.distance(target) < 0.15 {
+                    if cow.round.len() > 1 {
+                        cow.next = (cow.next + 1) % cow.round.len();
+                        cow.graze = GRAZE_SECONDS;
+                    }
+                    (Vec2::ZERO, 0.)
+                } else {
+                    ((target - cow.pos).normalize(), COW_WALK)
+                }
+            };
+            let start = cow.pos;
+            let delta = dir * speed * dt;
+            for shift in [Vec2::new(delta.x, 0.), Vec2::new(0., delta.y)] {
+                let to = cow.pos + shift;
+                if shift != Vec2::ZERO
+                    && self.cow_room(i, cow.pos, to, dir)
+                    && self.make_room(i, to, dir, dt)
+                {
+                    cow.pos = to;
+                }
+            }
+            let moved = cow.pos.distance(start);
+            cow.speed = moved / dt;
+            if dir != Vec2::ZERO {
+                cow.facing = cow
+                    .facing
+                    .lerp(dir, 1. - (-dt * 4.).exp())
+                    .normalize_or(dir);
+            }
+            if cow.scared <= 0. && dir != Vec2::ZERO && moved < speed * dt * 0.2 {
+                cow.stuck += dt;
+                if cow.stuck > COW_PATIENCE {
+                    cow.next = (cow.next + 1) % cow.round.len();
+                    cow.graze = GRAZE_SECONDS;
+                    cow.stuck = 0.;
+                }
+            } else {
+                cow.stuck = 0.;
+            }
+            for cell in &mut self.cells {
+                if cell.kind == CellKind::Flower
+                    && !cell.cut()
+                    && cell.pos.distance_squared(cow.pos) < TRAMPLE * TRAMPLE
+                {
+                    cell.bites = 0;
+                    self.flowers_eaten += 1;
+                    harvest.flower = Some(cell.pos);
+                }
+            }
+            self.cows[i] = cow;
+        }
+    }
+
     pub fn tick(&mut self, dt: f32, sheep_input: Vec2, goat_input: Vec2) -> Harvest {
         let mut harvest = Harvest::default();
         if self.paused || self.finished || dt <= 0. {
@@ -507,6 +737,7 @@ impl Garden {
         }
         self.walk(Kind::Sheep, sheep_dir, dt);
         self.walk(Kind::Goat, goat_input, dt);
+        self.herd(dt, &mut harvest);
 
         let sheep = &mut self.animals[0];
         let muzzle = sheep.pos + sheep.facing * MUZZLE;
@@ -615,6 +846,130 @@ mod tests {
         assert_eq!(g.cleared(), 3);
         run(&mut g, 0.67, Vec2::X, Vec2::ZERO);
         assert!(g.animals[0].pos.x > 1.);
+    }
+
+    /// A garden with one cow on the given round, and the animals out of its way.
+    fn with_cow(level: usize, start: Vec2, round: Vec<Vec2>) -> Garden {
+        let mut g = Garden::new(level);
+        g.cows = vec![Cow::new(&CowPath {
+            start,
+            facing: Vec2::X,
+            round,
+        })];
+        g.animals[0].pos = Vec2::new(6., 3.);
+        g.animals[1].pos = Vec2::new(6.5, -3.);
+        g
+    }
+
+    #[test]
+    fn the_last_tufts_show_up_from_ninety_percent() {
+        let mut g = Garden::default();
+        assert!(g.leftover().is_empty());
+        let lawn: Vec<usize> = (0..g.cells.len())
+            .filter(|&i| g.cells[i].kind != CellKind::Flower)
+            .collect();
+        for &i in &lawn[3..] {
+            g.cells[i].bites = 0;
+        }
+        g.cut = lawn.len() - 3;
+        let left: Vec<Vec2> = lawn[..3].iter().map(|&i| g.cells[i].pos).collect();
+        assert_eq!(g.leftover(), left);
+        g.finished = true;
+        assert!(g.leftover().is_empty());
+    }
+
+    #[test]
+    fn cows_walk_their_round() {
+        let corners = vec![
+            Vec2::new(-3., 1.),
+            Vec2::new(-3., 4.),
+            Vec2::new(-7., 4.),
+            Vec2::new(-7., 1.),
+        ];
+        let mut g = with_cow(0, Vec2::new(-5., 1.), corners.clone());
+        let mut visited = Vec::new();
+        for _ in 0..(40. / DT) as usize {
+            g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+            let cow = &g.cows[0];
+            if let Some(i) = corners.iter().position(|c| c.distance(cow.pos) < 0.2)
+                && visited.last() != Some(&i)
+            {
+                visited.push(i);
+            }
+            assert!(cow.speed <= COW_WALK + 0.01);
+        }
+        // One lap of 14 m takes under 13 s at a walk, plus a rest at each corner.
+        assert_eq!(visited[..5], [0, 1, 2, 3, 0]);
+        // In the Kuhweg one waypoint lies in the hut; the cow leaves it out.
+        let kuhweg = levels().iter().position(|l| l.cows.len() == 3).unwrap();
+        let g = Garden::new(kuhweg);
+        assert_eq!(g.level().cows[1].round.len(), 5);
+        assert_eq!(g.cows[1].round.len(), 4);
+        // The walking cows fit at every stop; the third stands with its nose at the trough.
+        assert!(
+            g.cows[..2]
+                .iter()
+                .all(|c| c.round.iter().all(|&p| g.cow_fits(p)))
+        );
+        // A cow without a round stays where it is.
+        let mut g = with_cow(0, Vec2::new(-5., 1.), vec![]);
+        run(&mut g, 3., Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(g.cows[0].pos, Vec2::new(-5., 1.));
+    }
+
+    #[test]
+    fn the_goat_scares_cows_off_for_a_while() {
+        let spot = Vec2::new(-5., 1.);
+        let mut g = with_cow(0, spot, vec![]);
+        g.animals[1].pos = spot + Vec2::new(0., 1.3);
+        let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(harvest.moo, Some(spot));
+        run(&mut g, 1., Vec2::ZERO, Vec2::ZERO);
+        let cow = &g.cows[0];
+        assert!(cow.scared > 0. && cow.pos.distance(spot) > 2., "{cow:?}");
+        assert!(cow.pos.y < spot.y, "the cow runs away from the goat");
+        // The goat leaves; the cow calms down and walks back to its spot.
+        g.animals[1].pos = Vec2::new(6.5, -3.);
+        run(&mut g, SCARE_SECONDS, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(g.cows[0].scared, 0.);
+        run(&mut g, 8., Vec2::ZERO, Vec2::ZERO);
+        assert!(g.cows[0].pos.distance(spot) < 0.2, "{:?}", g.cows[0]);
+    }
+
+    #[test]
+    fn cows_push_the_sheep_aside() {
+        let mut g = with_cow(0, Vec2::new(-7., 2.), vec![Vec2::new(-2., 2.)]);
+        g.animals[0].pos = Vec2::new(-5., 2.1);
+        for _ in 0..(9. / DT) as usize {
+            g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+            let gap = g.cows[0].pos.distance(g.animals[0].pos);
+            assert!(
+                gap >= COW_REACH - 0.02,
+                "the sheep is inside the cow: {gap}"
+            );
+        }
+        assert!(
+            g.cows[0].pos.distance(Vec2::new(-2., 2.)) < 0.2,
+            "the cow got through"
+        );
+        assert!((g.animals[0].pos.y - 2.).abs() > 0.8, "pushed aside");
+        // The sheep can't walk into a standing cow either.
+        let mut g = with_cow(0, Vec2::new(-3., 2.), vec![]);
+        g.animals[0].pos = Vec2::new(-6., 2.);
+        run(&mut g, 2., Vec2::X, Vec2::ZERO);
+        assert!(g.animals[0].pos.distance(g.cows[0].pos) >= COW_REACH - 0.01);
+    }
+
+    #[test]
+    fn cows_trample_flowers() {
+        // The vicarage's flowerbed at (-4.8, 1.9) lies on the cow's way.
+        let mut g = with_cow(1, Vec2::new(-8., 1.9), vec![Vec2::new(-1.5, 1.9)]);
+        let mut trampled = None;
+        for _ in 0..(8. / DT) as usize {
+            trampled = trampled.or(g.tick(DT, Vec2::ZERO, Vec2::ZERO).flower);
+        }
+        assert!(g.flowers_eaten > 0 && trampled.is_some());
+        assert!(!g.stars().clean);
     }
 
     #[test]

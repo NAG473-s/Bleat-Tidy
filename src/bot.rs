@@ -8,7 +8,7 @@
 
 use crate::{
     garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
-    level::levels,
+    level::{HALF, levels},
 };
 use bevy::math::Vec2;
 
@@ -203,20 +203,28 @@ fn clock(seconds: Option<f32>) -> String {
 
 /// A person against the bot, which steers perfectly and never hesitates. Fitted to real runs
 /// (Obstwiese 0:52, Schrebergarten 1:03, Schlosspark 1:20 against bot solo times of about 0:19,
-/// 0:30 and 0:52): some 37 seconds to find the way around, then 0.84 seconds per bot second.
+/// 0:30 and 0:52): some 37 seconds to find the way around a village garden, then 0.84 seconds
+/// per bot second. Finding the way takes longer on a bigger pasture: the Almwiese, twice the
+/// area, took 1:48 for 98 % on the first run.
 pub const HUMAN_BASE: f32 = 37.;
 pub const HUMAN_RATE: f32 = 0.84;
 /// Par leaves this much room over a good run, so the time star takes effort but no luck.
 pub const PAR_MARGIN: f32 = 1.15;
 
-/// How long a good player takes, judged from the bot's solo time.
-pub fn human_time(solo_goal: f32) -> f32 {
-    HUMAN_BASE + HUMAN_RATE * solo_goal
+/// The time to find the way around grows with the side of the pasture, the square root of its
+/// area against a village garden.
+fn orientation(half: Vec2) -> f32 {
+    HUMAN_BASE * ((half.x * half.y) / (HALF.x * HALF.y)).sqrt()
+}
+
+/// How long a good player takes, judged from the bot's solo time on a pasture this size.
+pub fn human_time(solo_goal: f32, half: Vec2) -> f32 {
+    orientation(half) + HUMAN_RATE * solo_goal
 }
 
 /// What the bot suggests as par time, in 5-second steps.
-pub fn suggested_par(solo_goal: f32) -> f32 {
-    (human_time(solo_goal) * PAR_MARGIN / 5.).ceil() * 5.
+pub fn suggested_par(solo_goal: f32, half: Vec2) -> f32 {
+    (human_time(solo_goal, half) * PAR_MARGIN / 5.).ceil() * 5.
 }
 
 /// Plays every garden in both styles and prints a table.
@@ -229,7 +237,7 @@ pub fn print_report() {
     for (i, level) in levels().iter().enumerate() {
         let solo = play(i, Style::Solo);
         let coop = play(i, Style::Coop);
-        let suggestion = solo.goal.map(suggested_par);
+        let suggestion = solo.goal.map(|t| suggested_par(t, level.half));
         println!(
             "{:<22} {:>7} {:>7}   {:>7} {:>7}   {:>6}   {:>7} {:>9} {:>9}",
             format!("{} {}", i + 1, level.name),
@@ -238,13 +246,13 @@ pub fn print_report() {
             clock(coop.goal),
             clock(coop.clean),
             solo.flowers_eaten.max(coop.flowers_eaten),
-            clock(solo.goal.map(human_time)),
+            clock(solo.goal.map(|t| human_time(t, level.half))),
             clock(Some(level.par)),
             clock(suggestion),
         );
     }
     println!(
-        "\nMensch = {HUMAN_BASE} s + {HUMAN_RATE} × Bot solo, geeicht an echten Runden. Vorschlag = Mensch × {PAR_MARGIN}, auf 5 s aufgerundet."
+        "\nMensch = {HUMAN_BASE} s × √(Weidefläche / Dorfgarten) + {HUMAN_RATE} × Bot solo, geeicht an echten Runden. Vorschlag = Mensch × {PAR_MARGIN}, auf 5 s aufgerundet."
     );
     println!("Blumen = vom Bot gefressene Blumen; er weicht ihnen nicht aus.");
 }
@@ -271,13 +279,17 @@ mod tests {
         // The three calibration runs come out within a second or two.
         for (bot, person) in [(19.4, 52.), (30.2, 63.), (52.5, 80.)] {
             assert!(
-                (human_time(bot) - person).abs() < 2.,
+                (human_time(bot, HALF) - person).abs() < 2.,
                 "{bot} s gives {}",
-                human_time(bot)
+                human_time(bot, HALF)
             );
         }
-        assert_eq!(suggested_par(19.4), 65.);
-        assert_eq!(suggested_par(52.5), 95.);
+        assert_eq!(suggested_par(19.4, HALF), 65.);
+        assert_eq!(suggested_par(52.5, HALF), 95.);
+        // The Almwiese, 28 × 16 m: half a minute more to find the way around.
+        let alm = Vec2::new(14., 8.);
+        assert!((orientation(alm) - 54.).abs() < 1., "{}", orientation(alm));
+        assert_eq!(suggested_par(40.5, alm), 105.);
         assert_eq!(clock(Some(65.)), "1:05");
         assert_eq!(clock(None), "–");
     }

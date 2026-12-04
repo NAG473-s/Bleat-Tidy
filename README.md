@@ -62,16 +62,17 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 | 4 Der Schlosspark | Hohes Gras, über das das Schaf zweimal muss |
 | 5 Der Vorgarten | Rasensprenger, vor denen das Schaf flieht, solange sie laufen |
 | 6 Die Almwiese | Ein Bach, über den das Schaf nur auf dem Steg kommt. Latschen versperren ihn, die Ziege springt an schmalen Stellen hinüber |
+| 7 Der Kuhweg | Kühe ziehen ihre Runden, schieben das Schaf zur Seite und zertrampeln Enzian. Kommt die Ziege nah, trotten sie davon |
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
 Die Gartenauswahl hat zwei Seiten, Dorf und Alm. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png)
 
-Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
+Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt eine Blase am Bildrand zum nächsten. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 
 ![Schaf, Ziege und ihre Gäste beim Abschlusspicknick](art/picknick.webp)
 
-`cargo run --release -- --bot` lässt einen Bot alle Gärten durchspielen, ohne Fenster. Er misst solo und im Koop, wann das Ziel und wann 95 % erreicht sind, und schlägt daraus Zielzeiten vor. Weil er perfekt spielt, rechnet er seine Zeit auf einen Menschen um: 37 Sekunden plus 0,84 Sekunden je Bot-Sekunde. Diese Formel ist an drei echten Runden geeicht (Obstwiese 0:52, Schrebergarten 1:03, Schlosspark 1:20). Die Zielzeiten im Spiel liegen 15 % darüber.
+`cargo run --release -- --bot` lässt einen Bot alle Gärten durchspielen, ohne Fenster. Er misst solo und im Koop, wann das Ziel und wann 95 % erreicht sind, und schlägt daraus Zielzeiten vor. Weil er perfekt spielt, rechnet er seine Zeit auf einen Menschen um: 37 Sekunden zum Zurechtfinden plus 0,84 Sekunden je Bot-Sekunde. Auf größeren Weiden wachsen die 37 Sekunden mit der Wurzel der Fläche. Die Formel ist an echten Runden geeicht (Obstwiese 0:52, Schrebergarten 1:03, Schlosspark 1:20, Almwiese 1:48). Der Bot weicht Blumen nicht aus, seine Zeit gilt also für einen schnellen Lauf ohne Sauber-Stern. Die Zielzeiten im Spiel liegen 15 % darüber.
 
 `cargo run -- --garden 3` startet direkt in einem Garten, `cargo run -- --unlock-all` öffnet alle Gärten zum Ausprobieren, ohne das im Spielstand zu speichern.
 
@@ -85,7 +86,7 @@ Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Re
 
 Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in der ersten Blender-Datei. Die zweite enthält die vier weiteren Gärten, die Wiesenpflanzen vom Klee bis zu den Stoppeln, den Distelbusch, den Sprenger mit seinen Wasserbögen und den Hintergrund. In der dritten Datei liegen Picknickdecke und Gäste. Über das Szenenmenü oben rechts lässt sich jedes neue Modell einzeln öffnen. [Obstwiese.blend](art/Obstwiese.blend) · [Gaerten.blend](art/Gaerten.blend) · [Picknick.blend](art/Picknick.blend)
 
-Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Die Almwiese ist als Garten 6 spielbar. Die Weiden 7 bis 10 warten noch auf ihre Spielregeln für Kühe, Heuballen, Föhn und Glocke. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
+Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Almwiese und Kuhweg sind als Garten 6 und 7 spielbar. Die Weiden 8 bis 10 warten noch auf ihre Spielregeln für Heuballen, Föhn und Glocke. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
 
 Die Blender-Skripte erzeugen jeweils die Quelldatei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 

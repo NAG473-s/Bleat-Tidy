@@ -6,7 +6,21 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Derzeit sind alle Zeichenaufträge geliefert. Im Spiel sind die fünf Dorfgärten und die Almwiese eingebaut. Die Spielregeln und die Freischaltung der Alm sind in der [Weltplanung](planung-alm.md) beschrieben.
+Im Spiel sind die fünf Dorfgärten, die Almwiese und der Kuhweg eingebaut. Die Spielregeln und die Freischaltung der Alm sind in der [Weltplanung](planung-alm.md) beschrieben.
+
+### 26. Symbol für das letzte Gras
+
+- **Wofür:** die Blase am Bildrand, die ab 90 Prozent gemähter Wiese zum nächsten übrigen Halm zeigt, wenn keiner im Bild ist. Ein Klick darauf wählt das Schaf.
+- **Platzhalter jetzt:** das Wort „Gras“ in der Blase.
+- **Liefern:** `assets/ui/last_grass.png`, 128 × 128 px mit transparentem Hintergrund. Das Spiel zeigt es mit 44 × 44 Punkten in der runden Papierblase, genau wie die Porträts von Schaf und Ziege. Liegt die Datei da, nimmt das Spiel sie von selbst.
+- **Gestaltung:** ein Grasbüschel mit goldenen Spitzen im Stil der Porträts, passend zu den golden leuchtenden letzten Halmen im Spiel.
+
+### 27. Kuhweg: Wegpunkt in der Hütte und Größe der Kuh
+
+- **Wofür:** die Runde der zweiten Kuh im Kuhweg.
+- **Jetzt:** `Kuhweg.005` von `Kuh.002` liegt bei (10,1 | 5,9) im `Block.001` der Hütte. Dort hat keine Kuh Platz, das Spiel lässt den Punkt weg, und die Kuh läuft von (10,1 | 0,7) schräg zurück zum ersten Wegpunkt.
+- **Liefern:** den Wegpunkt in `art/Alm.blend` so setzen, dass die Kuh die Hütte umrundet oder vor ihr wendet, mit gut einem Meter Abstand zu Hütte und Zaun. Dann `kuhweg.glb` neu exportieren.
+- **Größe:** Das Spiel zeichnet die Kühe 1,45-mal so groß wie geliefert (`COW_SCALE` in [src/garden.rs](src/garden.rs)), weil Schaf und Ziege im Spiel größer sind als in echt und die Kuh sonst kleiner als das Schaf wäre. Wird `cow.glb` in Blender auf etwa 2,7 m Länge gebracht, kommt `COW_SCALE` auf 1.
 
 ## Erledigt
 

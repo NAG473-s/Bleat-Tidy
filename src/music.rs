@@ -1,5 +1,6 @@
 //! Background sound. The garden and menu arrangements share a tempo and form, so the garden can
-//! fade in at any bar. The Alm has a waltz of its own, and its stream murmurs under the music.
+//! fade in at any bar. The Alm has a waltz of its own; under it a stream murmurs and cowbells
+//! ring in the distance where a garden has them.
 
 use crate::{garden::Garden, level::World, menu::Screen, progress::Progress};
 use bevy::{
@@ -14,12 +15,24 @@ pub enum Music {
     Alm,
 }
 
-/// The stream's murmur, heard in gardens with water.
-#[derive(Component)]
-pub struct Murmur;
+/// A sound of the surroundings, looping while a garden that has it is played.
+#[derive(Component, Clone, Copy)]
+pub enum Ambience {
+    /// Gardens with water.
+    Stream,
+    /// Gardens with cows.
+    Cowbells,
+}
 
-/// The murmur's share of the effects volume.
-const MURMUR_VOLUME: f32 = 0.32;
+impl Ambience {
+    /// Its share of the effects volume.
+    fn volume(self) -> f32 {
+        match self {
+            Ambience::Stream => 0.32,
+            Ambience::Cowbells => 0.26,
+        }
+    }
+}
 
 pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
     let tracks = [
@@ -33,11 +46,12 @@ pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
     for (track, path) in tracks {
         commands.spawn((track, AudioPlayer::new(assets.load(path)), silent));
     }
-    commands.spawn((
-        Murmur,
-        AudioPlayer::new(assets.load("audio/stream.wav")),
-        silent,
-    ));
+    for (ambience, path) in [
+        (Ambience::Stream, "audio/stream.wav"),
+        (Ambience::Cowbells, "audio/cowbells.wav"),
+    ] {
+        commands.spawn((ambience, AudioPlayer::new(assets.load(path)), silent));
+    }
 }
 
 /// Moves a sink's volume smoothly towards `target`.
@@ -62,7 +76,7 @@ pub fn follow_settings(
     screen: Res<State<Screen>>,
     time: Res<Time>,
     mut sinks: Query<(&Music, &mut AudioSink)>,
-    mut murmur: Query<&mut AudioSink, (With<Murmur>, Without<Music>)>,
+    mut surroundings: Query<(&Ambience, &mut AudioSink), Without<Music>>,
 ) {
     // The files decode asynchronously. Start the arrangements' playheads on the same frame.
     if sinks.iter().count() != 3 {
@@ -89,10 +103,13 @@ pub fn follow_settings(
         };
         fade(&mut sink, target, mix);
     }
-    let water = level.walls.iter().any(|w| w.water);
-    for mut sink in &mut murmur {
-        let target = if playing && water && garden.sound {
-            progress.volume * MURMUR_VOLUME
+    for (ambience, mut sink) in &mut surroundings {
+        let here = match ambience {
+            Ambience::Stream => level.walls.iter().any(|w| w.water),
+            Ambience::Cowbells => !level.cows.is_empty(),
+        };
+        let target = if playing && here && garden.sound {
+            progress.volume * ambience.volume()
         } else {
             0.
         };

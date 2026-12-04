@@ -25,11 +25,12 @@
 //! | `Distel`    | thistle patch                | radius                         | `reichweite`, `kauzeit`        |
 //! | `Picknick`  | centre of the finish picnic  |                                |                                |
 //! | `Sprenger`  | sprinkler                    | radius of the wet circle       | `takt`, `an`, `versatz` (s)    |
+//! | `Kuh`       | a cow, facing like the starts | its `Kuhweg` children in name order are its round |   |
 //!
-//! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the two start points;
-//! everything else is axis-aligned.
+//! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points and the
+//! cows; everything else is axis-aligned.
 
-use crate::level::{Circle, HALF, Rect, Sprinkler, Wall, Weed, WeedKind};
+use crate::level::{Circle, CowPath, HALF, Rect, Sprinkler, Wall, Weed, WeedKind};
 use bevy::math::{Mat4, Quat, Vec2, Vec3};
 use serde_json::Value;
 #[cfg(test)]
@@ -51,6 +52,7 @@ pub struct Layout {
     pub weeds: Vec<Weed>,
     pub picnic: Option<Vec2>,
     pub sprinklers: Vec<Sprinkler>,
+    pub cows: Vec<CowPath>,
 }
 
 impl Default for Layout {
@@ -68,6 +70,7 @@ impl Default for Layout {
             weeds: Vec::new(),
             picnic: None,
             sprinklers: Vec::new(),
+            cows: Vec::new(),
         }
     }
 }
@@ -172,11 +175,31 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
         let circle = Circle { pos, r };
         let rect = Rect { pos, half };
         let extras = &node["extras"];
+        let ahead = rotation * Vec3::Z;
+        let facing = Vec2::new(ahead.x, ahead.z).normalize_or(Vec2::Y);
         match marker_kind(name).as_str() {
             "schaf" | "ziege" => {
-                let ahead = rotation * Vec3::Z;
-                let facing = Vec2::new(ahead.x, ahead.z).normalize_or(Vec2::Y);
                 spawns[(marker_kind(name) == "ziege") as usize] = Some((pos, facing));
+            }
+            "kuh" => {
+                // The waypoints are children of the cow, in the order of their names.
+                let mut round: Vec<(&str, Vec2)> = node["children"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| nodes.get(c.as_u64()? as usize))
+                    .filter_map(|c| {
+                        let name = c["name"].as_str()?;
+                        let t = (world * node_matrix(c)).w_axis;
+                        (marker_kind(name) == "kuhweg").then_some((name, Vec2::new(t.x, t.z)))
+                    })
+                    .collect();
+                round.sort_by(|a, b| a.0.cmp(b.0));
+                layout.cows.push(CowPath {
+                    start: pos,
+                    facing,
+                    round: round.into_iter().map(|(_, p)| p).collect(),
+                });
             }
             "picknick" => layout.picnic = Some(pos),
             "weide" => layout.half = half,
@@ -256,6 +279,7 @@ impl Layout {
         self.tall.reverse();
         self.weeds.reverse();
         self.sprinklers.reverse();
+        self.cows.reverse();
     }
 }
 
@@ -339,7 +363,30 @@ pub fn to_gltf(layout: &Layout) -> String {
         let extras = json!({ "takt": n(s.period), "an": n(s.on), "versatz": n(s.phase) });
         add("Sprenger", s.spot.pos, Vec2::splat(s.spot.r), extras, None);
     }
-    let roots: Vec<usize> = (0..nodes.len()).collect();
+    let mut children = Vec::new();
+    for cow in &layout.cows {
+        let q = Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y));
+        let parent = nodes.len();
+        nodes.push(json!({
+            "name": format!("Kuh.{parent:03}"),
+            "translation": [n(cow.start.x), 0.0, n(cow.start.y)],
+            "rotation": [n(q.x), n(q.y), n(q.z), n(q.w)],
+        }));
+        let turn = q.inverse();
+        let mut list = Vec::new();
+        for (i, p) in cow.round.iter().enumerate() {
+            // Waypoints sit relative to the turned cow, like children in Blender.
+            let local = turn * Vec3::new(p.x - cow.start.x, 0., p.y - cow.start.y);
+            list.push(nodes.len());
+            nodes.push(json!({
+                "name": format!("Kuhweg.{:03}", i + 1),
+                "translation": [n(local.x), 0.0, n(local.z)],
+            }));
+        }
+        nodes[parent]["children"] = json!(list);
+        children.extend(list);
+    }
+    let roots: Vec<usize> = (0..nodes.len()).filter(|i| !children.contains(i)).collect();
     let doc = json!({
         "asset": { "version": "2.0", "generator": "Bleat & Tidy" },
         "scene": 0,
@@ -404,6 +451,18 @@ mod tests {
                 },
             ],
             picnic: Some(Vec2::new(1.5, 3.)),
+            cows: vec![
+                CowPath {
+                    start: Vec2::new(-4., -3.),
+                    facing: Vec2::new(0., 1.),
+                    round: vec![Vec2::new(-4., 2.), Vec2::new(-7., 2.), Vec2::new(-7., -3.)],
+                },
+                CowPath {
+                    start: Vec2::new(5., 1.),
+                    facing: Vec2::new(1., 0.),
+                    round: vec![],
+                },
+            ],
             sprinklers: vec![Sprinkler {
                 spot: Circle {
                     pos: Vec2::new(-5., -1.6),
@@ -426,6 +485,20 @@ mod tests {
         }
         let mut a = a.clone();
         a.spawns = b.spawns;
+        assert_eq!(a.cows.len(), b.cows.len());
+        for (ca, cb) in a.cows.iter_mut().zip(&b.cows) {
+            assert!(
+                ca.facing.distance(cb.facing) < 1e-3,
+                "{} vs {}",
+                ca.facing,
+                cb.facing
+            );
+            assert_eq!(ca.round.len(), cb.round.len());
+            for (pa, pb) in ca.round.iter().zip(&cb.round) {
+                assert!(pa.distance(*pb) < 1e-3, "{pa} vs {pb}");
+            }
+            *ca = cb.clone();
+        }
         assert_eq!(&a, b);
     }
 
@@ -482,6 +555,18 @@ mod tests {
         assert!(parse(stray_gap.as_bytes()).unwrap_err().contains("gap"));
         assert!(parse(b"glTF\x02\x00\x00\x00").is_err());
         assert!(parse(b"not json").is_err());
+    }
+
+    #[test]
+    fn reads_the_cows_and_their_rounds() {
+        let layout = parse(&std::fs::read("assets/models/kuhweg.glb").unwrap()).unwrap();
+        let rounds: Vec<usize> = layout.cows.iter().map(|c| c.round.len()).collect();
+        assert_eq!(rounds, vec![4, 5, 0]);
+        // Waypoints are children: their place is relative to the cow.
+        assert!(layout.cows[0].round[0].distance(Vec2::new(-2.2, -6.4)) < 1e-3);
+        assert!(layout.cows[1].round[4].distance(Vec2::new(10.1, 5.9)) < 1e-3);
+        // The cow at the trough looks along +x.
+        assert!(layout.cows[2].facing.distance(Vec2::X) < 1e-3);
     }
 
     #[test]

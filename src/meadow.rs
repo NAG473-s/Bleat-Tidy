@@ -1,6 +1,6 @@
 use crate::{
     Sounds,
-    garden::{CellKind, Garden, Kind, Spray},
+    garden::{COW_SCALE, CellKind, Garden, Kind, LEFTOVER_PERCENT, Spray},
     level::{Circle, Look, Rect, WeedKind, World},
 };
 use bevy::{
@@ -66,6 +66,9 @@ pub struct WeedPiece {
 }
 #[derive(Component)]
 pub struct WetZone(usize);
+/// A cow of the garden, by its index in `Garden::cows`.
+#[derive(Component)]
+pub struct CowPiece(usize);
 /// The scenery around the gardens of one world: the linen tabletop or the mountains.
 #[derive(Component)]
 pub struct Backdrop(World);
@@ -112,8 +115,11 @@ pub struct Kit {
     guests: [Handle<Mesh>; 3],
     jets: Handle<Mesh>,
     grass_paint: Handle<StandardMaterial>,
+    /// The last tufts, glowing golden so they are found.
+    glow_paint: Handle<StandardMaterial>,
     bramble: Handle<Mesh>,
     scrub: Handle<Mesh>,
+    cow: Handle<Mesh>,
     cube: Handle<Mesh>,
     cylinder: Handle<Mesh>,
     sphere: Handle<Mesh>,
@@ -278,8 +284,14 @@ pub fn setup(
             cull_mode: None,
             ..default()
         }),
+        glow_paint: materials.add(StandardMaterial {
+            unlit: true,
+            cull_mode: None,
+            ..default()
+        }),
         bramble: assets.load("models/bramble.glb#Mesh0/Primitive0"),
         scrub: assets.load("models/scrub.glb#Mesh0/Primitive0"),
+        cow: assets.load("models/cow.glb#Mesh0/Primitive0"),
         cube: meshes.add(Cuboid::new(1., 1., 1.)),
         cylinder: meshes.add(Cylinder::new(0.5, 1.)),
         sphere: meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),
@@ -320,6 +332,7 @@ pub fn setup(
         berries: assets.load("audio/berry.wav"),
         finish: assets.load("audio/finish.wav"),
         bleat: assets.load("audio/bleat.wav"),
+        moo: assets.load("audio/moo.wav"),
     });
 }
 
@@ -408,6 +421,12 @@ pub fn build_level(
                 piece(mesh, &kit.pigment, Transform::from_xyz(pos.x, 0.05, pos.y)),
             ));
         }
+    }
+    for (i, cow) in garden.cows.iter().enumerate() {
+        let at = Transform::from_xyz(cow.pos.x, 0.02, cow.pos.y)
+            .with_rotation(Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y)))
+            .with_scale(Vec3::splat(COW_SCALE));
+        commands.spawn((CowPiece(i), piece(&kit.cow, &kit.pigment, at)));
     }
     for (i, weed) in level.weeds.iter().enumerate() {
         let (mesh, radius) = match weed.kind {
@@ -838,6 +857,61 @@ pub fn celebrate(
         (true, Some(since)) => celebration.since = Some(since + time.delta_secs()),
         (false, Some(_)) => celebration.since = None,
         (false, None) => {}
+    }
+}
+
+/// Once most of the lawn is mown, the tufts still standing glow golden like the ears of tall
+/// grass, with a slow pulse, so the last ones are easy to find.
+pub fn light_leftovers(
+    garden: Res<Garden>,
+    time: Res<Time>,
+    kit: Res<Kit>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut tufts: Query<(&Tuft, &mut MeshMaterial3d<StandardMaterial>)>,
+) {
+    let glowing = !garden.finished && garden.percent() >= LEFTOVER_PERCENT;
+    for (tuft, mut paint) in &mut tufts {
+        let Some(cell) = garden.cells.get(tuft.index) else {
+            continue;
+        };
+        if cell.kind == CellKind::Flower {
+            continue;
+        }
+        let wanted = if glowing && !cell.cut() {
+            &kit.glow_paint
+        } else {
+            &kit.grass_paint
+        };
+        if paint.0 != *wanted {
+            paint.0 = wanted.clone();
+        }
+    }
+    if glowing && let Some(mut glow) = materials.get_mut(&kit.glow_paint) {
+        // The vertex colours are multiplied: lift red, keep green, drop blue for gold.
+        let k = 0.8 + 0.2 * (time.elapsed_secs() * 3.).sin();
+        glow.base_color = Color::linear_rgb(1. + 1.8 * k, 1. + 0.9 * k, 1. - 0.85 * k);
+    }
+}
+
+/// Cows plod along their rounds and trot with a livelier bob when the goat scares them.
+pub fn move_cows(
+    garden: Res<Garden>,
+    time: Res<Time>,
+    mut cows: Query<(&CowPiece, &mut Transform)>,
+) {
+    let dt = time.delta_secs().min(0.06);
+    for (piece, mut t) in &mut cows {
+        let Some(cow) = garden.cows.get(piece.0) else {
+            continue;
+        };
+        let pace = (cow.speed / 1.1).min(1.);
+        let rate = if cow.scared > 0. { 11. } else { 6. };
+        let phase = time.elapsed_secs() * rate + piece.0 as f32 * 1.7;
+        let bob = phase.sin().abs() * 0.06 * pace;
+        t.translation = Vec3::new(cow.pos.x, 0.02 + bob, cow.pos.y);
+        let rotation = Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y))
+            * Quat::from_rotation_z(phase.sin() * 0.03 * pace);
+        t.rotation = t.rotation.slerp(rotation, 1. - (-dt * 10.).exp());
     }
 }
 

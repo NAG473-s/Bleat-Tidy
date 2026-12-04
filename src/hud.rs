@@ -110,13 +110,24 @@ pub struct StarSlot(usize);
 #[derive(Component)]
 pub struct Chosen;
 
-/// The portrait at the screen edge for an animal the camera doesn't show.
-#[derive(Component)]
-pub struct EdgePointer(Kind);
+/// What an edge pointer points at.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Pointee {
+    Animal(Kind),
+    /// The nearest of the last tufts, when none of them is in view.
+    Grass,
+}
 
-/// Turns the pointer's arrow towards its animal.
+/// The bubble at the screen edge for something the camera doesn't show.
 #[derive(Component)]
-pub struct PointerArrow(Kind);
+pub struct EdgePointer(Pointee);
+
+/// Turns the pointer's arrow towards what it points at.
+#[derive(Component)]
+pub struct PointerArrow(Pointee);
+
+/// The grass pointer's picture, on order in zeichnen.md. Until then it says "Gras".
+const GRASS_ICON: &str = "ui/last_grass.png";
 
 /// Size of the edge pointer's bubble.
 const POINTER: f32 = 56.;
@@ -290,10 +301,15 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
     });
 }
 
-fn edge_pointer(commands: &mut Commands, assets: &AssetServer, kind: Kind) {
-    let (action, portrait) = match kind {
-        Kind::Sheep => (Action::Sheep, "portraits/sheep.png"),
-        Kind::Goat => (Action::Goat, "portraits/goat.png"),
+fn edge_pointer(commands: &mut Commands, assets: &AssetServer, fonts: &Typefaces, to: Pointee) {
+    // The grass is the sheep's job, so its pointer selects the sheep.
+    let (action, picture) = match to {
+        Pointee::Animal(Kind::Sheep) => (Action::Sheep, Some("portraits/sheep.png")),
+        Pointee::Animal(Kind::Goat) => (Action::Goat, Some("portraits/goat.png")),
+        Pointee::Grass => (
+            Action::Sheep,
+            crate::map::delivered(GRASS_ICON).then_some(GRASS_ICON),
+        ),
     };
     let fill = Node {
         position_type: PositionType::Absolute,
@@ -304,7 +320,7 @@ fn edge_pointer(commands: &mut Commands, assets: &AssetServer, kind: Kind) {
     // Mouse only like the other bar buttons, so the focus never jumps here.
     commands
         .spawn((
-            EdgePointer(kind),
+            EdgePointer(to),
             action,
             Button,
             Hovered::default(),
@@ -318,7 +334,7 @@ fn edge_pointer(commands: &mut Commands, assets: &AssetServer, kind: Kind) {
             UiTransform::default(),
         ))
         .with_children(|p| {
-            p.spawn((PointerArrow(kind), fill.clone(), UiTransform::default()))
+            p.spawn((PointerArrow(to), fill.clone(), UiTransform::default()))
                 .with_child((
                     Node {
                         position_type: PositionType::Absolute,
@@ -346,14 +362,21 @@ fn edge_pointer(commands: &mut Commands, assets: &AssetServer, kind: Kind) {
                 BorderColor::all(CLAY),
                 paper_shadow(),
             ))
-            .with_child((
-                ImageNode::new(assets.load(portrait)),
-                Node {
-                    width: px(44),
-                    height: px(44),
-                    ..default()
-                },
-            ));
+            .with_children(|p| match picture {
+                Some(picture) => {
+                    p.spawn((
+                        ImageNode::new(assets.load(picture)),
+                        Node {
+                            width: px(44),
+                            height: px(44),
+                            ..default()
+                        },
+                    ));
+                }
+                None => {
+                    p.spawn(text_label("Gras", &fonts.title, 16., INK));
+                }
+            });
         });
 }
 
@@ -369,8 +392,12 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
         title: assets.load("fonts/DMSerifText-Regular.ttf"),
         body: assets.load("fonts/Barlow-Medium.ttf"),
     };
-    for kind in [Kind::Sheep, Kind::Goat] {
-        edge_pointer(&mut commands, &assets, kind);
+    for to in [
+        Pointee::Animal(Kind::Sheep),
+        Pointee::Animal(Kind::Goat),
+        Pointee::Grass,
+    ] {
+        edge_pointer(&mut commands, &assets, &fonts, to);
     }
     commands
         .spawn((
@@ -704,7 +731,8 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
             if g.goal_reached() && !g.finished {
                 return format!("Geschafft! Enter beendet, {CLEAN_PERCENT} % geben einen Stern.");
             }
-            let goat_busy = !g.weeds_cleared();
+            // Weeds to eat, or cows to keep off the flowers.
+            let goat_busy = !g.weeds_cleared() || !level.cows.is_empty();
             if g.coop {
                 level.sheep_tip
             } else if g.active == Kind::Goat && goat_busy {
@@ -949,8 +977,9 @@ fn edge_spot(at: Vec2, seen: Rect, rim: Rect) -> Option<(Vec2, f32)> {
     Some((rim.center() + dir * reach, dir.y.atan2(dir.x)))
 }
 
-/// Shows a portrait with an arrow at the screen edge for an animal off screen, like the other
-/// animal on a big pasture. Clicking it switches to that animal.
+/// Shows a bubble with an arrow at the screen edge for an animal off screen, like the other
+/// animal on a big pasture, and for the last tufts when none is in view. Clicking it selects
+/// that animal, or the sheep for the grass.
 #[allow(clippy::type_complexity)]
 pub fn edge_pointers(
     g: Res<Garden>,
@@ -973,11 +1002,31 @@ pub fn edge_pointers(
     let (camera, transform) = *camera;
     let view = GlobalTransform::from(*transform);
     let live = *screen.get() == Screen::Playing && !g.finished && !g.paused;
-    for (pointer, hovered, mut node, mut ui) in &mut pointers {
-        let pos = g.animals[pointer.0.index()].pos;
-        let spot = camera
-            .world_to_viewport(&view, Vec3::new(pos.x, 0.4, pos.y))
+    let on_screen = |p: Vec2| {
+        camera
+            .world_to_viewport(&view, Vec3::new(p.x, 0.4, p.y))
             .ok()
+    };
+    let leftover = g.leftover();
+    let sheep = g.animals[Kind::Sheep.index()].pos;
+    let grass = leftover
+        .iter()
+        .all(|&p| on_screen(p).is_none_or(|at| !seen.contains(at)))
+        .then(|| {
+            let nearest = leftover.iter().min_by(|a, b| {
+                a.distance_squared(sheep)
+                    .total_cmp(&b.distance_squared(sheep))
+            });
+            nearest.copied()
+        })
+        .flatten();
+    for (pointer, hovered, mut node, mut ui) in &mut pointers {
+        let target = match pointer.0 {
+            Pointee::Animal(kind) => Some(g.animals[kind.index()].pos),
+            Pointee::Grass => grass,
+        };
+        let spot = target
+            .and_then(on_screen)
             .and_then(|at| edge_spot(at, seen, rim))
             .filter(|_| live);
         let display = if spot.is_some() {

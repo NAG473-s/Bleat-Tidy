@@ -85,6 +85,15 @@ pub struct Weed {
     pub chew: f32,
 }
 
+/// Where a cow starts, which way it looks, and the round it walks. Without a round it stays at
+/// its spot, like the cow at the trough.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CowPath {
+    pub start: Vec2,
+    pub facing: Vec2,
+    pub round: Vec<Vec2>,
+}
+
 /// Wets its circle for `on` seconds of every `period`. The sheep keeps out while it runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sprinkler {
@@ -161,7 +170,7 @@ struct Info {
     goat_tip: &'static str,
 }
 
-const GARDENS: [Info; 6] = [
+const GARDENS: [Info; 7] = [
     Info {
         name: "Die Obstwiese",
         world: World::Village,
@@ -224,9 +233,20 @@ const GARDENS: [Info; 6] = [
         look: Look::Model("models/alm_wiese.glb#Mesh0/Primitive0"),
         markers: "models/alm_wiese.glb",
         goal: 80,
-        par: 85.,
+        par: 105.,
         sheep_tip: "Über den Bach kommst du nur auf dem Steg.",
         goat_tip: "Friss die Latschen am Steg. Schmale Stellen im Bach überspringst du.",
+    },
+    Info {
+        name: "Der Kuhweg",
+        world: World::Alm,
+        about: "Kühe, die das Schaf zur Seite schieben",
+        look: Look::Model("models/kuhweg.glb#Mesh0/Primitive0"),
+        markers: "models/kuhweg.glb",
+        goal: 80,
+        par: 120.,
+        sheep_tip: "Kühe schieben dich weg. Mäh, wo sie gerade nicht sind.",
+        goat_tip: "Scheuch die Kühe von den Enzianbeeten weg.",
     },
 ];
 
@@ -261,6 +281,7 @@ pub struct Level {
     pub weeds: Vec<Weed>,
     pub picnic: Option<Vec2>,
     pub sprinklers: Vec<Sprinkler>,
+    pub cows: Vec<CowPath>,
 }
 
 impl Level {
@@ -286,6 +307,7 @@ impl Level {
             weeds: layout.weeds,
             picnic: layout.picnic,
             sprinklers: layout.sprinklers,
+            cows: layout.cows,
         }
     }
 }

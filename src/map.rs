@@ -49,7 +49,7 @@ struct Tab(World);
 
 /// Is this file in the asset folder? Pictures still on order in zeichnen.md are left out
 /// instead of failing to load.
-fn delivered(path: &str) -> bool {
+pub(crate) fn delivered(path: &str) -> bool {
     FileAssetReader::get_base_path()
         .join("assets")
         .join(path)
