@@ -11,6 +11,7 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "art"))
 from animal_poses import pasture_poses
+from browse_plants import blackberry
 from garden_details import canopy, dress
 from meadow_plants import patch
 from mesh_parts import Part, export_model, prepare_model
@@ -292,17 +293,7 @@ for cx, cy, radius in [
 flowers.finish()
 
 bramble = collection("Brombeere")
-p = Part(bramble, "Brombeerranken mit Früchten")
-for i in range(13):
-    a = TAU * i / 13
-    end = (0.48 * math.cos(a), 0.48 * math.sin(a), 0.35 + 0.24 * (i % 3))
-    p.limb((0, 0, 0.015), end, 0.067, 0.028, "785544", 7)
-    p.egg(end, (0.25, 0.25, 0.19), ["50794f", "658658", "7e9d62"][i % 3], 8, 4, a)
-    if i % 2 == 0:
-        x, y, z = end
-        for ox, oy, oz in [(0, 0, 0), (0.07, 0.01, 0.025), (0.035, -0.03, 0.08)]:
-            p.egg((x + ox, y - 0.08 + oy, z + 0.13 + oz), (0.068, 0.063, 0.071), "62405e", 8, 4)
-p.finish()
+blackberry(bramble)
 
 tuft = collection("Gras")
 patch(tuft, "fescue", 131)

@@ -86,7 +86,7 @@ Die drei Stauden tragen rosa, gelbe oder weiße Blüten. Sie sind rund 35 cm hoc
 
 ### 7. Distelbusch
 
-Der Busch hat gezähnte Blätter und violette Blütenköpfe. Sein Grundradius beträgt einen Meter. Das Spiel passt ihn an jedes Distelfeld an und lässt ihn beim Knabbern der Ziege schrumpfen. [Distelmodell](assets/models/thistle.glb)
+Der Busch hat gezähnte Blätter und violette Blütenköpfe. Sein Grundradius beträgt einen Meter. Das Spiel passt ihn an jedes Distelfeld an. Beim Knabbern lösen sich zuerst die violetten Köpfe. Heller Samenflaum steigt auf. Am Ende bleiben kurze Stiele und die Mitte der Blattrosette sichtbar. [Im Spiel ansehen](art/ziegenfutter.webp) · [Distelmodell](assets/models/thistle.glb)
 
 ### 8. Hohes Gras
 
@@ -154,7 +154,7 @@ Der liegende Ballen misst rund 1,1 m im Durchmesser. Die Wicklung ist auf beiden
 
 ### 21. Latschen-Gestrüpp
 
-Die Bergkiefer wächst knapp einen Meter in die Breite. Aus gebogenen Ästen treiben kurze, dunkelgrüne Nadelbüschel. Der Bodenursprung bleibt beim Schrumpfen an Ort und Stelle. [Latschenkiefer](assets/models/scrub.glb)
+Die Bergkiefer wächst knapp einen Meter in die Breite. An den gebogenen Ästen sitzen dunkelgrüne Nadelbüschel und helle junge Triebe. Knabbert die Ziege daran, lösen sich Nadelpaare. Wenn der Weg frei ist, sind zwischen den Brettern und dem Geländer nur noch kurze Zweigstücke zu sehen. [Latschenkiefer](assets/models/scrub.glb)
 
 ### 22. Almkarte
 
@@ -204,7 +204,7 @@ Die rund 50 cm lange Silbermöwe hat einen gelben Schnabel, einen grauen Mantel 
 
 ### 33. Küstenpflanzen
 
-Auf der Salzwiese wachsen kurze bläulich grüne Halme und fleischige Blättchen. Die hohe Variante trägt strohfarbene Ähren. Im Spülsaum liegen flache, gegabelte Blasentangbüschel mit olivfarbenen Luftblasen. Strandhafer, violetter Strandflieder und die hellen Blüten der Strandaster sind als geschützte Pflanzen zu erkennen. [Kurzes Gras](assets/models/coast_grass.glb) · [Hohes Gras](assets/models/coast_grass_tall.glb) · [Blasentang](assets/models/seaweed.glb) · [Strandhafer](assets/models/marram.glb) · [Strandflieder](assets/models/sea_lavender.glb) · [Strandaster](assets/models/sea_aster.glb)
+Auf der Salzwiese wachsen kurze bläulich grüne Halme und fleischige Blättchen. Die hohe Variante trägt strohfarbene Ähren. Im Spülsaum liegen gewellte Blasentangbüschel mit heller Mittelrippe und paarigen Luftblasen. Beim Fressen zieht die Ziege an den Gabelspitzen, am Boden bleiben ein paar kurze Bänder zurück. Strandhafer, violetter Strandflieder und die hellen Blüten der Strandaster sind als geschützte Pflanzen zu erkennen. [Kurzes Gras](assets/models/coast_grass.glb) · [Hohes Gras](assets/models/coast_grass_tall.glb) · [Blasentang](assets/models/seaweed.glb) · [Strandhafer](assets/models/marram.glb) · [Strandflieder](assets/models/sea_lavender.glb) · [Strandaster](assets/models/sea_aster.glb)
 
 ### 34. Das Siel
 

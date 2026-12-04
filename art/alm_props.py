@@ -5,6 +5,7 @@ import random
 from itertools import pairwise
 
 import bpy
+from browse_plants import BrowsedPlant, radial
 from mathutils import Vector
 from mesh_parts import TAU, Part
 
@@ -432,46 +433,51 @@ def flower(group, variant):
 
 
 def scrub(group):
-    p = Part(group, "Mountain pine | crooked limbs and needle sprays")
+    p = BrowsedPlant(group, "Mountain pine | crooked limbs, needle sprays and candles")
     rng = random.Random(819)
+
     for i in range(12):
         a = i * TAU / 12 + rng.uniform(-0.12, 0.12)
         reach = rng.uniform(0.32, 0.44)
         h = rng.uniform(0.16, 0.29)
-        at = lambda r, z, angle: (r * math.cos(angle), r * math.sin(angle), z)
-        stem(
-            p,
-            [
-                at(0.025, 0.025, a),
-                at(0.16, 0.07, a - 0.13),
-                at(reach * 0.74, h * 0.57, a + 0.12),
-                at(reach, h, a),
-            ],
-            [0.045, 0.035, 0.025, 0.009],
-            "805c46",
-        )
+        heel = radial(0.13, a - 0.13, 0.055)
+        elbow = radial(reach * 0.74, a + 0.12, h * 0.57)
+        fork = radial(reach, a, h)
+        p.limb(radial(0.025, a, 0.025), heel, 0.045, 0.035, "795943")
+        p.egg(heel, (0.031, 0.031, 0.014), "c79c71", 7, 3)
+        with p.bite("Stems", heel):
+            stem(p, [heel, elbow, fork], [0.035, 0.025, 0.009], "8a624b")
         for k in range(4):
             b = a + (k - 1.6) * 0.37
             r = reach * (0.42 + 0.12 * k)
             rise = h + 0.048 + (3 - k) * 0.023
-            start = Vector(at(r, rise - 0.14, b))
-            end = Vector(at(r + 0.061, rise + 0.047, b))
-            p.limb(start, end, 0.014, 0.007, "8a6850")
+            base = radial(r, b, rise - 0.14)
+            end = radial(r + 0.061, b, rise + 0.047)
+            with p.bite("Stems", heel):
+                p.limb(elbow, base, 0.015, 0.011, "87674e")
+            with p.bite("Shoots", base):
+                p.limb(base, end, 0.014, 0.007, "986f50")
             for j in range(11):
                 t = j / 12
-                base = start.lerp(end, t)
+                joint = base.lerp(end, t)
                 angle = j * 2.4 + i
                 width = 0.084 - 0.036 * t
-                tip = base + Vector((width * math.cos(angle), width * math.sin(angle), 0.05 + 0.025 * t))
-                blade(
-                    p,
-                    base,
-                    tip,
-                    0.016,
-                    rng.choice(["305e4c", "376b52", "477951", "4b805a", "5e8a61"]),
-                    "3b6b50",
-                )
-            p.egg(end, (0.012, 0.012, 0.024), "b38a58", 6, 3)
+                tip = joint + radial(width, angle, 0.05 + 0.025 * t)
+                with p.bite("Tips" if j > 4 else "Shoots", joint if j > 4 else base):
+                    blade(
+                        p,
+                        joint,
+                        tip,
+                        0.016,
+                        rng.choice(["305e4c", "376b52", "477951", "598c62", "749768"]),
+                        "3b6b50",
+                    )
+            with p.bite("Tips", end):
+                p.egg(end, (0.015, 0.015, 0.028), "bc925f", 6, 3)
+                if k == 1 and i % 2 == 0:
+                    candle = end + radial(0.016, b, 0.057)
+                    p.limb(end, candle, 0.018, 0.012, "b0ac65")
+                    p.egg(candle, (0.017, 0.017, 0.023), "cbbc79", 7, 3)
     p.finish().scale = (1.23, 1.23, 1)
 
 

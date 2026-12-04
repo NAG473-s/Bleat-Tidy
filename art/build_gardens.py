@@ -11,6 +11,7 @@ from mathutils import Vector
 
 ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
+from browse_plants import LOBED, BrowsedPlant, browse_clippings, leaf
 from garden_details import canopy, dress, spray, tabletop
 from meadow_plants import patch, stubble, undergrowth
 from mesh_parts import Part, export_model, prepare_model, water_patch
@@ -242,42 +243,6 @@ def vicarage(group):
     for h in (0.68, 0.86):
         p.board((x, y - 0.26, h), (1.87, 0.09, 0.13), "b98859", 0.021)
     p.finish()
-
-
-def leaf(p, start, angle, reach, width, rise, dark, light, serrated=False):
-    """Fold a leaf along its midrib. Saw teeth lie in the leaf silhouette."""
-    x, y, z = start
-    dx, dy = math.cos(angle), math.sin(angle)
-    tip = len(p.vertices)
-    p.vertices.append((x, y, z))
-    profile = (
-        [(0.18, 0.39), (0.32, 1.0), (0.39, 0.43), (0.55, 0.93), (0.63, 0.36), (0.79, 0.68), (0.85, 0.24)]
-        if serrated
-        else [(0.24, 0.67), (0.53, 1), (0.78, 0.69)]
-    )
-    last = None
-    for t, w in profile:
-        cx, cy = x + dx * reach * t, y + dy * reach * t
-        h = z + rise * t + math.sin(math.pi * t) * width * 0.52
-        idx = len(p.vertices)
-        p.vertices.extend(
-            [
-                (cx + dy * width * w, cy - dx * width * w, h),
-                (cx, cy, h + width * w * 0.36),
-                (cx - dy * width * w, cy + dx * width * w, h),
-            ]
-        )
-        if last is None:
-            p.face((tip, idx, idx + 1), dark)
-            p.face((tip, idx + 1, idx + 2), light)
-        else:
-            p.face((last, idx, idx + 1, last + 1), dark)
-            p.face((last + 1, idx + 1, idx + 2, last + 2), light)
-        last = idx
-    end = len(p.vertices)
-    p.vertices.append((x + dx * reach, y + dy * reach, z + rise))
-    p.face((last, end, last + 1), dark)
-    p.face((last + 1, end, last + 2), light)
 
 
 def hedge(p, x, y, length, vertical, formal=False):
@@ -623,55 +588,71 @@ def flower(group, variety):
 
 
 def thistle(group):
-    p = Part(group, "Serrated rosettes, stems and teasel heads")
-    green, rim = "50794f", "7da26b"
+    p = BrowsedPlant(group, "Thistle | toothed rosette, split stalks and violet heads")
+    green, rim = "50794f", "86a873"
     for j in range(13):
         a = j * TAU / 13
-        root = (0.44 * math.cos(a), 0.44 * math.sin(a), 0)
-        leaf(p, root, a, 0.56, 0.128, 0.12 + (j % 3) * 0.035, green, rim, True)
+        dx, dy = math.cos(a), math.sin(a)
+        heel = (0.18 * dx, 0.18 * dy, 0.038)
+        root = (0.44 * dx, 0.44 * dy, 0.018)
+        leaf(p, (0, 0, 0.008), a, 0.18, 0.035, 0.03, "637b51", "a0ab72")
+        with p.bite("Stems", heel):
+            p.limb(heel, root, 0.018, 0.012, "8c9e64", 5)
+            leaf(p, root, a, 0.56, 0.128, 0.12 + (j % 3) * 0.035, green, rim, LOBED)
     for i in range(11):
         a = i * 2.39996 + 0.35
         r = 0.73 * math.sqrt(i / 10)
         x, y = r * math.cos(a), r * math.sin(a)
         h = 0.56 + 0.105 * (i % 3)
-        p.limb((x * 0.86, y * 0.86, 0.01), (x, y, h - 0.07), 0.031, 0.017, "557c53", 7)
-        for j in range(3):
-            leaf(
-                p,
-                (x * 0.96, y * 0.96, h * (0.24 + 0.16 * j)),
-                a + j * 2.4 + 0.4,
-                0.24 - 0.022 * j,
-                0.077 - 0.008 * j,
-                0.09 + 0.015 * j,
-                green,
-                "65946a",
-                True,
-            )
-        p.egg((x, y, h - 0.04), (0.114, 0.114, 0.128), "50794f", 9, 5, a)
-        for j in range(7):
-            angle = j * TAU / 7 + a
-            leaf(
-                p,
-                (x + 0.06 * math.cos(angle), y + 0.06 * math.sin(angle), h - 0.09),
-                angle,
-                0.086,
-                0.030,
-                0.12,
-                green,
-                rim,
-            )
-        p.egg((x, y, h + 0.040), (0.118, 0.118, 0.081), "8e6aa0", 11, 4, a)
-        for j in range(8):
-            angle = j * TAU / 8
-            dx, dy = 0.082 * math.cos(angle), 0.082 * math.sin(angle)
-            p.limb(
-                (x + dx * 0.55, y + dy * 0.55, h + 0.045),
-                (x + dx, y + dy, h + 0.105 + (j % 2) * 0.020),
-                0.027,
-                0.006,
-                "b997b7" if j % 3 else "8e6aa0",
-                5,
-            )
+        foot = (x * 0.86, y * 0.86, 0.013)
+        heel = (x * 0.87, y * 0.87, 0.062)
+        knee = (x * 0.93, y * 0.93, h * 0.46)
+        neck = (x, y, h - 0.079)
+        p.limb(foot, heel, 0.037, 0.029, "789164", 7)
+        p.egg(heel, (0.027, 0.027, 0.009), "d9cb92", 7, 3)
+        with p.bite("Stems", heel):
+            p.limb(heel, knee, 0.031, 0.024, "67875d", 7)
+            leaf(p, heel, a - 0.61, 0.208, 0.065, 0.075, green, rim, LOBED)
+        with p.bite("Shoots", knee):
+            p.limb(knee, neck, 0.024, 0.017, "739063", 7)
+            for j in range(2):
+                leaf(
+                    p,
+                    (x * 0.96, y * 0.96, h * (0.48 + 0.21 * j)),
+                    a + j * 2.4 + 0.4,
+                    0.21 - 0.044 * j,
+                    0.071 - 0.013 * j,
+                    0.094,
+                    green,
+                    rim,
+                    LOBED,
+                )
+        with p.bite("Tips", neck):
+            p.egg((x, y, h - 0.04), (0.114, 0.114, 0.128), "59775b", 9, 5, a)
+            for j in range(7):
+                angle = j * TAU / 7 + a
+                leaf(
+                    p,
+                    (x + 0.057 * math.cos(angle), y + 0.057 * math.sin(angle), h - 0.09),
+                    angle,
+                    0.086,
+                    0.030,
+                    0.12,
+                    green,
+                    rim,
+                )
+            p.egg((x, y, h + 0.040), (0.118, 0.118, 0.081), "98659b", 11, 4, a)
+            for j in range(8):
+                angle = j * TAU / 8
+                dx, dy = 0.082 * math.cos(angle), 0.082 * math.sin(angle)
+                p.limb(
+                    (x + dx * 0.55, y + dy * 0.55, h + 0.045),
+                    (x + dx, y + dy, h + 0.105 + (j % 2) * 0.020),
+                    0.027,
+                    0.006,
+                    ("ce9fcb", "b782b7", "a373a8")[j % 3],
+                    5,
+                )
     p.finish()
 
 
@@ -718,6 +699,7 @@ def main():
         ("sprinkler", "Rasensprenger", sprinkler),
         ("spray", "Wasserbögen", spray),
         ("tabletop", "Hintergrund", tabletop),
+        ("browse_clippings", "Fraßspuren", browse_clippings),
     ]
     for index, (filename, name, build) in enumerate(models):
         scene = first if index == 0 else bpy.data.scenes.new(name)

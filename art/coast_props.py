@@ -6,6 +6,7 @@ import random
 
 from alm_landscape import poly
 from alm_props import blade, daisy, stem
+from browse_plants import BrowsedPlant, frond, radial
 from mesh_parts import Part
 
 
@@ -115,29 +116,36 @@ def coast_flower(group, kind):
 
 
 def wrack(group):
-    p = Part(group, "Bladderwrack, forked fronds and air bladders")
+    p = BrowsedPlant(group, "Bladderwrack | curling ribbons, paired bladders and holdfast")
     rng = random.Random(938)
+    palettes = [
+        ("655c3e", "b19a5e", "88744a"),
+        ("766742", "c4a668", "988451"),
+        ("655f40", "a9a065", "898556"),
+    ]
+
     for j in range(12):
         a = j * 2.399 + rng.uniform(-0.23, 0.23)
-        length = rng.uniform(0.30, 0.54)
-        mid = (0.23 * math.cos(a), 0.23 * math.sin(a), 0.066)
-        blade(p, (0, 0, 0.05), mid, 0.048, "665e42", "898053")
-        for turn in (-0.18, 0.26):
+        length = rng.uniform(0.39, 0.52)
+        heel = radial(0.095 + 0.035 * (j % 2), a, 0.027)
+        fork = radial(length * 0.55, a - 0.14, 0.065)
+        palette = palettes[j % 3]
+        if j % 2 == 0:
+            frond(p, radial(0.025, a + 0.5, 0.019), heel, 0.026, 0.017, palette)
+        with p.bite("Stems", heel):
+            frond(p, heel, fork, 0.046, -0.025, palette)
+        for k, turn in enumerate((-0.30, 0.25)):
             b = a + turn
-            tip = (length * math.cos(b), length * math.sin(b), rng.uniform(0.025, 0.10))
-            blade(p, mid, tip, 0.047, "766e44", "918059")
-            if j % 2 == 0:
-                p.egg(
-                    (
-                        mid[0] * 0.55 + tip[0] * 0.45,
-                        mid[1] * 0.55 + tip[1] * 0.45,
-                        0.084,
-                    ),
-                    (0.029, 0.041, 0.030),
-                    "948358",
-                    7,
-                    4,
-                )
+            joint = radial(length * 0.80, b, 0.062)
+            tip = radial(length, b + (0.095 if k else -0.08), rng.uniform(0.031, 0.089))
+            with p.bite("Shoots", fork):
+                frond(p, fork, joint, 0.047, 0.017, palette)
+            with p.bite("Tips", joint):
+                frond(p, joint, tip, 0.041, -0.012, palette)
+                if (j + k) % 3 == 0:
+                    for side in (-1, 1):
+                        buoy = joint.lerp(tip, 0.32) + radial(0.031, b + side * math.pi / 2, 0.012)
+                        p.egg(buoy, (0.029, 0.035, 0.026), "a48c55" if k else "b09c65", 8, 4)
     p.finish()
 
 

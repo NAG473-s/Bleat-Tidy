@@ -151,7 +151,8 @@ pub const DEPARTURE_SECONDS: f32 = 10.;
 #[derive(Component)]
 pub struct WeedPiece {
     index: usize,
-    radius: f32,
+    planted: Quat,
+    left: f32,
 }
 #[derive(Component)]
 pub struct WetZone(usize);
@@ -167,6 +168,7 @@ pub struct Backdrop(World);
 #[derive(Component)]
 pub struct Clipping {
     velocity: Vec3,
+    gravity: f32,
     life: f32,
 }
 
@@ -182,9 +184,9 @@ pub enum Chip {
 pub struct Effects {
     chip: Handle<Mesh>,
     blade: Handle<Mesh>,
-    pine: Handle<StandardMaterial>,
+    browse: [Handle<Mesh>; 4],
+    pigment: Handle<StandardMaterial>,
     green: Handle<StandardMaterial>,
-    purple: Handle<StandardMaterial>,
     pink: Handle<StandardMaterial>,
     snow: Handle<StandardMaterial>,
     confetti: Vec<Handle<StandardMaterial>>,
@@ -375,9 +377,11 @@ pub fn setup(
             Vec3::new(0.067, 0.158, 0.013),
             Vec3::new(0., -0.019, 0.022),
         )),
-        pine: materials.add(matte(0x57855c)),
+        browse: std::array::from_fn(|i| {
+            assets.load(format!("models/browse_clippings.glb#Mesh{i}/Primitive0"))
+        }),
+        pigment: pigment.clone(),
         green: materials.add(matte(0xc5d67a)),
-        purple: materials.add(matte(0xa77584)),
         pink: materials.add(matte(0xe79bb3)),
         snow: materials.add(matte(0xf6f8fa)),
         confetti: [0xc26140, 0xf2d26b, 0xe79bb3, 0xfaf5e6, 0x62c5b4, 0xc5d67a]
@@ -708,10 +712,26 @@ pub fn build_level(
             WeedKind::Thistle => (&kit.thistle, weed.spot.r),
             WeedKind::Seaweed => (&kit.wrack, weed.spot.r / 0.5),
         };
-        let at = Transform::from_xyz(weed.spot.pos.x, 0.02, weed.spot.pos.y)
-            .with_rotation(Quat::from_rotation_y(i as f32 * 2.3));
+        // At the alpine crossings the branches rest on the plank deck.
+        let on_bridge = level.world == World::Alm
+            && level.walls.iter().any(|wall| {
+                wall.water && wall.gap.is_some_and(|deck| deck.contains(weed.spot.pos))
+            });
+        let height = if on_bridge { 0.229 } else { 0.02 };
+        let left = garden.weeds[i];
+        let planted = Quat::from_rotation_y(i as f32 * 2.3);
+        let at = Transform::from_xyz(weed.spot.pos.x, height, weed.spot.pos.y)
+            .with_rotation(planted)
+            .with_scale(Vec3::new(radius, 1., radius));
         commands.spawn((
-            WeedPiece { index: i, radius },
+            WeedPiece {
+                index: i,
+                planted,
+                left,
+            },
+            MeshMorphWeights::Value {
+                weights: browse_weights(left).into(),
+            },
             piece(mesh, &kit.pigment, at),
         ));
     }
@@ -1012,12 +1032,78 @@ pub fn move_animals(
             step,
             graze,
             (height / JUMP_HEIGHT).clamp(0., 1.),
-            0.5 + 0.5 * (garden.time * 17. + model.0.index() as f32 * 1.7).sin(),
+            chew_cycle(garden.time, model.0),
             dt,
         );
         let rotation =
             Quat::from_rotation_y(facing.x.atan2(facing.y)) * Quat::from_rotation_z(step * 0.046);
         at.rotation = at.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
+    }
+}
+
+fn chew_cycle(time: f32, animal: Kind) -> f32 {
+    0.5 + 0.5 * (time * 17. + animal.index() as f32 * 1.7).sin()
+}
+
+/// The GLBs keep the roots and fold three layers back to their own attachment points.
+fn browse_weights(left: f32) -> [f32; 3] {
+    let eaten = 1. - left;
+    [
+        smooth(eaten / 0.42),
+        smooth((eaten - 0.35) / 0.4),
+        smooth((eaten - 0.72) / 0.28),
+    ]
+}
+
+pub fn browse_plants(
+    mut commands: Commands,
+    garden: Res<Garden>,
+    art: Res<Effects>,
+    mut plants: Query<(&mut WeedPiece, &mut Transform, &mut MeshMorphWeights)>,
+) {
+    let goat = &garden.animals[Kind::Goat.index()];
+    let feeding = garden.browse_target();
+    for (mut piece, mut at, mut morphs) in &mut plants {
+        let Some(&left) = garden.weeds.get(piece.index) else {
+            continue;
+        };
+        if piece.left != left {
+            if let MeshMorphWeights::Value { weights } = &mut *morphs {
+                weights.copy_from_slice(&browse_weights(left));
+            }
+            // Only scatter tips when we saw the goat start this bite. Joining a garden
+            // halfway through draws the existing plants without replaying older particles.
+            if feeding == Some(piece.index) && piece.left < 1. && piece.left > 0.68 && left <= 0.68
+            {
+                let plant = &garden.level().weeds[piece.index];
+                let near_goat = (goat.pos - plant.spot.pos).clamp_length_max(plant.spot.r * 0.4);
+                scatter(
+                    &mut commands,
+                    &art,
+                    at.translation + Vec3::new(near_goat.x, 0., near_goat.y),
+                    Chip::Weed(plant.kind),
+                );
+            }
+            piece.left = left;
+        }
+        let mut rotation = piece.planted;
+        if feeding == Some(piece.index) && goat.nibble > 0. && !garden.finished {
+            let plant = &garden.level().weeds[piece.index];
+            let tug = smooth((1. - left) / 0.10)
+                * smooth(left / 0.15)
+                * chew_cycle(garden.time, Kind::Goat);
+            if plant.kind == WeedKind::Seaweed {
+                // The wet ribbons drag along the sand.
+                rotation *= Quat::from_rotation_y(0.18 * tug);
+            } else {
+                let dir = (goat.pos - plant.spot.pos).normalize_or_zero() * (0.25 * tug);
+                let stem = Vec3::new(dir.x, 1., dir.y).normalize();
+                rotation = Quat::from_rotation_arc(Vec3::Y, stem) * rotation;
+            }
+        }
+        if at.rotation != rotation {
+            at.rotation = rotation;
+        }
     }
 }
 
@@ -1032,7 +1118,7 @@ pub fn animate(
         &mut Transform,
         &mut Visibility,
         &mut Mesh3d,
-        AnyOf<(&Tuft, &WeedPiece, &WetZone, &Marker, &Shadow, &Stripe)>,
+        AnyOf<(&Tuft, &WetZone, &Marker, &Shadow, &Stripe)>,
     )>,
 ) {
     let flooded: Vec<Rect> = water
@@ -1134,12 +1220,7 @@ pub fn animate(
                     flat * wind
                 };
             }
-            (_, Some(weed), ..) => {
-                let left = garden.weeds.get(weed.index).copied().unwrap_or(0.);
-                v.set_if_neq(shown(left > 0.));
-                t.scale = Vec3::new(weed.radius, 1., weed.radius) * (0.30 + 0.70 * left);
-            }
-            (_, _, Some(zone), ..) => {
+            (_, Some(zone), ..) => {
                 if zone.0 >= garden.level().sprinklers.len() {
                     continue;
                 }
@@ -1156,7 +1237,7 @@ pub fn animate(
                     t.scale = Vec3::new(r * grow, 0.04, r * grow);
                 }
             }
-            (_, _, _, Some(marker), _, _) => {
+            (_, _, Some(marker), _, _) => {
                 let p = garden.animals[marker.0.index()].pos;
                 t.translation.x = p.x;
                 t.translation.z = p.y;
@@ -1164,7 +1245,7 @@ pub fn animate(
                     !garden.finished && (garden.coop || garden.active == marker.0),
                 ));
             }
-            (_, _, _, _, Some(shadow), _) => {
+            (_, _, _, Some(shadow), _) => {
                 let a = &garden.animals[shadow.0.index()];
                 let (pos, facing, _) = celebration.crew_pose(shadow.0, a);
                 t.translation.x = pos.x;
@@ -1273,6 +1354,7 @@ pub fn celebrate(
                             3.2 + (i % 5) as f32 * 0.35,
                             angle.sin() * 1.6,
                         ),
+                        gravity: 4.6,
                         life: 1.6,
                     },
                     NotShadowCaster,
@@ -1343,6 +1425,7 @@ pub fn snow_flurry(
         commands.spawn((
             Clipping {
                 velocity: Vec3::new(0.35, 2.2, 0.15),
+                gravity: 4.6,
                 life: 1.9,
             },
             NotShadowCaster,
@@ -1836,27 +1919,41 @@ pub fn spray_jets(
     }
 }
 
-pub fn scatter(commands: &mut Commands, art: &Effects, p: Vec2, chip: Chip) {
+pub fn scatter(commands: &mut Commands, art: &Effects, base: Vec3, chip: Chip) {
     let (mesh, paint, scale) = match chip {
         Chip::Grass => (&art.blade, &art.green, Vec3::ONE),
         Chip::Snow => (&art.chip, &art.snow, Vec3::splat(0.9)),
-        Chip::Weed(WeedKind::Scrub) => (&art.blade, &art.pine, Vec3::new(0.5, 0.95, 0.7)),
-        Chip::Weed(WeedKind::Bramble) => (&art.chip, &art.purple, Vec3::splat(0.7)),
-        Chip::Weed(WeedKind::Thistle) => (&art.blade, &art.purple, Vec3::new(0.8, 0.72, 0.6)),
-        Chip::Weed(WeedKind::Seaweed) => (&art.blade, &art.pine, Vec3::new(0.7, 0.8, 0.7)),
+        Chip::Weed(kind) => {
+            let index = match kind {
+                WeedKind::Bramble => 0,
+                WeedKind::Scrub => 1,
+                WeedKind::Thistle => 2,
+                WeedKind::Seaweed => 3,
+            };
+            (&art.browse[index], &art.pigment, Vec3::ONE)
+        }
         Chip::Petal => (&art.chip, &art.pink, Vec3::new(0.9, 0.26, 1.24)),
     };
-    for i in 0..5 {
-        let angle = i as f32 * 2.4 + p.x;
+    let (count, height, gravity, life) = match chip {
+        Chip::Weed(WeedKind::Bramble) => (3, 0.61, 6., 0.58),
+        Chip::Weed(WeedKind::Thistle) => (4, 0.66, 1.6, 0.90),
+        Chip::Weed(WeedKind::Scrub) => (3, 0.32, 3.8, 0.51),
+        Chip::Weed(WeedKind::Seaweed) => (3, 0.08, 5.6, 0.39),
+        _ => (5, 0.26, 4.6, 0.42),
+    };
+    for i in 0..count {
+        let angle = i as f32 * 2.4 + base.x;
         commands.spawn((
             Clipping {
                 velocity: Vec3::new(angle.cos() * 0.9, 1.1 + i as f32 * 0.13, angle.sin() * 0.9),
-                life: 0.42,
+                gravity,
+                life,
             },
+            LevelPiece,
             NotShadowCaster,
             Mesh3d(mesh.clone()),
             MeshMaterial3d(paint.clone()),
-            Transform::from_xyz(p.x, 0.26, p.y)
+            Transform::from_translation(base + Vec3::Y * height)
                 .with_rotation(Quat::from_rotation_y(angle))
                 .with_scale(scale),
         ));
@@ -1875,11 +1972,15 @@ pub fn clippings(
     let dt = time.delta_secs();
     for (entity, mut c, mut t) in &mut bits {
         c.life -= dt;
-        t.translation += c.velocity * dt;
-        c.velocity.y -= 4.6 * dt;
-        t.rotate_z(6. * dt);
         if c.life <= 0. {
             commands.entity(entity).despawn();
+            continue;
+        }
+        t.translation += c.velocity * dt;
+        c.velocity.y -= c.gravity * dt;
+        t.rotate_z(6. * dt);
+        if c.life < 0.13 {
+            t.scale *= c.life / (c.life + dt).min(0.13);
         }
     }
 }
@@ -1891,6 +1992,15 @@ mod tests {
 
     const VIEW: Vec2 = Vec2::new(28.4, 21.6);
     const ALM: Vec2 = Vec2::new(20., 12.);
+
+    #[test]
+    fn a_browsed_plant_loses_its_tips_before_its_stems() {
+        assert_eq!(browse_weights(1.), [0., 0., 0.]);
+        let [tips, shoots, stems] = browse_weights(0.5);
+        assert_eq!((tips, stems), (1., 0.));
+        assert!(shoots > 0. && shoots < 1.);
+        assert_eq!(browse_weights(0.), [1., 1., 1.]);
+    }
 
     #[test]
     fn draining_meadow_retreats_towards_the_sluice() {

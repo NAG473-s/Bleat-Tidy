@@ -90,7 +90,11 @@ fn main() {
                 meadow::stripes,
                 meadow::move_water,
                 meadow::animate,
-                (meadow::move_animals, meadow::move_cows),
+                (
+                    meadow::move_animals,
+                    meadow::move_cows,
+                    meadow::browse_plants,
+                ),
                 (
                     meadow::roll_bales,
                     meadow::start_procession,
@@ -516,23 +520,35 @@ fn play(
     };
     *next_rustle -= dt;
     if let Some(pos) = harvested.grass {
-        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Grass);
+        meadow::scatter(
+            &mut commands,
+            &art,
+            Vec3::new(pos.x, 0., pos.y),
+            meadow::Chip::Grass,
+        );
         if garden.sound && *next_rustle <= 0. {
             sound(&mut commands, &sounds.grass, 0.20 * progress.volume);
             *next_rustle = 0.17;
         }
     }
     if let Some(pos) = harvested.snow {
-        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Snow);
+        meadow::scatter(
+            &mut commands,
+            &art,
+            Vec3::new(pos.x, 0., pos.y),
+            meadow::Chip::Snow,
+        );
     }
     if let Some(pos) = harvested.flower {
-        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Petal);
+        meadow::scatter(
+            &mut commands,
+            &art,
+            Vec3::new(pos.x, 0., pos.y),
+            meadow::Chip::Petal,
+        );
     }
-    if let Some((pos, kind)) = harvested.weed {
-        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Weed(kind));
-        if garden.sound {
-            sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
-        }
+    if harvested.weed.is_some() && garden.sound {
+        sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
     }
     if harvested.gulls.is_some() && garden.sound {
         sound(&mut commands, &sounds.gulls, 0.31 * progress.volume);

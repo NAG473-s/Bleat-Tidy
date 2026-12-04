@@ -431,6 +431,26 @@ impl Garden {
         self.switch_level((self.level + 1) % levels().len());
     }
 
+    /// The standing plant closest to the goat within browsing reach.
+    pub fn browse_target(&self) -> Option<usize> {
+        let goat = &self.animals[Kind::Goat.index()];
+        if goat.height() >= 0.25 {
+            return None;
+        }
+        self.level()
+            .weeds
+            .iter()
+            .zip(&self.weeds)
+            .enumerate()
+            .filter_map(|(i, (plant, &left))| {
+                let distance_squared = plant.spot.pos.distance_squared(goat.pos);
+                (left > 0. && distance_squared.sqrt() < plant.reach)
+                    .then_some((i, distance_squared))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
+    }
+
     /// Weeds eaten so far.
     pub fn cleared(&self) -> usize {
         self.weeds.iter().filter(|w| **w <= 0.).count()
@@ -1325,21 +1345,12 @@ impl Garden {
             }
         }
 
-        let level = &levels()[self.level];
-        let goat = &mut self.animals[1];
-        if goat.height() < 0.25
-            && let Some((i, _)) = level
-                .weeds
-                .iter()
-                .enumerate()
-                .filter(|(i, w)| self.weeds[*i] > 0. && w.spot.pos.distance(goat.pos) < w.reach)
-                .map(|(i, w)| (i, w.spot.pos.distance_squared(goat.pos)))
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-        {
-            self.weeds[i] = (self.weeds[i] - dt / level.weeds[i].chew).max(0.);
-            goat.nibble = 0.15;
+        if let Some(i) = self.browse_target() {
+            let plant = &self.level().weeds[i];
+            self.weeds[i] = (self.weeds[i] - dt / plant.chew).max(0.);
+            self.animals[Kind::Goat.index()].nibble = 0.15;
             if self.weeds[i] <= 0. {
-                harvest.weed = Some((level.weeds[i].spot.pos, level.weeds[i].kind));
+                harvest.weed = Some((plant.spot.pos, plant.kind));
             }
         }
         // Mowing every last blade ends the garden by itself.

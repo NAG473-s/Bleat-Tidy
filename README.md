@@ -51,6 +51,8 @@ Zwischen den Halmen im Dorf wächst Klee. Auf der Alm wechseln sich Blauschwinge
 
 Beim Grasen senkt das Schaf den Kopf, zieht ein paar Halme zwischen die Lippen und bewegt den Unterkiefer seitwärts. Die Ziege hat einen dunklen Rückenstreifen, eine helle Blesse und einen zweigeteilten Bart, der sich beim Kauen mitbewegt. Beim Sprung über den Bach zieht sie die Hufe an und streckt sie vor der Landung wieder aus. [Schaf und Ziege beim Grasen](art/weidegang.webp) · [Sprung über die Furt](art/bachfurt.webp)
 
+An den Brombeerranken hängen rote und reife dunkelviolette Früchte. Beim Fressen zieht die Ziege an den Trieben. Zuerst lösen sich Früchte und Blattspitzen, dann liegen die Zweige frei. Läufst du weiter, erkennst du beim Zurückkommen, wie viel noch steht. An Disteln fliegt heller Samenflaum auf, am Almsteg lösen sich Nadelpaare und am Strand kurze Stücke Blasentang. [Brombeerhecke vorher und nachher](art/brombeerhecke.webp) · [Die Ziege in der Obstwiese, auf der Alm und am Strand](art/ziegenfutter.webp)
+
 Die Dorfgärten stehen auf einem gesäumten Leinentuch. Im Schlosspark breiten sich unter den acht Brunnenstrahlen kleine Wellenringe aus. Auf der Alm fließt der Bach zwischen Trittsteinen hindurch und über den Weiderand ins Geröll. An der Viehtränke kräuselt sich das Wasser unter dem Holzrohr. [Wasser im Spiel ansehen](art/gartenwasser.webp)
 
 Die Almweiden sind größer als der Bildschirm. Die Kamera folgt dem gewählten Tier und hält am Zaun an, im Koop behält sie beide im Bild. Mit Q oder LB gedrückt siehst du die ganze Weide. Ist das andere Tier außer Sicht, zeigt sein Porträt am Bildrand in seine Richtung. Ein Klick darauf wechselt zu ihm.
