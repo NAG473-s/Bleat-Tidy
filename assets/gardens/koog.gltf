@@ -1,0 +1,208 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy kueste_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "koog",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        17,
+        1.0,
+        10
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -14,
+        0.0,
+        2
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -13,
+        0.0,
+        5
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Koog.003",
+      "translation": [
+        5,
+        0.0,
+        0
+      ],
+      "scale": [
+        7,
+        1.0,
+        6
+      ]
+    },
+    {
+      "name": "Siel.004",
+      "translation": [
+        -6,
+        0.0,
+        -8.5
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    },
+    {
+      "name": "Block.005",
+      "translation": [
+        -8.5,
+        0.0,
+        -8.5
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        0.9
+      ]
+    },
+    {
+      "name": "Seetang.006",
+      "translation": [
+        3,
+        0.0,
+        -1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "reichweite": 1.45,
+        "kauzeit": 1.0
+      }
+    },
+    {
+      "name": "Seetang.007",
+      "translation": [
+        8,
+        0.0,
+        3
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "reichweite": 1.45,
+        "kauzeit": 1.0
+      }
+    },
+    {
+      "name": "Seetang.008",
+      "translation": [
+        -12,
+        0.0,
+        7
+      ],
+      "scale": [
+        0.9,
+        1.0,
+        0.9
+      ],
+      "extras": {
+        "reichweite": 1.35,
+        "kauzeit": 1.0
+      }
+    },
+    {
+      "name": "Blumen.009",
+      "translation": [
+        -10,
+        0.0,
+        -5
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "name": "Blumen.010",
+      "translation": [
+        13.5,
+        0.0,
+        -7.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Picknick.011",
+      "translation": [
+        -6,
+        0.0,
+        6
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}

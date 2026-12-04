@@ -61,6 +61,7 @@ fn illustration(world: World) -> (Option<&'static str>, Color) {
     let (path, ground) = match world {
         World::Village => ("ui/map.png", Color::srgb(0.71, 0.80, 0.55)),
         World::Alm => ("ui/map_alm.png", Color::srgb(0.68, 0.80, 0.70)),
+        World::Kueste => ("ui/map_kueste.png", Color::srgb(0.86, 0.82, 0.68)),
     };
     (delivered(path).then_some(path), ground)
 }
@@ -554,9 +555,14 @@ fn show_info(
     } else {
         Color::srgb(0.55, 0.57, 0.5)
     };
-    (picture.image, picture.color) = match preview(garden) {
-        Some(path) => (assets.load(path), tint),
-        None => (Handle::default(), tint.mix(&LINE, 0.6)),
+    // Without its preview yet, a plain panel fills the picture's place.
+    (picture.image, picture.color, picture.image_mode) = match preview(garden) {
+        Some(path) => (assets.load(path), tint, NodeImageMode::Auto),
+        None => (
+            Handle::default(),
+            tint.mix(&LINE, 0.6),
+            NodeImageMode::Stretch,
+        ),
     };
     for (slot, mut picture) in &mut star_slots {
         picture.image = stars.image(record.stars()[slot.0]).clone();
@@ -606,7 +612,8 @@ mod tests {
         }
         assert_eq!(World::Village.beside(false), World::Village);
         assert_eq!(World::Village.beside(true), World::Alm);
-        assert_eq!(World::Alm.beside(true), World::Alm);
+        assert_eq!(World::Alm.beside(true), World::Kueste);
+        assert_eq!(World::Kueste.beside(true), World::Kueste);
         // The village pictures are delivered.
         assert!(illustration(World::Village).0.is_some());
         assert!((0..5).all(|i| preview(i).is_some()));

@@ -466,7 +466,7 @@ fn receive(steam: &Steam, online: &mut Online, garden: &mut Garden) {
                     }
                     ToGuest::Snapshot(snapshot) if welcomed && snapshot.tick > online.tick => {
                         online.tick = snapshot.tick;
-                        online.snapshot = Some(snapshot);
+                        online.snapshot = Some(*snapshot);
                     }
                     ToGuest::Snapshot(_) => {}
                 }
@@ -495,7 +495,7 @@ pub fn flush(
                 // Keep the 60 Hz rhythm without sending bursts after a slow frame.
                 online.clock = (online.clock - SNAPSHOT_INTERVAL).min(SNAPSHOT_INTERVAL);
                 online.tick += 1;
-                let snapshot = ToGuest::Snapshot(Snapshot::capture(&garden, online.tick));
+                let snapshot = ToGuest::Snapshot(Box::new(Snapshot::capture(&garden, online.tick)));
                 steam.send(guest, &snapshot.encode(), false);
             }
         }

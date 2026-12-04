@@ -683,11 +683,17 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
         Label::Grass => format!("Wiese  {pc} / {} %", level.goal),
         Label::Weeds => {
             let has = |kind| level.weeds.iter().any(|w| w.kind == kind);
-            let kinds = [WeedKind::Bramble, WeedKind::Scrub, WeedKind::Thistle];
+            let kinds = [
+                WeedKind::Bramble,
+                WeedKind::Scrub,
+                WeedKind::Thistle,
+                WeedKind::Seaweed,
+            ];
             let name = match kinds.map(has) {
-                [true, false, false] => "Brombeeren",
-                [false, true, false] => "Latschen",
-                [false, false, true] => "Disteln",
+                [true, false, false, false] => "Brombeeren",
+                [false, true, false, false] => "Latschen",
+                [false, false, true, false] => "Disteln",
+                [false, false, false, true] => "Seetang",
                 _ => "Unkraut",
             };
             format!("{name}  {} / {}", g.cleared(), level.weeds.len())
@@ -764,6 +770,7 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
             match g.goat_action() {
                 GoatAction::Push(_) => "Schieben",
                 GoatAction::Ring => "Läuten",
+                GoatAction::Open => "Öffnen",
                 GoatAction::Jump => "Springen",
             }
         }

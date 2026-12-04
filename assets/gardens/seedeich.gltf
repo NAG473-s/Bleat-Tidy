@@ -1,0 +1,261 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy kueste_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "seedeich",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        16,
+        1.0,
+        9
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -13,
+        0.0,
+        1
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -12,
+        0.0,
+        4
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Kies.003",
+      "translation": [
+        0,
+        0.0,
+        -7.6
+      ],
+      "scale": [
+        16,
+        1.0,
+        0.5
+      ]
+    },
+    {
+      "name": "Blumen.004",
+      "translation": [
+        -8,
+        0.0,
+        5
+      ],
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ]
+    },
+    {
+      "name": "Blumen.005",
+      "translation": [
+        9,
+        0.0,
+        -3
+      ],
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ]
+    },
+    {
+      "name": "Moewe.006",
+      "translation": [
+        -6,
+        0.0,
+        -3
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ],
+      "extras": {
+        "besetzt": true
+      }
+    },
+    {
+      "name": "Moewe.007",
+      "translation": [
+        3,
+        0.0,
+        1.5
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ],
+      "extras": {
+        "besetzt": true
+      }
+    },
+    {
+      "name": "Moewe.008",
+      "translation": [
+        10,
+        0.0,
+        4.5
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ],
+      "extras": {
+        "besetzt": true
+      }
+    },
+    {
+      "name": "Moewe.009",
+      "translation": [
+        -12,
+        0.0,
+        -2
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "name": "Moewe.010",
+      "translation": [
+        0,
+        0.0,
+        -4.5
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "name": "Moewe.011",
+      "translation": [
+        6,
+        0.0,
+        6
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "name": "Moewe.012",
+      "translation": [
+        13,
+        0.0,
+        -4.5
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "name": "Block.013",
+      "translation": [
+        -2,
+        0.0,
+        4
+      ],
+      "scale": [
+        2.5,
+        1.0,
+        0.1
+      ]
+    },
+    {
+      "name": "Block.014",
+      "translation": [
+        5,
+        0.0,
+        -1.5
+      ],
+      "scale": [
+        0.1,
+        1.0,
+        1.8
+      ]
+    },
+    {
+      "name": "Picknick.015",
+      "translation": [
+        12.5,
+        0.0,
+        6
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}

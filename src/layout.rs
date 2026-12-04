@@ -31,11 +31,19 @@
 //! | `Glocke`    | bell post: calls the cows home |                              |                                |
 //! | `Stall`     | where the cows go home to    |                                |                                |
 //! | `Tor`       | gate of the Almabtrieb       |                                |                                |
+//! | `Gezeiten`  | ebb and flow, once a garden  |                                | `takt`, `flut` (s)             |
+//! | `Priel`     | creek, water at high tide    | half width and depth (cube)    | `springbar` (default yes)      |
+//! | `Seetang`   | seaweed, stops the sheep     | radius                         | `reichweite`, `kauzeit`        |
+//! | `Moewe`     | where gulls can sit          | radius                         | `besetzt` (a flock sits there) |
+//! | `Siel`      | sluice: drains the koogs     |                                |                                |
+//! | `Koog`      | flooded until the sluice opens | half width and depth (cube)  |                                |
 //!
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points, the
 //! cows and the wind; everything else is axis-aligned.
 
-use crate::level::{Circle, CowPath, HALF, Rect, Sprinkler, Wall, Weed, WeedKind, Wind};
+use crate::level::{
+    Circle, CowPath, GullSpot, HALF, Rect, Sprinkler, Tide, Wall, Weed, WeedKind, Wind,
+};
 use bevy::math::{Mat4, Quat, Vec2, Vec3};
 use serde_json::Value;
 #[cfg(test)]
@@ -63,6 +71,10 @@ pub struct Layout {
     pub bell: Option<Vec2>,
     pub stall: Option<Vec2>,
     pub gate: Option<Vec2>,
+    pub tide: Option<Tide>,
+    pub gulls: Vec<GullSpot>,
+    pub sluice: Option<Vec2>,
+    pub koogs: Vec<Rect>,
 }
 
 impl Default for Layout {
@@ -86,6 +98,10 @@ impl Default for Layout {
             bell: None,
             stall: None,
             gate: None,
+            tide: None,
+            gulls: Vec::new(),
+            sluice: None,
+            koogs: Vec::new(),
         }
     }
 }
@@ -223,7 +239,39 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                 gap: None,
                 jumpable: true,
                 water: false,
+                tidal: false,
             }),
+            "priel" => layout.walls.push(Wall {
+                body: rect,
+                gap: None,
+                jumpable: extras
+                    .get("springbar")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
+                water: true,
+                tidal: true,
+            }),
+            "gezeiten" => {
+                layout.tide = Some(Tide {
+                    period: property(extras, "takt", 16.).max(1.),
+                    high: property(extras, "flut", 7.).max(0.),
+                })
+            }
+            "seetang" => layout.weeds.push(Weed {
+                kind: WeedKind::Seaweed,
+                spot: circle,
+                reach: property(extras, "reichweite", r + THISTLE_MARGIN),
+                chew: property(extras, "kauzeit", THISTLE_CHEW),
+            }),
+            "moewe" => layout.gulls.push(GullSpot {
+                spot: circle,
+                taken: extras
+                    .get("besetzt")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false),
+            }),
+            "siel" => layout.sluice = Some(pos),
+            "koog" => layout.koogs.push(rect),
             "bach" => layout.walls.push(Wall {
                 body: rect,
                 gap: None,
@@ -232,6 +280,7 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
                 water: true,
+                tidal: false,
             }),
             "luecke" | "steg" => gaps.push(rect),
             "baum" => layout.trees.push(circle),
@@ -308,6 +357,8 @@ impl Layout {
         self.sprinklers.reverse();
         self.cows.reverse();
         self.bales.reverse();
+        self.gulls.reverse();
+        self.koogs.reverse();
     }
 }
 
@@ -347,7 +398,10 @@ pub fn to_gltf(layout: &Layout) -> String {
         add("Weide", Vec2::ZERO, layout.half, json!({}), None);
     }
     for wall in &layout.walls {
-        if wall.water {
+        if wall.tidal {
+            let extras = json!({ "springbar": wall.jumpable });
+            add("Priel", wall.body.pos, wall.body.half, extras, None);
+        } else if wall.water {
             let extras = json!({ "springbar": wall.jumpable });
             add("Bach", wall.body.pos, wall.body.half, extras, None);
         } else {
@@ -383,6 +437,7 @@ pub fn to_gltf(layout: &Layout) -> String {
             WeedKind::Bramble => "Brombeere",
             WeedKind::Scrub => "Latsche",
             WeedKind::Thistle => "Distel",
+            WeedKind::Seaweed => "Seetang",
         };
         let extras = json!({ "reichweite": n(w.reach), "kauzeit": n(w.chew) });
         add(kind, w.spot.pos, Vec2::splat(w.spot.r), extras, None);
@@ -398,10 +453,26 @@ pub fn to_gltf(layout: &Layout) -> String {
         let extras = json!({ "takt": n(w.period), "dauer": n(w.gust), "staerke": n(w.strength) });
         add("Wind", Vec2::ZERO, Vec2::ONE, extras, Some(w.dir));
     }
+    if let Some(t) = layout.tide {
+        let extras = json!({ "takt": n(t.period), "flut": n(t.high) });
+        add("Gezeiten", Vec2::ZERO, Vec2::ONE, extras, None);
+    }
+    for g in &layout.gulls {
+        let extras = if g.taken {
+            json!({ "besetzt": true })
+        } else {
+            json!({})
+        };
+        add("Moewe", g.spot.pos, Vec2::splat(g.spot.r), extras, None);
+    }
+    for k in &layout.koogs {
+        add("Koog", k.pos, k.half, json!({}), None);
+    }
     for (kind, spot) in [
         ("Glocke", layout.bell),
         ("Stall", layout.stall),
         ("Tor", layout.gate),
+        ("Siel", layout.sluice),
     ] {
         if let Some(pos) = spot {
             add(kind, pos, Vec2::ONE, json!({}), None);
@@ -461,6 +532,23 @@ mod tests {
                 }),
                 jumpable: true,
                 water: false,
+                tidal: false,
+            }],
+            tide: Some(Tide {
+                period: 16.,
+                high: 7.,
+            }),
+            gulls: vec![GullSpot {
+                spot: Circle {
+                    pos: Vec2::new(-3., 3.),
+                    r: 1.6,
+                },
+                taken: true,
+            }],
+            sluice: Some(Vec2::new(-8., -4.)),
+            koogs: vec![Rect {
+                pos: Vec2::new(6., 2.),
+                half: Vec2::new(2., 1.5),
             }],
             trees: vec![Circle {
                 pos: Vec2::new(-8.57, -4.63),

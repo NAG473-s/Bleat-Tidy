@@ -63,6 +63,8 @@ pub struct Wall {
     pub jumpable: bool,
     /// A stream instead of stones: drawn as water, its gap as a footbridge.
     pub water: bool,
+    /// A creek on the coast: water only at high tide, dry mud at low tide.
+    pub tidal: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -73,6 +75,29 @@ pub enum WeedKind {
     Scrub,
     /// A prickly patch that stops the sheep. The goat walks in and eats it.
     Thistle,
+    /// Seaweed washed up on the shore: a thistle in coast dress.
+    Seaweed,
+}
+
+impl WeedKind {
+    /// A patch the sheep can't walk into, rather than a plug in a gap.
+    pub fn stops_sheep(self) -> bool {
+        matches!(self, WeedKind::Thistle | WeedKind::Seaweed)
+    }
+}
+
+/// Ebb and flow: every `period` seconds the water stands high for the last `high` seconds.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tide {
+    pub period: f32,
+    pub high: f32,
+}
+
+/// Where a flock of gulls can sit, and whether one sits there at the start.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GullSpot {
+    pub spot: Circle,
+    pub taken: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -128,15 +153,17 @@ pub enum World {
     #[default]
     Village,
     Alm,
+    Kueste,
 }
 
 impl World {
-    pub const ALL: [World; 2] = [World::Village, World::Alm];
+    pub const ALL: [World; 3] = [World::Village, World::Alm, World::Kueste];
 
     pub fn name(self) -> &'static str {
         match self {
             World::Village => "Dorf",
             World::Alm => "Alm",
+            World::Kueste => "Küste",
         }
     }
 
@@ -180,7 +207,7 @@ struct Info {
     goat_tip: &'static str,
 }
 
-const GARDENS: [Info; 10] = [
+const GARDENS: [Info; 15] = [
     Info {
         name: "Die Obstwiese",
         world: World::Village,
@@ -291,6 +318,62 @@ const GARDENS: [Info; 10] = [
         sheep_tip: "Mäh, wo die Kühe nicht sind, bis die Glocke läutet.",
         goat_tip: "Mach den Weg zum Stall frei und läute die Glocke.",
     },
+    // The coast plays from marker files and plain shapes until its models arrive (zeichnen.md).
+    Info {
+        name: "Der Strand",
+        world: World::Kueste,
+        about: "Seetang, an dem das Schaf nicht vorbeikommt",
+        look: Look::Shapes,
+        markers: "gardens/strand.gltf",
+        goal: 80,
+        par: 120.,
+        sheep_tip: "Strandhafer hält die Düne. Lass ihn stehen.",
+        goat_tip: "Friss den Seetang, damit das Schaf vorbeikommt.",
+    },
+    Info {
+        name: "Die Salzwiese",
+        world: World::Kueste,
+        about: "Priele, die bei Flut volllaufen",
+        look: Look::Shapes,
+        markers: "gardens/salzwiese.gltf",
+        goal: 80,
+        par: 120.,
+        sheep_tip: "Bei Ebbe kommst du durch die Priele. Bei Flut warte.",
+        goat_tip: "Du springst über die Priele, auch bei Flut.",
+    },
+    Info {
+        name: "Der Seedeich",
+        world: World::Kueste,
+        about: "Möwen, die die Ziege aufscheucht",
+        look: Look::Shapes,
+        markers: "gardens/seedeich.gltf",
+        goal: 80,
+        par: 120.,
+        sheep_tip: "Wo Möwen sitzen, kommst du nicht ran. Ruf die Ziege.",
+        goat_tip: "Scheuch die Möwen vom Gras, das das Schaf mähen will.",
+    },
+    Info {
+        name: "Der Koog",
+        world: World::Kueste,
+        about: "Ein Siel, das den Koog trockenlegt",
+        look: Look::Shapes,
+        markers: "gardens/koog.gltf",
+        goal: 80,
+        par: 150.,
+        sheep_tip: "Der Koog steht unter Wasser. Mäh erst drumherum.",
+        goat_tip: "Öffne das Siel am Deich, dann läuft der Koog leer.",
+    },
+    Info {
+        name: "Die Hallig",
+        world: World::Kueste,
+        about: "Ebbe, Flut, Möwen und das Siel zusammen",
+        look: Look::Shapes,
+        markers: "gardens/hallig.gltf",
+        goal: 80,
+        par: 240.,
+        sheep_tip: "Quer die Priele bei Ebbe und mäh, wo keine Möwen sitzen.",
+        goat_tip: "Öffne das Siel, friss den Seetang, scheuch die Möwen.",
+    },
 ];
 
 pub struct Level {
@@ -333,6 +416,11 @@ pub struct Level {
     pub stall: Option<Vec2>,
     /// The gate the Almabtrieb leaves through, the finale instead of a picnic.
     pub gate: Option<Vec2>,
+    pub tide: Option<Tide>,
+    pub gulls: Vec<GullSpot>,
+    /// The sluice the goat opens to drain the flooded `koogs`.
+    pub sluice: Option<Vec2>,
+    pub koogs: Vec<Rect>,
 }
 
 impl Level {
@@ -364,6 +452,10 @@ impl Level {
             bell: layout.bell,
             stall: layout.stall,
             gate: layout.gate,
+            tide: layout.tide,
+            gulls: layout.gulls,
+            sluice: layout.sluice,
+            koogs: layout.koogs,
         }
     }
 }

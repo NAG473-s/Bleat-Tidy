@@ -88,6 +88,8 @@ fn main() {
                 (meadow::move_animals, meadow::move_cows),
                 meadow::roll_bales,
                 meadow::start_procession,
+                meadow::move_water,
+                meadow::fly_gulls,
                 meadow::light_leftovers,
                 meadow::follow_camera,
                 (
@@ -444,14 +446,15 @@ fn play(
     feedback: (Res<Sounds>, Res<meadow::Effects>),
     mut commands: Commands,
     mut next_rustle: Local<f32>,
-    mut heard: Local<(usize, u32, u32)>,
+    mut heard: Local<(usize, u32, u32, bool)>,
 ) {
     use KeyCode::*;
     let (sounds, art) = feedback;
     // Bale pushes and bell rings come from the button (or the host's snapshot): count them.
-    let counts = (garden.level, garden.pushes, garden.rings);
+    let counts = (garden.level, garden.pushes, garden.rings, garden.drained);
     if counts.0 == heard.0 && garden.sound {
-        if counts.1 > heard.1 {
+        // The sluice rumbles like a rolling bale until it has its own sound (zeichnen.md).
+        if counts.1 > heard.1 || (counts.3 && !heard.3) {
             sound(&mut commands, &sounds.roll, 0.45 * progress.volume);
         }
         if counts.2 > heard.2 {

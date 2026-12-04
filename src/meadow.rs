@@ -39,6 +39,18 @@ pub struct BalePiece {
     yaw: f32,
     roll: f32,
 }
+/// Water that comes and goes: a creek with the tide, or a koog until the sluice opens.
+#[derive(Component)]
+pub enum Water {
+    Creek,
+    Koog,
+}
+/// One gull of a flock, by the flock's index in `Garden::gulls` and its place in the flock.
+#[derive(Component)]
+pub struct Gull {
+    flock: usize,
+    bird: usize,
+}
 /// The Almabtrieb: the festive cows walking out through the gate.
 #[derive(Component)]
 pub struct Procession;
@@ -157,6 +169,7 @@ pub struct Kit {
     crown: Handle<StandardMaterial>,
     gravel: Handle<StandardMaterial>,
     gnome: Handle<StandardMaterial>,
+    gull: Handle<StandardMaterial>,
     thistle: Handle<Mesh>,
     sprinkler: Handle<Mesh>,
     water: Handle<StandardMaterial>,
@@ -168,7 +181,8 @@ pub struct Kit {
 impl Kit {
     fn flora(&self, world: World) -> &Flora {
         match world {
-            World::Village => &self.village,
+            // The coast borrows the village plants until its own arrive (zeichnen.md).
+            World::Village | World::Kueste => &self.village,
             World::Alm => &self.alm,
         }
     }
@@ -354,6 +368,7 @@ pub fn setup(
         crown: materials.add(matte(0x87ad62)),
         gravel: materials.add(matte(0xd9cfb4)),
         gnome: materials.add(matte(0xc4553a)),
+        gull: materials.add(matte(0xf4f1ea)),
         thistle: assets.load("models/thistle.glb#Mesh0/Primitive0"),
         sprinkler: assets.load("models/sprinkler.glb#Mesh0/Primitive0"),
         stream: materials.add(matte(0x7fb3d5)),
@@ -424,6 +439,7 @@ fn sky(world: World) -> Color {
     match world {
         World::Village => Color::srgb_u8(180, 191, 160),
         World::Alm => Color::srgb_u8(0xbb, 0xd9, 0xe0),
+        World::Kueste => Color::srgb_u8(0xcf, 0xe0, 0xdc),
     }
 }
 
@@ -446,13 +462,46 @@ pub fn build_level(
     let level = garden.level();
     commands.insert_resource(ClearColor(sky(level.world)));
     for (backdrop, mut visible) in &mut backdrops {
-        visible.set_if_neq(if backdrop.0 == level.world {
+        // The coast stands on the linen tabletop until its own scenery arrives (zeichnen.md).
+        let world = match level.world {
+            World::Kueste => World::Village,
+            world => world,
+        };
+        visible.set_if_neq(if backdrop.0 == world {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
     }
     let flora = kit.flora(level.world);
+    // Coast water over any look: creeks fill with the tide, koogs drain at the sluice.
+    for wall in level.walls.iter().filter(|w| w.tidal) {
+        commands.spawn((
+            Water::Creek,
+            NotShadowCaster,
+            slab(&kit, &kit.stream, wall.body, 0.07),
+        ));
+    }
+    for &koog in &level.koogs {
+        commands.spawn((
+            Water::Koog,
+            NotShadowCaster,
+            slab(&kit, &kit.stream, koog, 0.08),
+        ));
+    }
+    // Plain white birds stand in for the gulls until their model arrives (zeichnen.md).
+    for flock in 0..garden.gulls.len() {
+        for bird in 0..GULLS_PER_FLOCK {
+            commands.spawn((
+                Gull { flock, bird },
+                piece(
+                    &kit.sphere,
+                    &kit.gull,
+                    Transform::from_scale(Vec3::new(0.34, 0.2, 0.46)),
+                ),
+            ));
+        }
+    }
     match level.look {
         Look::Model(path) => {
             commands.spawn((
@@ -513,6 +562,8 @@ pub fn build_level(
             WeedKind::Bramble => (&kit.bramble, 1.),
             WeedKind::Scrub => (&kit.scrub, 1.),
             WeedKind::Thistle => (&kit.thistle, weed.spot.r),
+            // A flat, dark pine patch stands in for seaweed until its model arrives.
+            WeedKind::Seaweed => (&kit.scrub, weed.spot.r / 0.48),
         };
         let at = Transform::from_xyz(weed.spot.pos.x, 0.02, weed.spot.pos.y)
             .with_rotation(Quat::from_rotation_y(i as f32 * 2.3));
@@ -685,7 +736,10 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
         commands.spawn(slab(kit, &kit.wood, Rect { pos, half }, 0.45));
     }
     for wall in &level.walls {
-        let (paint, height) = if wall.water {
+        let (paint, height) = if wall.tidal {
+            // Mud at low tide; the water comes on top.
+            (&kit.soil, 0.03)
+        } else if wall.water {
             (&kit.stream, 0.06)
         } else {
             (&kit.stone, 0.55)
@@ -696,6 +750,20 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
         // A footbridge over the gap of a stream; the scrub sits on it until the goat eats it.
         if let (true, Some(gap)) = (wall.water, wall.gap) {
             commands.spawn(slab(kit, &kit.wood, gap.grown(0.1), 0.12));
+        }
+    }
+    // The sluice: a wooden gate in the dike.
+    if let Some(sluice) = level.sluice {
+        for (offset, half, height) in [
+            (Vec2::new(-0.55, 0.), Vec2::new(0.1, 0.1), 1.3),
+            (Vec2::new(0.55, 0.), Vec2::new(0.1, 0.1), 1.3),
+            (Vec2::ZERO, Vec2::new(0.5, 0.08), 0.9),
+        ] {
+            let rect = Rect {
+                pos: sluice + offset,
+                half,
+            };
+            commands.spawn(slab(kit, &kit.wood, rect, height));
         }
     }
     for &tree in &level.trees {
@@ -1118,6 +1186,81 @@ pub fn start_procession(
     }
 }
 
+const GULLS_PER_FLOCK: usize = 5;
+
+/// How full the creeks look: rising just before high water, draining just after it.
+fn creek_water(garden: &Garden) -> f32 {
+    let Some(tide) = garden.level().tide else {
+        return 0.;
+    };
+    let t = garden.time.rem_euclid(tide.period);
+    let start = tide.period - tide.high;
+    if t >= start {
+        1.
+    } else if t < 0.6 {
+        1. - smooth(t / 0.6)
+    } else {
+        smooth((t - (start - 0.8)) / 0.8)
+    }
+}
+
+/// Creeks rise and fall with the tide; a koog runs dry once the sluice is open.
+pub fn move_water(
+    garden: Res<Garden>,
+    time: Res<Time>,
+    mut water: Query<(&Water, &mut Transform, &mut Visibility)>,
+) {
+    let creek = creek_water(&garden);
+    let dt = time.delta_secs().min(0.06);
+    for (kind, mut t, mut visible) in &mut water {
+        let fill = match kind {
+            Water::Creek => creek,
+            Water::Koog if garden.drained => (t.scale.y / 0.08 - dt / 2.).max(0.),
+            Water::Koog => 1.,
+        };
+        let height = match kind {
+            Water::Creek => 0.07,
+            Water::Koog => 0.08,
+        } * fill;
+        t.scale.y = height.max(0.001);
+        t.translation.y = height / 2.;
+        visible.set_if_neq(if fill > 0.02 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+/// Gulls sit in a loose ring on their spot, bobbing, and fly in an arc to the next one.
+pub fn fly_gulls(garden: Res<Garden>, time: Res<Time>, mut gulls: Query<(&Gull, &mut Transform)>) {
+    let spots = &garden.level().gulls;
+    for (gull, mut t) in &mut gulls {
+        let Some(flock) = garden.gulls.get(gull.flock) else {
+            continue;
+        };
+        let to = spots[flock.spot].spot.pos;
+        let total = (flock.from.distance(to) / 7.).max(1.2);
+        let progress = if flock.flight > 0. {
+            1. - flock.flight / total
+        } else {
+            1.
+        };
+        let angle = gull.bird as f32 * 2.4 + gull.flock as f32;
+        let ring = Vec2::from_angle(angle) * (0.45 + 0.3 * (gull.bird % 2) as f32);
+        let pos = flock.from.lerp(to, smooth(progress)) + ring;
+        let flap = (time.elapsed_secs() * 4. + angle).sin();
+        let lift = (std::f32::consts::PI * progress).sin() * 2.5;
+        t.translation = Vec3::new(pos.x, 0.14 + lift + 0.02 * flap, pos.y);
+        let heading = if flock.flight > 0. {
+            (to - flock.from).normalize_or(Vec2::Y)
+        } else {
+            Vec2::from_angle(angle + 1.2)
+        };
+        t.rotation = Quat::from_rotation_y(heading.x.atan2(heading.y));
+    }
+}
+
 /// Once most of the lawn is mown, the tufts still standing glow golden like the ears of tall
 /// grass, with a slow pulse, so the last ones are easy to find.
 pub fn light_leftovers(
@@ -1450,6 +1593,7 @@ pub fn scatter(commands: &mut Commands, art: &Effects, p: Vec2, chip: Chip) {
         Chip::Weed(WeedKind::Scrub) => (&art.blade, &art.pine, Vec3::new(0.5, 0.95, 0.7)),
         Chip::Weed(WeedKind::Bramble) => (&art.chip, &art.purple, Vec3::splat(0.7)),
         Chip::Weed(WeedKind::Thistle) => (&art.blade, &art.purple, Vec3::new(0.8, 0.72, 0.6)),
+        Chip::Weed(WeedKind::Seaweed) => (&art.blade, &art.pine, Vec3::new(0.7, 0.8, 0.7)),
         Chip::Petal => (&art.chip, &art.pink, Vec3::new(0.9, 0.26, 1.24)),
     };
     for i in 0..5 {

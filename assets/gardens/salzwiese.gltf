@@ -1,0 +1,214 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy kueste_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "salzwiese",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        16,
+        1.0,
+        9
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -12,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -11.5,
+        0.0,
+        3
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Gezeiten.003",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "extras": {
+        "takt": 16.0,
+        "flut": 7.0
+      }
+    },
+    {
+      "name": "Priel.004",
+      "translation": [
+        -5.5,
+        0.0,
+        -5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        4.0
+      ]
+    },
+    {
+      "name": "Priel.005",
+      "translation": [
+        -4.9,
+        0.0,
+        3.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        5.5
+      ]
+    },
+    {
+      "name": "Priel.006",
+      "translation": [
+        6,
+        0.0,
+        -4
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        5.0
+      ]
+    },
+    {
+      "name": "Priel.007",
+      "translation": [
+        6.7,
+        0.0,
+        5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        4.2
+      ]
+    },
+    {
+      "name": "Blumen.008",
+      "translation": [
+        -11,
+        0.0,
+        -4.5
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "name": "Blumen.009",
+      "translation": [
+        0.5,
+        0.0,
+        4.5
+      ],
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ]
+    },
+    {
+      "name": "Blumen.010",
+      "translation": [
+        11.5,
+        0.0,
+        -4.5
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "name": "Blumen.011",
+      "translation": [
+        12,
+        0.0,
+        5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Picknick.012",
+      "translation": [
+        0.5,
+        0.0,
+        -4
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}

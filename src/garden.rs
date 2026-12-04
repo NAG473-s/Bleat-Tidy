@@ -56,6 +56,11 @@ const GUST_WARNING: f32 = 1.;
 const LEE: f32 = 2.5;
 /// The goat stands firmer in the wind than the sheep.
 const GOAT_GRIP: f32 = 0.6;
+/// Gulls take off when the goat comes this close to the rim of their spot.
+const GULL_FRIGHT: f32 = 1.;
+/// How fast gulls fly to their next spot, and how long a flight lasts at least.
+const GULL_SPEED: f32 = 7.;
+const GULL_FLIGHT: f32 = 1.2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -209,6 +214,19 @@ pub enum GoatAction {
     /// Push this bale; it may not budge.
     Push(usize),
     Ring,
+    /// Open the sluice and drain the koogs.
+    Open,
+}
+
+/// A flock of gulls: on a spot of the level, or on its way there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flock {
+    /// The spot it sits on or flies to.
+    pub spot: usize,
+    /// Seconds of flight left; a flying flock is in nobody's way.
+    pub flight: f32,
+    /// Where the flight started.
+    pub from: Vec2,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -240,6 +258,9 @@ pub struct Garden {
     /// Bale pushes and bell rings so far, so both players hear them.
     pub pushes: u32,
     pub rings: u32,
+    /// The sluice is open: the koogs are dry.
+    pub drained: bool,
+    pub gulls: Vec<Flock>,
     /// A cow that couldn't go home moos at the next step.
     pending_moo: Option<Vec2>,
     pub lane: Option<Vec2>,
@@ -260,6 +281,8 @@ pub struct Harvest {
     pub weed: Option<(Vec2, WeedKind)>,
     /// A cow that just took fright.
     pub moo: Option<Vec2>,
+    /// A flock of gulls that just took off.
+    pub gulls: Option<Vec2>,
     pub won: bool,
 }
 
@@ -315,6 +338,15 @@ impl Garden {
             bales: def.bales.iter().map(|b| b.pos).collect(),
             pushes: 0,
             rings: 0,
+            drained: false,
+            gulls: (def.gulls.iter().enumerate())
+                .filter(|(_, g)| g.taken)
+                .map(|(i, g)| Flock {
+                    spot: i,
+                    flight: 0.,
+                    from: g.spot.pos,
+                })
+                .collect(),
             pending_moo: None,
             lane: None,
             time: 0.,
@@ -430,6 +462,7 @@ impl Garden {
             }
             Kind::Goat => match self.goat_action() {
                 GoatAction::Ring => self.ring_bell(),
+                GoatAction::Open => self.drained = true,
                 GoatAction::Push(i) => self.push_bale(i),
                 GoatAction::Jump if self.animals[1].jump_left == 0. => {
                     self.animals[1].jump_left = JUMP_TIME;
@@ -451,6 +484,13 @@ impl Garden {
             .is_some_and(|b| b.distance(goat.pos) < BELL_REACH)
         {
             return GoatAction::Ring;
+        }
+        if !self.drained
+            && level
+                .sluice
+                .is_some_and(|s| s.distance(goat.pos) < BELL_REACH)
+        {
+            return GoatAction::Open;
         }
         let near = (0..self.bales.len())
             .map(|i| (i, self.bales[i] - goat.pos))
@@ -561,6 +601,43 @@ impl Garden {
                 .all(|(b, spot)| b.distance(p) >= spot.r + BODY)
     }
 
+    /// High water: the creeks are full. It comes at the end of every tide period.
+    pub fn high_tide(&self) -> bool {
+        self.level()
+            .tide
+            .is_some_and(|tide| self.time.rem_euclid(tide.period) >= tide.period - tide.high)
+    }
+
+    /// Gulls fly; a flock the goat comes close to takes off for the free spot farthest from it.
+    fn shoo_gulls(&mut self, dt: f32, harvest: &mut Harvest) {
+        let goat = self.animals[1].pos;
+        let spots = &self.level().gulls;
+        for i in 0..self.gulls.len() {
+            let flock = &mut self.gulls[i];
+            flock.flight = (flock.flight - dt).max(0.);
+            let here = spots[flock.spot].spot;
+            if flock.flight > 0. || goat.distance(here.pos) > here.r + GULL_FRIGHT {
+                continue;
+            }
+            let taken: Vec<usize> = self.gulls.iter().map(|f| f.spot).collect();
+            let next = (0..spots.len())
+                .filter(|j| !taken.contains(j))
+                .max_by(|&a, &b| {
+                    let far = |j: usize| spots[j].spot.pos.distance(goat);
+                    far(a).total_cmp(&far(b))
+                });
+            if let Some(next) = next {
+                let to = spots[next].spot.pos;
+                self.gulls[i] = Flock {
+                    spot: next,
+                    flight: (here.pos.distance(to) / GULL_SPEED).max(GULL_FLIGHT),
+                    from: here.pos,
+                };
+                harvest.gulls = Some(here.pos);
+            }
+        }
+    }
+
     /// Whether the föhn is about to blow or blowing, from the time like the sprinklers.
     pub fn gust(&self) -> Gust {
         let Some(wind) = self.level().wind else {
@@ -623,7 +700,7 @@ impl Garden {
         };
         let weeds = self.level().weeds.iter().zip(&self.weeds);
         weeds
-            .filter(|(w, _)| w.kind != WeedKind::Thistle && gap.contains(w.spot.pos))
+            .filter(|(w, _)| !w.kind.stops_sheep() && gap.contains(w.spot.pos))
             .all(|(_, left)| *left <= 0.)
     }
 
@@ -632,8 +709,10 @@ impl Garden {
     fn blockers(&self, kind: Kind, height: f32, p: Vec2, live: bool) -> Vec<(usize, f32)> {
         let level = self.level();
         let mut found = Vec::new();
+        let flood = self.high_tide();
         for (i, wall) in level.walls.iter().enumerate() {
-            if !wall.body.contains(p) {
+            // A creek is dry mud at low tide.
+            if !wall.body.contains(p) || (wall.tidal && !flood) {
                 continue;
             }
             let blocks = match wall.gap {
@@ -653,13 +732,27 @@ impl Garden {
         }
         if kind == Kind::Sheep {
             for (i, (weed, left)) in level.weeds.iter().zip(&self.weeds).enumerate() {
-                if weed.kind == WeedKind::Thistle && *left > 0. && weed.spot.contains(p) {
+                if weed.kind.stops_sheep() && *left > 0. && weed.spot.contains(p) {
                     found.push((2000 + i, weed.spot.depth(p)));
                 }
             }
             for (i, s) in level.sprinklers.iter().enumerate() {
                 if live && self.spray(i) == Spray::On && s.spot.contains(p) {
                     found.push((3000 + i, s.spot.depth(p)));
+                }
+            }
+            // Sitting gulls keep the sheep off their spot; they fly off soon enough.
+            for (i, flock) in self.gulls.iter().enumerate() {
+                let spot = level.gulls[flock.spot].spot;
+                if live && flock.flight <= 0. && spot.contains(p) {
+                    found.push((7000 + i, spot.depth(p)));
+                }
+            }
+        }
+        if !self.drained {
+            for (i, koog) in level.koogs.iter().enumerate() {
+                if koog.contains(p) {
+                    found.push((6000 + i, koog.depth(p)));
                 }
             }
         }
@@ -1031,6 +1124,7 @@ impl Garden {
         self.walk(Kind::Sheep, sheep_dir, dt);
         self.walk(Kind::Goat, goat_input, dt);
         self.blow(dt);
+        self.shoo_gulls(dt, &mut harvest);
         self.herd(dt, &mut harvest);
 
         let sheep = &mut self.animals[0];
@@ -1174,6 +1268,77 @@ mod tests {
 
     fn garden_named(name: &str) -> Garden {
         Garden::new(levels().iter().position(|l| l.name == name).unwrap())
+    }
+
+    #[test]
+    fn creeks_fill_at_high_tide_and_only_the_goat_jumps_them() {
+        let mut g = garden_named("Die Salzwiese");
+        let tide = g.level().tide.unwrap();
+        let creek = g.level().walls.iter().find(|w| w.tidal).unwrap().body.pos;
+        assert!(!g.high_tide());
+        assert!(g.passable(Kind::Sheep, creek));
+        g.time = tide.period - tide.high;
+        assert!(g.high_tide());
+        assert!(!g.passable(Kind::Sheep, creek) && !g.passable(Kind::Goat, creek));
+        assert!(g.open(Kind::Goat, creek, true), "the goat jumps a creek");
+        // Out again at low tide.
+        g.time = tide.period + 0.5;
+        assert!(!g.high_tide() && g.passable(Kind::Sheep, creek));
+    }
+
+    #[test]
+    fn seaweed_stops_the_sheep_until_the_goat_eats_it() {
+        let mut g = garden_named("Der Strand");
+        let (i, weed) = (g.level().weeds.iter().enumerate())
+            .find(|(_, w)| w.kind == WeedKind::Seaweed)
+            .map(|(i, w)| (i, w.spot))
+            .unwrap();
+        assert!(!g.passable(Kind::Sheep, weed.pos) && g.passable(Kind::Goat, weed.pos));
+        g.weeds[i] = 0.;
+        assert!(g.passable(Kind::Sheep, weed.pos));
+    }
+
+    #[test]
+    fn gulls_keep_the_sheep_away_until_the_goat_shoos_them() {
+        let mut g = garden_named("Der Seedeich");
+        let flock = g.gulls[0];
+        let spot = g.level().gulls[flock.spot].spot;
+        assert!(!g.blockers(Kind::Sheep, 0., spot.pos, true).is_empty());
+        assert!(g.blockers(Kind::Goat, 0., spot.pos, true).is_empty());
+        // The goat comes close: off they fly, to the free spot farthest from it.
+        g.animals[1].pos = spot.pos + Vec2::new(spot.r + 0.5, 0.);
+        let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(harvest.gulls, Some(spot.pos));
+        let flying = g.gulls[0];
+        assert!(flying.flight > 0. && flying.spot != flock.spot);
+        let goat = g.animals[1].pos;
+        let far = |j: usize| g.level().gulls[j].spot.pos.distance(goat);
+        let taken: Vec<usize> = g.gulls.iter().map(|f| f.spot).collect();
+        assert!(
+            (0..g.level().gulls.len())
+                .filter(|j| !taken.contains(j))
+                .all(|j| far(j) <= far(flying.spot))
+        );
+        assert!(g.blockers(Kind::Sheep, 0., spot.pos, true).is_empty());
+        // They land and sit again.
+        g.animals[1].pos = Vec2::new(-15., 8.);
+        run(&mut g, flying.flight + 0.1, Vec2::ZERO, Vec2::ZERO);
+        let landed = g.level().gulls[flying.spot].spot.pos;
+        assert_eq!(g.gulls[0].flight, 0.);
+        assert!(!g.blockers(Kind::Sheep, 0., landed, true).is_empty());
+    }
+
+    #[test]
+    fn the_sluice_drains_the_koog() {
+        let mut g = garden_named("Der Koog");
+        let koog = g.level().koogs[0].pos;
+        let sluice = g.level().sluice.unwrap();
+        assert!(!g.passable(Kind::Sheep, koog) && !g.open(Kind::Goat, koog, true));
+        g.animals[1].pos = sluice + Vec2::new(0.8, 0.);
+        assert_eq!(g.goat_action(), GoatAction::Open);
+        g.command(Kind::Goat);
+        assert!(g.drained && g.passable(Kind::Sheep, koog));
+        assert_eq!(g.goat_action(), GoatAction::Jump);
     }
 
     #[test]
@@ -1540,7 +1705,14 @@ mod tests {
             }
             assert!(g.lawn >= 100, "{name}: only {} lawn cells", g.lawn);
             let grid = g.grid();
-            // The goat may jump walls and narrow streams on its way.
+            // The goat may jump walls and narrow streams on its way, and opens the sluice.
+            if let Some(sluice) = level.sluice {
+                let (_, reach) = g.flood(Kind::Goat, g.animals[1].pos, true);
+                let at = (0..grid.len())
+                    .any(|id| reach[id] != usize::MAX && grid.point(id).distance(sluice) < 1.2);
+                assert!(at, "{name}: the goat can't reach the sluice");
+                g.drained = true;
+            }
             let (_, goat_reach) = g.flood(Kind::Goat, g.animals[1].pos, true);
             for weed in &level.weeds {
                 let reachable = (0..grid.len()).any(|id| {

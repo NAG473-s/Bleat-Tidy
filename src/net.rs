@@ -4,13 +4,13 @@
 //! to the host and mirrors the garden from the snapshots the host sends back every frame.
 
 use crate::{
-    garden::{Animal, CellKind, Garden, Harvest},
+    garden::{Animal, CellKind, Flock, Garden, Harvest},
     level::levels,
 };
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -38,8 +38,11 @@ pub enum ToHost {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToGuest {
-    Welcome { version: u8 },
-    Snapshot(Snapshot),
+    Welcome {
+        version: u8,
+    },
+    /// Boxed: a snapshot is far bigger than the other messages.
+    Snapshot(Box<Snapshot>),
 }
 
 /// What the guest needs to draw a cow.
@@ -69,6 +72,8 @@ pub struct Snapshot {
     /// Counters of bale pushes and bell rings; the guest hears what they add.
     pub pushes: u32,
     pub rings: u32,
+    pub gulls: Vec<Flock>,
+    pub drained: bool,
     pub lane: Option<Vec2>,
     pub paused: bool,
     pub finished: bool,
@@ -97,6 +102,8 @@ impl Snapshot {
             bales: garden.bales.clone(),
             pushes: garden.pushes,
             rings: garden.rings,
+            gulls: garden.gulls.clone(),
+            drained: garden.drained,
             lane: garden.lane,
             paused: garden.paused,
             finished: garden.finished,
@@ -118,6 +125,7 @@ impl Snapshot {
             || self.weeds.len() != garden.weeds.len()
             || self.cows.len() != garden.cows.len()
             || self.bales.len() != garden.bales.len()
+            || self.gulls.len() != garden.gulls.len()
         {
             return harvest;
         }
@@ -129,6 +137,13 @@ impl Snapshot {
                 (pose.pos, pose.facing, pose.speed, pose.scared, pose.stabled);
         }
         garden.bales.clone_from(&self.bales);
+        for (old, new) in garden.gulls.iter().zip(&self.gulls) {
+            if new.spot != old.spot {
+                harvest.gulls = Some(new.from);
+            }
+        }
+        garden.gulls.clone_from(&self.gulls);
+        garden.drained = self.drained;
         (garden.pushes, garden.rings) = (self.pushes, self.rings);
         garden.animals = self.animals.clone();
         for (cell, &bites) in garden.cells.iter_mut().zip(&self.bites) {
@@ -240,7 +255,18 @@ impl ToGuest {
                 }
                 w.extend(s.pushes.to_le_bytes());
                 w.extend(s.rings.to_le_bytes());
-                w.push(s.lane.is_some() as u8 | (s.paused as u8) << 1 | (s.finished as u8) << 2);
+                w.push(s.gulls.len() as u8);
+                for f in &s.gulls {
+                    w.push(f.spot as u8);
+                    w.extend(f.flight.to_le_bytes());
+                    put_vec2(&mut w, f.from);
+                }
+                w.push(
+                    s.lane.is_some() as u8
+                        | (s.paused as u8) << 1
+                        | (s.finished as u8) << 2
+                        | (s.drained as u8) << 3,
+                );
                 if let Some(lane) = s.lane {
                     put_vec2(&mut w, lane);
                 }
@@ -287,13 +313,22 @@ impl ToGuest {
                     .collect::<Option<_>>()?;
                 let bales = (0..r.u8()?).map(|_| r.vec2()).collect::<Option<_>>()?;
                 let (pushes, rings) = (r.u32()?, r.u32()?);
+                let gulls = (0..r.u8()?)
+                    .map(|_| {
+                        Some(Flock {
+                            spot: r.u8()? as usize,
+                            flight: r.f32()?,
+                            from: r.vec2()?,
+                        })
+                    })
+                    .collect::<Option<_>>()?;
                 let flags = r.u8()?;
                 let lane = if flags & 1 == 1 {
                     Some(r.vec2()?)
                 } else {
                     None
                 };
-                Self::Snapshot(Snapshot {
+                Self::Snapshot(Box::new(Snapshot {
                     tick,
                     level,
                     time,
@@ -304,10 +339,12 @@ impl ToGuest {
                     bales,
                     pushes,
                     rings,
+                    gulls,
+                    drained: flags & 8 != 0,
                     lane,
                     paused: flags & 2 != 0,
                     finished: flags & 4 != 0,
-                })
+                }))
             }
             _ => return None,
         };
@@ -390,7 +427,7 @@ mod tests {
         );
         for m in [
             ToGuest::Welcome { version: VERSION },
-            ToGuest::Snapshot(snapshot),
+            ToGuest::Snapshot(Box::new(snapshot)),
         ] {
             assert_eq!(ToGuest::decode(&m.encode()), Some(m));
         }
@@ -398,7 +435,7 @@ mod tests {
 
     #[test]
     fn broken_or_foreign_messages_are_rejected() {
-        let snapshot = ToGuest::Snapshot(Snapshot::capture(&busy_garden(), 1)).encode();
+        let snapshot = ToGuest::Snapshot(Box::new(Snapshot::capture(&busy_garden(), 1))).encode();
         for cut in 0..snapshot.len() {
             assert_eq!(ToGuest::decode(&snapshot[..cut]), None);
         }
@@ -464,7 +501,7 @@ mod tests {
             host.tick(1. / 60., Vec2::ZERO, Vec2::ZERO);
         }
         host.cows[2].scared = 3.;
-        let sent = ToGuest::Snapshot(Snapshot::capture(&host, 1)).encode();
+        let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(&host, 1))).encode();
         let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
             panic!("snapshot lost on the way");
         };
@@ -491,7 +528,7 @@ mod tests {
         host.bales[0] += Vec2::new(0., -0.87);
         (host.pushes, host.rings) = (1, 2);
         host.cows[1].stabled = true;
-        let sent = ToGuest::Snapshot(Snapshot::capture(&host, 1)).encode();
+        let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(&host, 1))).encode();
         let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
             panic!("snapshot lost on the way");
         };
@@ -499,6 +536,30 @@ mod tests {
         assert_eq!(guest.bales, host.bales);
         assert_eq!((guest.pushes, guest.rings), (1, 2));
         assert!(guest.cows[1].stabled && !guest.cows[0].stabled);
+    }
+
+    #[test]
+    fn gulls_and_the_sluice_reach_the_guest() {
+        let hallig = crate::level::levels()
+            .iter()
+            .position(|l| l.sluice.is_some() && !l.gulls.is_empty())
+            .expect("the Hallig has gulls and a sluice");
+        let mut host = Garden::new(hallig);
+        let mut guest = Garden::new(hallig);
+        host.drained = true;
+        host.gulls[0] = Flock {
+            spot: 4,
+            flight: 1.5,
+            from: host.level().gulls[0].spot.pos,
+        };
+        let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(&host, 1))).encode();
+        let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
+            panic!("snapshot lost on the way");
+        };
+        let harvest = snapshot.apply(&mut guest);
+        assert!(guest.drained);
+        assert_eq!(guest.gulls, host.gulls);
+        assert_eq!(harvest.gulls, Some(host.gulls[0].from));
     }
 
     #[test]
@@ -534,7 +595,7 @@ mod tests {
                 panic!("input lost on the way");
             };
             host.tick(1. / 60., Vec2::ZERO, goat);
-            let sent = ToGuest::Snapshot(Snapshot::capture(&host, tick)).encode();
+            let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(&host, tick))).encode();
             let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
                 panic!("snapshot lost on the way");
             };

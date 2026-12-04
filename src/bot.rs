@@ -2,9 +2,10 @@
 //! how long the job takes. `cargo run --release -- --bot` prints a table with a par time
 //! suggestion for every garden.
 //!
-//! The goat walks to the nearest weed and eats it, jumping walls and narrow streams on the way,
-//! then rolls the hay bales out of their passages and rings the bell for the cows. The sheep
-//! heads for the nearest unmown cell and mows everything on its way. It plays twice: solo (first the goat clears everything, then
+//! The goat opens a sluice first, walks to the nearest weed and eats it, jumping walls and
+//! narrow streams on the way, then rolls the hay bales out of their passages and rings the bell
+//! for the cows. In co-op it then shoos the gulls sitting nearest the sheep. The sheep heads for
+//! the nearest unmown cell and mows everything on its way. It plays twice: solo (first the goat clears everything, then
 //! the sheep mows, like one player switching once) and in co-op (both at the same time).
 
 use crate::{
@@ -20,6 +21,8 @@ const DT: f32 = 1. / 60.;
 const LIMIT: f32 = 900.;
 /// A target the sheep can't get to is left alone for this long.
 const SKIP_SECONDS: f32 = 4.;
+/// A patch where something sits in the way (gulls, a cow, water) is left alone longer.
+const PATCH_SECONDS: f32 = 20.;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Style {
@@ -41,9 +44,10 @@ pub struct Report {
 struct Walker {
     points: Vec<Vec2>,
     target: Option<Vec2>,
-    /// Seconds without real progress while there was somewhere to go.
+    /// Seconds without getting closer to the next point while there was somewhere to go.
     stuck: f32,
-    last: Vec2,
+    /// The closest it has come to the next point.
+    best: f32,
 }
 
 impl Walker {
@@ -55,18 +59,25 @@ impl Walker {
                 Kind::Sheep => g.route_to(kind, target),
             };
             self.stuck = 0.;
+            self.best = f32::MAX;
         }
     }
 
     /// The direction to walk this step, or none once the route is done.
     fn step(&mut self, pos: Vec2) -> Vec2 {
         while let Some(&next) = self.points.last() {
-            if next.distance(pos) < 0.14 {
+            let distance = next.distance(pos);
+            if distance < 0.14 {
                 self.points.pop();
+                self.best = f32::MAX;
             } else {
-                let moved = pos.distance(self.last);
-                self.last = pos;
-                self.stuck = if moved < 0.01 { self.stuck + DT } else { 0. };
+                // Sliding along whatever is in the way is no progress either.
+                if distance < self.best - 0.02 {
+                    self.best = distance;
+                    self.stuck = 0.;
+                } else {
+                    self.stuck += DT;
+                }
                 return (next - pos).normalize();
             }
         }
@@ -77,6 +88,7 @@ impl Walker {
         self.points.clear();
         self.target = None;
         self.stuck = 0.;
+        self.best = f32::MAX;
     }
 }
 
@@ -91,6 +103,8 @@ struct Goat {
     /// When it last rang the bell, and how often.
     rang: Option<f32>,
     rings: u32,
+    /// In co-op the goat keeps the gulls off the sheep's grass once its other jobs are done.
+    herds: bool,
 }
 
 impl Goat {
@@ -108,7 +122,8 @@ impl Goat {
 
     /// Still work to do before the sheep has the pasture to itself.
     fn busy(&self, g: &Garden) -> bool {
-        !g.weeds_cleared()
+        (g.level().sluice.is_some() && !g.drained)
+            || !g.weeds_cleared()
             || (0..g.bales.len()).any(|i| !self.bale_done(g, i))
             || !self.bell_done(g)
     }
@@ -157,6 +172,15 @@ fn push_way(g: &Garden, i: usize) -> Option<Vec2> {
 fn goat_input(g: &Garden, goat: &mut Goat) -> (Vec2, bool) {
     let pos = g.animals[Kind::Goat.index()].pos;
     let level = g.level();
+    // The sluice first: the koog may hide weeds and grass.
+    if !g.drained
+        && let Some(sluice) = level.sluice
+    {
+        if g.goat_action() == GoatAction::Open {
+            return (Vec2::ZERO, true);
+        }
+        return goat_walk(g, &mut goat.walker, sluice);
+    }
     let weed = level
         .weeds
         .iter()
@@ -192,6 +216,18 @@ fn goat_input(g: &Garden, goat: &mut Goat) -> (Vec2, bool) {
             return (Vec2::ZERO, true);
         }
         return goat_walk(g, &mut goat.walker, bell);
+    }
+    // Shoo the sitting gulls closest to the sheep.
+    let sheep = g.animals[Kind::Sheep.index()].pos;
+    let near_sheep = (g.gulls.iter())
+        .filter(|f| f.flight <= 0.)
+        .map(|f| level.gulls[f.spot].spot.pos)
+        .filter(|spot| spot.distance(sheep) < 8.)
+        .min_by(|a, b| a.distance(sheep).total_cmp(&b.distance(sheep)));
+    if goat.herds
+        && let Some(spot) = near_sheep
+    {
+        return goat_walk(g, &mut goat.walker, spot);
     }
     goat.walker.reset();
     (Vec2::ZERO, false)
@@ -279,7 +315,14 @@ fn sheep_input(g: &Garden, s: &mut Sheep) -> Vec2 {
         // Arrived: tall grass needs a moment for its second bite.
         s.waited += DT;
     }
-    if unreachable || s.walker.stuck > 1. || s.waited > 1.2 {
+    if unreachable || s.walker.stuck > 1. {
+        // Something sits there (gulls, a cow, water): leave the whole patch for a while.
+        let until = g.time + PATCH_SECONDS;
+        let patch =
+            (0..g.cells.len()).filter(|&i| !done(i) && g.cells[i].pos.distance(target) < 1.8);
+        s.skip.extend(patch.map(|i| (i, until)));
+        s.cell = None;
+    } else if s.waited > 1.2 {
         s.skip.push((cell, g.time + SKIP_SECONDS));
         s.cell = None;
     }
@@ -290,7 +333,10 @@ fn sheep_input(g: &Garden, s: &mut Sheep) -> Vec2 {
 pub fn play(level: usize, style: Style) -> Report {
     let mut g = Garden::new(level);
     let mut report = Report::default();
-    let mut goat = Goat::default();
+    let mut goat = Goat {
+        herds: style == Style::Coop,
+        ..Goat::default()
+    };
     let mut sheep = Sheep {
         walker: Walker::default(),
         cell: None,

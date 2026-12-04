@@ -6,13 +6,63 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Die Aufträge 1 bis 28 sind geliefert. Spielbar sind alle zehn Gärten, nach der Gipfelalm folgt der Almabtrieb. Offen ist noch Auftrag 29. [Weltplanung](planung-alm.md)
+Die Aufträge 1 bis 28 sind geliefert. Spielbar sind alle fünfzehn Gärten: Dorf und Alm mit ihren Modellen, die Küste (Welt 3) vorerst als Platzhalter aus einfachen Formen. Offen sind Auftrag 29 und die Küste mit den Aufträgen 30 bis 37. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md)
 
 ### 29. Hütten-Marker so groß wie das Dach
 
 - **Wofür:** die Almhütte in allen fünf Almweiden. Schaf, Ziege und Kühe stoßen an den `Block`-Marker der Hütte. Das Vordach ragt aber über den Marker hinaus, und wer hinter der Hütte steht, schaut durchs Dach: im Föhnhang die Ziege, die der Wind gegen die Hütte drückt, im Kuhweg und auf der Gipfelalm die Kühe.
 - **Jetzt:** Die Marker sind etwa 3 × 2,2 m groß, zum Beispiel `Block.001` im Föhnhang bei (10,8 | 6,4) mit Skalierung 1,52 × 1,12.
 - **Liefern:** in `art/Alm.blend` den Hütten-`Block` jeder Weide so weit vergrößern, dass er die Dachfläche von oben gesehen ganz abdeckt, und `alm_wiese.glb`, `kuhweg.glb`, `heuwiese.glb`, `foehnhang.glb` und `gipfelalm.glb` neu exportieren. Wege und Wegpunkte der Kühe sollten danach gut einen Meter Abstand zum Marker halten.
+
+### 30. Gartenmodelle der Küste
+
+- **Wofür:** die fünf Küstengärten 11 bis 15 (Welt 3, siehe [planung-kueste.md](planung-kueste.md)).
+- **Platzhalter jetzt:** Wiese, Zaun und Hindernisse aus einfachen Formen. Die Marker liegen als Vorlagen in `assets/gardens/strand.gltf`, `salzwiese.gltf`, `seedeich.gltf`, `koog.gltf` und `hallig.gltf`, erzeugt von [art/kueste_markers.py](art/kueste_markers.py).
+- **Liefern:** `assets/models/strand.glb` (28 × 16 m), `salzwiese.glb` (32 × 18 m), `seedeich.glb` (32 × 18 m), `koog.glb` (34 × 20 m) und `hallig.glb` (40 × 24 m), jeweils mit allen Markern der Vorlage. Neue Marker: `Gezeiten` (`takt`, `flut`), `Priel` (Quader, `springbar`), `Seetang` (Radius, `reichweite`, `kauzeit`), `Moewe` (Radius, `besetzt`), `Siel` und `Koog` (Quader).
+- **Inhalt:** Dünen mit Strandkorb und Treibholz (11), Salzwiese mit Schlickprielen (12), grüner Seedeich mit Schafgattern und Deichkrone (13), eingedeichter Koog mit Sielhaus und Sieltor (14), Hallig mit Warft und Haus in der Mitte (15). Die Priele sind im Modell trockener Schlick, das Spiel legt das Wasser bei Flut darüber. Der Koog ist im Modell trockene Wiese, das Spiel flutet ihn bis zum Öffnen des Siels.
+- **Einbau:** In [src/level.rs](src/level.rs) bei den Gärten 11 bis 15 `Look::Model` und den neuen Pfad eintragen.
+
+### 31. Küstenkulisse
+
+- **Wofür:** den Blick über den Zaun: Meer, Watt, Dünen, ein Leuchtturm in der Ferne.
+- **Platzhalter jetzt:** die Leinen-Tischplatte der Dorfgärten unter einem hellen Seehimmel.
+- **Liefern:** `assets/models/kueste_kulisse.glb`, ein Ring wie die Bergkulisse, der die größte Weide (40 × 24 m) freilässt, dazu die Himmelsfarbe als `sky_srgb`.
+
+### 32. Möwen
+
+- **Wofür:** die Möwenschwärme im Seedeich und auf der Hallig.
+- **Platzhalter jetzt:** je fünf weiße Ellipsoide, die im Bogen fliegen.
+- **Liefern:** `assets/models/gull.glb` mit zwei Meshes, sitzend (`Mesh0`) und fliegend mit ausgebreiteten Flügeln (`Mesh1`). Etwa 0,5 m lang, Ursprung unter dem Körper, Blick nach +Z. Das Spiel setzt fünf pro Schwarm in einen Kreis.
+
+### 33. Küstenpflanzen
+
+- **Wofür:** Gras, Unkraut und Blumen der Küste.
+- **Platzhalter jetzt:** Dorfgras und Dorfblumen, für den Seetang die Latschenkiefer.
+- **Liefern:** `coast_grass.glb` (kurzes Salzwiesengras) und `coast_grass_tall.glb` wie die Almgräser, `seaweed.glb` (Seetang im Spülsaum, flach, etwa 1 m breit, schrumpft beim Fressen), dazu drei Blumen als `marram.glb` (Strandhafer), `sea_lavender.glb` (Strandflieder) und `sea_aster.glb` (Strandaster), Maße wie die Dorfblumen.
+
+### 34. Siel
+
+- **Wofür:** die Schleuse, die die Ziege im Koog und auf der Hallig öffnet.
+- **Platzhalter jetzt:** zwei Holzpfosten mit einem Brett.
+- **Liefern:** das Sielhaus gehört ins Gartenmodell. Das bewegliche Sieltor kommt einzeln als `assets/models/sluice_gate.glb`, Ursprung an der Unterkante, damit das Spiel es beim Öffnen hochziehen kann.
+
+### 35. Kartenillustration und Vorschaubilder der Küste
+
+- **Wofür:** die dritte Seite der Gartenauswahl.
+- **Platzhalter jetzt:** eine sandfarbene Fläche und schlichte Scheiben als Medaillons.
+- **Liefern:** `assets/ui/map_kueste.png`, 1944 × 800 px, mit den fünf Stationen an denselben Stellen wie auf Dorf- und Almkarte (vom Strand über Salzwiese, Deich und Koog zur Hallig), dazu `garden11.png` bis `garden15.png`, je 520 × 200 px.
+
+### 36. Krabbenkutter
+
+- **Wofür:** das Abschlussbild nach der Hallig, wie der Almabtrieb nach der Gipfelalm.
+- **Platzhalter jetzt:** das Picknick.
+- **Liefern:** `assets/models/kutter.glb` als animierte Szene wie `almabtrieb.glb`: Der Kutter legt an der Warft ab und fährt mit Möwen im Gefolge hinaus. Dazu ein `Kai`-Marker in `hallig.glb`, an dem die Szene steht.
+
+### 37. Klang der Küste
+
+- **Wofür:** Musik und Geräusche der Küste.
+- **Platzhalter jetzt:** die Gartenmusik des Dorfs, Bachrauschen in den Prielen, das Rollen des Heuballens für das Siel, Möwen sind stumm.
+- **Liefern:** `music_kueste.wav` (nahtlos, ruhig, Akkordeon und Gitarre, ein Hauch Shanty), `waves.wav` (Brandung als Schleife), `gulls.wav` (kurzes Kreischen beim Auffliegen), `tide.wav` (Gluckern der auflaufenden Flut) und `sluice.wav` (Knarren des Sieltors mit ablaufendem Wasser).
 
 ## Erledigt
 

@@ -1,0 +1,361 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy kueste_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "hallig",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        20,
+        1.0,
+        12
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -17,
+        0.0,
+        -2
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -15,
+        0.0,
+        3
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Gezeiten.003",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "extras": {
+        "takt": 16.0,
+        "flut": 7.0
+      }
+    },
+    {
+      "name": "Block.004",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        2.5,
+        1.0,
+        2.0
+      ]
+    },
+    {
+      "name": "Priel.005",
+      "translation": [
+        -8.3,
+        0.0,
+        -6
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        6.3
+      ]
+    },
+    {
+      "name": "Priel.006",
+      "translation": [
+        -7.7,
+        0.0,
+        6
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        6.3
+      ]
+    },
+    {
+      "name": "Priel.007",
+      "translation": [
+        11,
+        0.0,
+        7.5
+      ],
+      "scale": [
+        9.2,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Koog.008",
+      "translation": [
+        12,
+        0.0,
+        -6
+      ],
+      "scale": [
+        6,
+        1.0,
+        4.5
+      ]
+    },
+    {
+      "name": "Siel.009",
+      "translation": [
+        2,
+        0.0,
+        -10
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    },
+    {
+      "name": "Moewe.010",
+      "translation": [
+        -14,
+        0.0,
+        -6
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ],
+      "extras": {
+        "besetzt": true
+      }
+    },
+    {
+      "name": "Moewe.011",
+      "translation": [
+        -2,
+        0.0,
+        6
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ],
+      "extras": {
+        "besetzt": true
+      }
+    },
+    {
+      "name": "Moewe.012",
+      "translation": [
+        12,
+        0.0,
+        10.3
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ],
+      "extras": {
+        "besetzt": true
+      }
+    },
+    {
+      "name": "Moewe.013",
+      "translation": [
+        8,
+        0.0,
+        3
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "name": "Moewe.014",
+      "translation": [
+        -3,
+        0.0,
+        -7
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "name": "Moewe.015",
+      "translation": [
+        -15,
+        0.0,
+        8
+      ],
+      "scale": [
+        1.6,
+        1.0,
+        1.6
+      ]
+    },
+    {
+      "name": "Seetang.016",
+      "translation": [
+        -12,
+        0.0,
+        1
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "reichweite": 1.45,
+        "kauzeit": 1.0
+      }
+    },
+    {
+      "name": "Seetang.017",
+      "translation": [
+        6,
+        0.0,
+        10
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "reichweite": 1.45,
+        "kauzeit": 1.0
+      }
+    },
+    {
+      "name": "Seetang.018",
+      "translation": [
+        13,
+        0.0,
+        -4
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "reichweite": 1.45,
+        "kauzeit": 1.0
+      }
+    },
+    {
+      "name": "Blumen.019",
+      "translation": [
+        -17,
+        0.0,
+        -9.5
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "name": "Blumen.020",
+      "translation": [
+        17,
+        0.0,
+        10.3
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Picknick.021",
+      "translation": [
+        -4,
+        0.0,
+        9
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}
