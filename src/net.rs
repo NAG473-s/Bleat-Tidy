@@ -10,7 +10,7 @@ use crate::{
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 6;
+pub const VERSION: u8 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -96,6 +96,8 @@ pub struct Snapshot {
     pub time: f32,
     pub animals: [Animal; 2],
     cells: Vec<CellPose>,
+    /// Which cells lie under snow.
+    pub snow: Vec<bool>,
     pub weeds: Vec<f32>,
     pub cows: Vec<CowPose>,
     pub bales: Vec<Vec2>,
@@ -124,6 +126,7 @@ impl Snapshot {
                     heading: c.cut_heading,
                 })
                 .collect(),
+            snow: garden.cells.iter().map(|c| c.snow).collect(),
             weeds: garden.weeds.clone(),
             cows: garden
                 .cows
@@ -192,6 +195,15 @@ impl Snapshot {
             }
             cell.bites = pose.bites;
             cell.cut_heading = pose.heading;
+        }
+        if self.snow.len() == garden.cells.len() {
+            for (cell, &snow) in garden.cells.iter_mut().zip(&self.snow) {
+                if cell.snow && !snow {
+                    harvest.snow = Some(cell.pos);
+                }
+                harvest.snowfall |= snow && !cell.snow;
+                cell.snow = snow;
+            }
         }
         let eaten = |flower: bool| {
             let cells = garden.cells.iter();
@@ -274,6 +286,11 @@ impl ToGuest {
                     let high = pair.get(1).map_or(0, |c| c.pack() << 4);
                     w.push(pair[0].pack() | high);
                 }
+                // The snow cover: one bit per cell.
+                for chunk in s.snow.chunks(8) {
+                    let bits = chunk.iter().rev().fold(0, |bits, &b| bits << 1 | b as u8);
+                    w.push(bits);
+                }
                 w.push(s.weeds.len() as u8);
                 for v in &s.weeds {
                     w.extend(v.to_le_bytes());
@@ -336,6 +353,10 @@ impl ToGuest {
                 let cells = (0..count)
                     .map(|i| CellPose::unpack(packed[i / 2] >> ((i % 2) * 4) & 15))
                     .collect::<Option<_>>()?;
+                let covered = r.take(count.div_ceil(8))?;
+                let snow = (0..count)
+                    .map(|i| covered[i / 8] >> (i % 8) & 1 == 1)
+                    .collect();
                 let weeds = (0..r.u8()?).map(|_| r.f32()).collect::<Option<_>>()?;
                 let cows = (0..r.u8()?)
                     .map(|_| {
@@ -371,6 +392,7 @@ impl ToGuest {
                     time,
                     animals,
                     cells,
+                    snow,
                     weeds,
                     cows,
                     bales,
@@ -615,6 +637,30 @@ mod tests {
         assert!(guest.drained);
         assert_eq!(guest.gulls, host.gulls);
         assert_eq!(harvest.gulls, Some(host.gulls[0].from));
+    }
+
+    #[test]
+    fn the_snow_cover_reaches_the_guest() {
+        let winter = crate::level::levels()
+            .iter()
+            .position(|l| !l.snow.is_empty())
+            .expect("the winter has snow");
+        let mut host = Garden::new(winter);
+        let mut guest = Garden::new(winter);
+        let scraped = host.cells.iter().position(|c| c.snow).unwrap();
+        host.cells[scraped].snow = false;
+        let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(&host, 1))).encode();
+        let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
+            panic!("snapshot lost on the way");
+        };
+        let harvest = snapshot.apply(&mut guest);
+        assert_eq!(harvest.snow, Some(host.cells[scraped].pos));
+        assert!(!harvest.snowfall);
+        assert_eq!(guest.snow_left(), host.snow_left());
+        // It snows on the host: the guest sees the cover close again.
+        host.cells[scraped].snow = true;
+        assert!(Snapshot::capture(&host, 2).apply(&mut guest).snowfall);
+        assert!(guest.cells[scraped].snow);
     }
 
     #[test]

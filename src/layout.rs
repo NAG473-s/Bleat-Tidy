@@ -40,6 +40,10 @@
 //! | `Siel`      | sluice: drains the koogs     |                                |                                |
 //! | `Kai`       | shrimp trawler at the finish | centre at the wharf           |                                |
 //! | `Koog`      | flooded until the sluice opens | half width and depth (cube)  |                                |
+//! | `Schnee`    | snow lies here at the start  | half width and depth (cube)    |                                |
+//! | `Eis`       | ice, the sheep slides on it  | half width and depth (cube)    |                                |
+//! | `Schneefall` | snowfall, once a garden     |                                | `takt` (s)                     |
+//! | `Schneekugel` | snowball, like `Heuballen` | radius                         |                                |
 //!
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points, the
 //! cows, the wind and the visual water patches.
@@ -82,6 +86,9 @@ pub struct Layout {
     pub gulls: Vec<GullSpot>,
     pub sluice: Option<Vec2>,
     pub koogs: Vec<Rect>,
+    pub snow: Vec<Rect>,
+    pub ice: Vec<Rect>,
+    pub snowfall: Option<f32>,
 }
 
 impl Default for Layout {
@@ -112,6 +119,9 @@ impl Default for Layout {
             gulls: Vec::new(),
             sluice: None,
             koogs: Vec::new(),
+            snow: Vec::new(),
+            ice: Vec::new(),
+            snowfall: None,
         }
     }
 }
@@ -284,6 +294,9 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
             }),
             "siel" => layout.sluice = Some(pos),
             "koog" => layout.koogs.push(rect),
+            "schnee" => layout.snow.push(rect),
+            "eis" => layout.ice.push(rect),
+            "schneefall" => layout.snowfall = Some(property(extras, "takt", 25.).max(4.)),
             "bach" => layout.walls.push(Wall {
                 body: rect,
                 gap: None,
@@ -322,7 +335,7 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                 reach: property(extras, "reichweite", r + THISTLE_MARGIN),
                 chew: property(extras, "kauzeit", THISTLE_CHEW),
             }),
-            "heuballen" => layout.bales.push(circle),
+            "heuballen" | "schneekugel" => layout.bales.push(circle),
             "wind" => {
                 layout.wind = Some(Wind {
                     dir: facing,
@@ -379,6 +392,8 @@ impl Layout {
         self.bales.reverse();
         self.gulls.reverse();
         self.koogs.reverse();
+        self.snow.reverse();
+        self.ice.reverse();
     }
 }
 
@@ -492,6 +507,20 @@ pub fn to_gltf(layout: &Layout) -> String {
     for k in &layout.koogs {
         add("Koog", k.pos, k.half, json!({}), None);
     }
+    for (kind, list) in [("Schnee", &layout.snow), ("Eis", &layout.ice)] {
+        for r in list {
+            add(kind, r.pos, r.half, json!({}), None);
+        }
+    }
+    if let Some(period) = layout.snowfall {
+        add(
+            "Schneefall",
+            Vec2::ZERO,
+            Vec2::ONE,
+            json!({ "takt": n(period) }),
+            None,
+        );
+    }
     for (kind, spot) in [
         ("Glocke", layout.bell),
         ("Stall", layout.stall),
@@ -589,6 +618,15 @@ mod tests {
                 pos: Vec2::new(6., 2.),
                 half: Vec2::new(2., 1.5),
             }],
+            snow: vec![Rect {
+                pos: Vec2::new(-6., -3.),
+                half: Vec2::new(3., 2.),
+            }],
+            ice: vec![Rect {
+                pos: Vec2::new(-6., 3.),
+                half: Vec2::new(2., 1.),
+            }],
+            snowfall: Some(24.),
             trees: vec![Circle {
                 pos: Vec2::new(-8.57, -4.63),
                 r: 0.69,
@@ -761,6 +799,21 @@ mod tests {
         assert!(layout.cows[1].round[4].distance(Vec2::new(8.05, 5.55)) < 1e-3);
         // The cow at the trough looks along +x.
         assert!(layout.cows[2].facing.distance(Vec2::X) < 1e-3);
+    }
+
+    #[test]
+    fn reads_snow_ice_snowfall_and_snowballs() {
+        let read = |name: &str| {
+            parse(&std::fs::read(format!("assets/gardens/{name}.gltf")).unwrap()).unwrap()
+        };
+        assert_eq!(read("winterweide").snow.len(), 1);
+        assert_eq!(read("dorfteich").ice.len(), 1);
+        assert_eq!(read("tannenhof").snowfall, Some(24.));
+        let slope = read("rodelhang");
+        assert_eq!(
+            (slope.bales.len(), slope.ice.len(), slope.snow.len()),
+            (2, 1, 2)
+        );
     }
 
     #[test]

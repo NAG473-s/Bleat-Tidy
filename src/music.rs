@@ -117,6 +117,8 @@ pub fn follow_settings(
         (true, World::Village) => Music::Garden,
         (true, World::Alm) => Music::Alm,
         (true, World::Kueste) => Music::Coast,
+        // Until the winter has its own tune (zeichnen.md), the village one plays there.
+        (true, World::Winter) => Music::Garden,
     };
     // The sound switch mutes at once; everything else fades.
     let mix = if garden.sound {

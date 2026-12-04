@@ -62,6 +62,7 @@ fn illustration(world: World) -> (Option<&'static str>, Color) {
         World::Village => ("ui/map.png", Color::srgb(0.71, 0.80, 0.55)),
         World::Alm => ("ui/map_alm.png", Color::srgb(0.68, 0.80, 0.70)),
         World::Kueste => ("ui/map_kueste.png", Color::srgb(0.86, 0.82, 0.68)),
+        World::Winter => ("ui/map_winter.png", Color::srgb(0.88, 0.91, 0.93)),
     };
     (delivered(path).then_some(path), ground)
 }
@@ -606,8 +607,11 @@ mod tests {
         let all: Vec<usize> = World::ALL.iter().flat_map(|w| w.gardens()).collect();
         assert_eq!(all, (0..levels().len()).collect::<Vec<_>>());
         for world in World::ALL {
-            assert!(illustration(world).0.is_some());
-            assert!(world.gardens().iter().all(|&i| preview(i).is_some()));
+            // The winter's pictures are still on order (zeichnen.md).
+            if world != World::Winter {
+                assert!(illustration(world).0.is_some());
+                assert!(world.gardens().iter().all(|&i| preview(i).is_some()));
+            }
             let count = world.gardens().len();
             assert!((1..=SPOTS.len()).contains(&count), "{world:?}: {count}");
             assert!(world.gardens().iter().all(|&i| World::of(i) == world));
@@ -615,6 +619,7 @@ mod tests {
         assert_eq!(World::Village.beside(false), World::Village);
         assert_eq!(World::Village.beside(true), World::Alm);
         assert_eq!(World::Alm.beside(true), World::Kueste);
-        assert_eq!(World::Kueste.beside(true), World::Kueste);
+        assert_eq!(World::Kueste.beside(true), World::Winter);
+        assert_eq!(World::Winter.beside(true), World::Winter);
     }
 }

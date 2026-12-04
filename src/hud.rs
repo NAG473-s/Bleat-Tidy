@@ -696,7 +696,13 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
                 [false, false, false, true] => "Seetang",
                 _ => "Unkraut",
             };
-            format!("{name}  {} / {}", g.cleared(), level.weeds.len())
+            if level.weeds.is_empty() && snowy(level) {
+                // The winter has no weeds: this place tells how much still lies under snow.
+                let covered = (g.snow_left() * 100).div_ceil(g.lawn.max(1));
+                format!("Schnee  {covered} %")
+            } else {
+                format!("{name}  {} / {}", g.cleared(), level.weeds.len())
+            }
         }
         Label::Flowers => format!("Blumen  {} / {flowers}", flowers - g.flowers_eaten),
         Label::Time => format!("Zeit  {} / {}", clock(g.time), clock(level.par)),
@@ -725,7 +731,10 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
                 return format!("Geschafft! Enter beendet, {CLEAN_PERCENT} % geben einen Stern.");
             }
             // Weeds to eat, cows to keep off the flowers, bales to roll.
-            let goat_busy = !g.weeds_cleared() || !level.cows.is_empty() || !level.bales.is_empty();
+            let goat_busy = !g.weeds_cleared()
+                || !level.cows.is_empty()
+                || !level.bales.is_empty()
+                || g.snow_left() > 0;
             if g.coop {
                 level.sheep_tip
             } else if g.active == Kind::Goat && goat_busy {
@@ -808,6 +817,11 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
     }
 }
 
+/// A winter garden: snow lies on it or falls.
+fn snowy(level: &crate::level::Level) -> bool {
+    !level.snow.is_empty() || level.snowfall.is_some()
+}
+
 /// The pause dialog opens at once, the finish dialog after the animals have cheered.
 fn dialog_open(g: &Garden, screen: &State<Screen>, celebration: &Celebration) -> bool {
     let delay = if g.level().quay.is_some() {
@@ -883,7 +897,7 @@ pub fn refresh(
             Show::Paused => g.paused && !g.finished,
             Show::Finished => g.finished,
             Show::GoalReached => g.goal_reached() && !g.finished && !g.paused,
-            Show::Weeds => !level.weeds.is_empty(),
+            Show::Weeds => !level.weeds.is_empty() || snowy(level),
             Show::Flowers => !level.flowers.is_empty(),
             Show::Online => online.available,
             Show::Mode => online.mode == Mode::Offline,

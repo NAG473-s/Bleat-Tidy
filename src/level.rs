@@ -154,16 +154,18 @@ pub enum World {
     Village,
     Alm,
     Kueste,
+    Winter,
 }
 
 impl World {
-    pub const ALL: [World; 3] = [World::Village, World::Alm, World::Kueste];
+    pub const ALL: [World; 4] = [World::Village, World::Alm, World::Kueste, World::Winter];
 
     pub fn name(self) -> &'static str {
         match self {
             World::Village => "Dorf",
             World::Alm => "Alm",
             World::Kueste => "Küste",
+            World::Winter => "Winter",
         }
     }
 
@@ -207,7 +209,7 @@ struct Info {
     goat_tip: &'static str,
 }
 
-const GARDENS: [Info; 15] = [
+const GARDENS: [Info; 20] = [
     Info {
         name: "Die Obstwiese",
         world: World::Village,
@@ -281,7 +283,7 @@ const GARDENS: [Info; 15] = [
         look: Look::Model("models/kuhweg.glb#Mesh0/Primitive0"),
         markers: "models/kuhweg.glb",
         goal: 80,
-        par: 120.,
+        par: 125.,
         sheep_tip: "Kühe schieben dich weg. Mäh, wo sie gerade nicht sind.",
         goat_tip: "Scheuch die Kühe von den Enzianbeeten weg.",
     },
@@ -314,7 +316,7 @@ const GARDENS: [Info; 15] = [
         look: Look::Model("models/gipfelalm.glb#Mesh0/Primitive0"),
         markers: "models/gipfelalm.glb",
         goal: 80,
-        par: 220.,
+        par: 260.,
         sheep_tip: "Mäh, wo die Kühe nicht sind, bis die Glocke läutet.",
         goat_tip: "Mach den Weg zum Stall frei und läute die Glocke.",
     },
@@ -373,6 +375,62 @@ const GARDENS: [Info; 15] = [
         sheep_tip: "Quer die Priele bei Ebbe und mäh, wo keine Möwen sitzen.",
         goat_tip: "Öffne das Siel, friss den Seetang, scheuch die Möwen.",
     },
+    // The winter plays from marker files and plain shapes until its models arrive (zeichnen.md).
+    Info {
+        name: "Die Winterweide",
+        world: World::Winter,
+        about: "Schnee, den die Ziege wegscharrt",
+        look: Look::Shapes,
+        markers: "gardens/winterweide.gltf",
+        goal: 80,
+        par: 155.,
+        sheep_tip: "Unter dem Schnee kommst du nicht ans Gras. Folge der Ziege.",
+        goat_tip: "Scharr den Schnee weg, wo das Schaf mähen soll.",
+    },
+    Info {
+        name: "Der Dorfteich",
+        world: World::Winter,
+        about: "Eis, auf dem das Schaf rutscht",
+        look: Look::Shapes,
+        markers: "gardens/dorfteich.gltf",
+        goal: 80,
+        par: 175.,
+        sheep_tip: "Auf dem Eis rutschst du geradeaus bis ans Ufer. Pass auf, wo du landest.",
+        goat_tip: "Du rutschst nicht. Scharr den Schnee rund um den Teich weg.",
+    },
+    Info {
+        name: "Der Tannenhof",
+        world: World::Winter,
+        about: "Schneefall deckt alles Ungemähte wieder zu",
+        look: Look::Shapes,
+        markers: "gardens/tannenhof.gltf",
+        goal: 80,
+        par: 220.,
+        sheep_tip: "Mäh schnell, was frei ist. Bald schneit es wieder.",
+        goat_tip: "Scharr nur so viel frei, wie das Schaf schafft. Unter den Tannen bleibt es frei.",
+    },
+    Info {
+        name: "Der Rodelhang",
+        world: World::Winter,
+        about: "Schneekugeln in den Durchgängen",
+        look: Look::Shapes,
+        markers: "gardens/rodelhang.gltf",
+        goal: 80,
+        par: 200.,
+        sheep_tip: "Auf der Eisbahn rutschst du durch. Nimm sie quer.",
+        goat_tip: "Roll die Schneekugeln aus den Durchgängen und scharr dahinter frei.",
+    },
+    Info {
+        name: "Der Winterhof",
+        world: World::Winter,
+        about: "Schnee, Eis, Schneekugel und Schneefall zusammen",
+        look: Look::Shapes,
+        markers: "gardens/winterhof.gltf",
+        goal: 80,
+        par: 280.,
+        sheep_tip: "Mäh hinter der Ziege her und meide das Eis.",
+        goat_tip: "Roll die Schneekugel weg und scharr frei, bevor es wieder schneit.",
+    },
 ];
 
 pub struct Level {
@@ -425,6 +483,12 @@ pub struct Level {
     /// The sluice the goat opens to drain the flooded `koogs`.
     pub sluice: Option<Vec2>,
     pub koogs: Vec<Rect>,
+    /// Where snow lies at the start. The goat scrapes it away before the sheep can mow.
+    pub snow: Vec<Rect>,
+    /// Ice without grass: the sheep slides straight across it.
+    pub ice: Vec<Rect>,
+    /// Seconds between snowfalls that cover everything unmown again.
+    pub snowfall: Option<f32>,
 }
 
 impl Level {
@@ -463,6 +527,9 @@ impl Level {
             gulls: layout.gulls,
             sluice: layout.sluice,
             koogs: layout.koogs,
+            snow: layout.snow,
+            ice: layout.ice,
+            snowfall: layout.snowfall,
         }
     }
 }

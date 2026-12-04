@@ -6,7 +6,51 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Die Aufträge 1 bis 37 sind geliefert. Alle fünfzehn Gärten sind spielbar. Auf der Gipfelalm endet das Mähen mit dem Almabtrieb, auf der Hallig mit der Abfahrt des Krabbenkutters. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md)
+Die Aufträge 1 bis 37 sind geliefert. Alle zwanzig Gärten sind spielbar: Dorf, Alm und Küste mit ihren Modellen, der Winter (Welt 4) vorerst als Platzhalter aus einfachen Formen. Auf der Gipfelalm endet das Mähen mit dem Almabtrieb, auf der Hallig mit der Abfahrt des Krabbenkutters. Offen ist der Winter mit den Aufträgen 38 bis 44. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md) · [Weltplanung Winter](planung-winter.md)
+
+### 38. Gartenmodelle des Winters
+
+- **Wofür:** die fünf Wintergärten 16 bis 20 (Welt 4, siehe [planung-winter.md](planung-winter.md)).
+- **Platzhalter jetzt:** Wiese, Zaun und Hindernisse aus einfachen Formen. Die Marker liegen als Vorlagen in `assets/gardens/winterweide.gltf`, `dorfteich.gltf`, `tannenhof.gltf`, `rodelhang.gltf` und `winterhof.gltf`, erzeugt von [art/winter_markers.py](art/winter_markers.py).
+- **Liefern:** `assets/models/winterweide.glb` (28 × 16 m), `dorfteich.glb` (30 × 18 m), `tannenhof.glb` (32 × 18 m), `rodelhang.glb` (34 × 20 m) und `winterhof.glb` (40 × 24 m), jeweils mit allen Markern der Vorlage. Neue Marker: `Schnee` (Quader), `Eis` (Quader), `Schneefall` (`takt`) und `Schneekugel` (Radius, verhält sich wie `Heuballen`).
+- **Inhalt:** verschneites Dorf am Jahresende. Futterraufe (16), zugefrorener Dorfteich mit Steinen im Eis und Schilf am Ufer (17), Tannen mit schneefreiem Boden darunter (18), Schneemauern und eine Rodelbahn aus Eis (19), Hof mit Stall, Zaun und Teich (20). Das Modell zeigt den Boden **ohne** Schneedecke, also Wintergras und gefrorene Erde. Den Schnee legt das Spiel Zelle für Zelle darüber und nimmt ihn beim Scharren weg. Das Eis gehört ins Modell.
+- **Einbau:** In [src/level.rs](src/level.rs) bei den Gärten 16 bis 20 `Look::Model` und den neuen Pfad eintragen.
+
+### 39. Schneedecke
+
+- **Wofür:** den Schnee über einer Rasenzelle und die Schneekugeln.
+- **Platzhalter jetzt:** eine flache weiße Kachel je Zelle und eine weiße Kugel.
+- **Liefern:** `assets/models/snow_cap.glb`, eine weiche Schneehaube von 0,87 × 0,87 m und etwa 18 cm Höhe mit unregelmäßigem Rand, damit benachbarte Hauben zu einer Decke verschmelzen, gern in zwei oder drei Varianten als `Mesh0` bis `Mesh2`. Dazu `assets/models/snowball.glb`, eine Kugel mit 1,1 m Durchmesser, Ursprung in der Mitte, mit Rollspuren und ein paar Grashalmen darin.
+
+### 40. Winterpflanzen
+
+- **Wofür:** Gras und Blumen des Winters.
+- **Platzhalter jetzt:** Dorfgras und Dorfblumen.
+- **Liefern:** `winter_grass.glb` und `winter_grass_tall.glb` (fahles, bereiftes Gras wie die Almgräser aufgebaut), dazu drei Blumen als `christmas_rose.glb` (Christrose), `snowdrop.glb` (Schneeglöckchen) und `winter_heath.glb` (Schneeheide), Maße wie die Dorfblumen.
+
+### 41. Winterkulisse
+
+- **Wofür:** den Blick über den Zaun: verschneite Dächer, Kirchturm, kahle Obstbäume, Rauch aus den Schornsteinen.
+- **Platzhalter jetzt:** die Leinen-Tischplatte der Dorfgärten unter einem hellen Winterhimmel.
+- **Liefern:** `assets/models/winter_kulisse.glb`, ein Ring wie die Berg- und Küstenkulisse, der die größte Weide (40 × 24 m) freilässt, dazu die Himmelsfarbe als `sky_srgb`.
+
+### 42. Kartenillustration und Vorschaubilder des Winters
+
+- **Wofür:** die vierte Seite der Gartenauswahl.
+- **Platzhalter jetzt:** eine helle Fläche und schlichte Scheiben als Medaillons.
+- **Liefern:** `assets/ui/map_winter.png`, 1944 × 800 px, mit den fünf Stationen an denselben Stellen wie auf den anderen Karten (von der Winterweide über Teich, Tannenhof und Rodelhang zum Winterhof), dazu `garden16.png` bis `garden20.png`, je 520 × 200 px.
+
+### 43. Winterfest
+
+- **Wofür:** das Abschlussbild nach dem Winterhof und damit des ganzen Spiels.
+- **Platzhalter jetzt:** das Picknick.
+- **Liefern:** `assets/models/winterfest.glb` als animierte Szene wie `almabtrieb.glb` und `kutter.glb`: Laternen gehen an, die Dorfleute und alle Tiere aus den vier Welten kommen am geschmückten Stall zusammen. Dazu ein `Fest`-Marker in `winterhof.glb`, an dem die Szene steht.
+
+### 44. Klang des Winters
+
+- **Wofür:** Musik und Geräusche des Winters.
+- **Platzhalter jetzt:** die Gartenmusik des Dorfs. Scharren, Rutschen und Schneefall sind stumm, die Schneekugel rollt mit dem Geräusch des Heuballens.
+- **Liefern:** `music_winter.wav` (nahtlos, ruhig, Glockenspiel und gezupfte Saiten, die Gartenweise in Moll und langsamer), `snow_scrape.wav` (kurzes Scharren der Ziege), `ice_slide.wav` (Rutschen, als kurze Schleife), `snowfall.wav` (leises Rieseln mit einem Windstoß, zwei Sekunden) und `snowball.wav` (dumpfes Knirschen beim Rollen).
 
 ## Erledigt
 

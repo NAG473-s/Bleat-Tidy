@@ -63,6 +63,14 @@ const GUST_WARNING: f32 = 1.;
 const LEE: f32 = 2.5;
 /// The goat stands firmer in the wind than the sheep.
 const GOAT_GRIP: f32 = 0.6;
+/// The goat scrapes the snow away this far around it.
+const SCRAPE: f32 = 0.8;
+/// How fast the sheep slides over ice.
+const SLIDE_SPEED: f32 = 5.2;
+/// The first flakes fall this long before the snow covers the grass again.
+const SNOW_WARNING: f32 = 2.;
+/// This close to a fir, no snow reaches the ground.
+const FIR_SHELTER: f32 = 2.;
 /// Gulls take off when the goat comes this close to the rim of their spot.
 const GULL_FRIGHT: f32 = 1.;
 /// How fast gulls fly to their next spot, and how long a flight lasts at least.
@@ -182,6 +190,10 @@ pub struct Cell {
     pub bites: u8,
     /// Direction of the last bite in eighths of a turn, starting at +Z.
     pub cut_heading: u8,
+    /// Under snow: the sheep can't get at it until the goat has scraped it free.
+    pub snow: bool,
+    /// In a snow area of the level: a snowfall covers it again.
+    drift: bool,
     rest: f32,
 }
 
@@ -192,6 +204,8 @@ impl Cell {
             kind,
             bites: if kind == CellKind::Tall { 2 } else { 1 },
             cut_heading: 0,
+            snow: false,
+            drift: false,
             rest: 0.,
         }
     }
@@ -275,6 +289,8 @@ pub struct Garden {
     /// The sluice is open: the koogs are dry.
     pub drained: bool,
     pub gulls: Vec<Flock>,
+    /// The way the sheep is sliding over ice, until it is off the ice or bumps into something.
+    slide: Option<Vec2>,
     /// A cow that couldn't go home moos at the next step.
     pending_moo: Option<Vec2>,
     pub lane: Option<Vec2>,
@@ -297,6 +313,10 @@ pub struct Harvest {
     pub moo: Option<Vec2>,
     /// A flock of gulls that just took off.
     pub gulls: Option<Vec2>,
+    /// Snow the goat just scraped away.
+    pub snow: Option<Vec2>,
+    /// It just snowed on everything unmown.
+    pub snowfall: bool,
     pub won: bool,
 }
 
@@ -320,7 +340,8 @@ impl Garden {
                     || def.trees.iter().any(|c| c.contains(p))
                     || def.blocks.iter().any(|r| r.contains(p))
                     || def.beds.iter().any(|c| c.contains(p))
-                    || def.bare.iter().any(|r| r.contains(p));
+                    || def.bare.iter().any(|r| r.contains(p))
+                    || def.ice.iter().any(|r| r.contains(p));
                 if blocked {
                     continue;
                 }
@@ -331,7 +352,11 @@ impl Garden {
                 } else {
                     CellKind::Grass
                 };
-                cells.push(Cell::new(p, kind));
+                let mut cell = Cell::new(p, kind);
+                // Flowerbeds stand clear of the snow.
+                cell.drift = kind != CellKind::Flower && def.snow.iter().any(|r| r.contains(p));
+                cell.snow = cell.drift;
+                cells.push(cell);
             }
         }
         let lawn = cells.iter().filter(|c| c.kind != CellKind::Flower).count();
@@ -362,9 +387,13 @@ impl Garden {
                 })
                 .collect(),
             pending_moo: None,
+            slide: None,
             lane: None,
             time: 0.,
         };
+        for i in 0..garden.bales.len() {
+            garden.pack_snow(i);
+        }
         // A waypoint where no cow fits (inside a hut, at the fence) is left out.
         for i in 0..garden.cows.len() {
             let round = &garden.cows[i].round;
@@ -532,6 +561,18 @@ impl Garden {
         if self.bale_fits(i, to) {
             self.bales[i] = to;
             self.pushes += 1;
+            self.pack_snow(i);
+        }
+    }
+
+    /// A bale or snowball takes the snow under it along: nobody could scrape there.
+    fn pack_snow(&mut self, i: usize) {
+        let reach = self.level().bales[i].r + BALE_MARGIN + 0.15;
+        let at = self.bales[i];
+        for cell in &mut self.cells {
+            if cell.pos.distance(at) < reach {
+                cell.snow = false;
+            }
         }
     }
 
@@ -614,6 +655,50 @@ impl Garden {
                 .iter()
                 .zip(&level.bales)
                 .all(|(b, spot)| b.distance(p) >= spot.r + BODY)
+    }
+
+    /// Lawn cells still under snow.
+    pub fn snow_left(&self) -> usize {
+        self.cells.iter().filter(|c| c.snow).count()
+    }
+
+    pub fn on_ice(&self, p: Vec2) -> bool {
+        self.level().ice.iter().any(|r| r.contains(p))
+    }
+
+    /// The first flakes are falling: soon everything unmown is under snow again.
+    pub fn snow_soon(&self) -> bool {
+        self.level()
+            .snowfall
+            .is_some_and(|period| self.time.rem_euclid(period) >= period - SNOW_WARNING)
+    }
+
+    /// Where the goat walks it scrapes the snow away. At the end of every snowfall period the
+    /// unmown lawn of the snow areas is covered again, except under the firs.
+    fn snow(&mut self, dt: f32, harvest: &mut Harvest) {
+        let level = self.level();
+        if let Some(period) = level.snowfall
+            && self.time.rem_euclid(period) < (self.time - dt).rem_euclid(period)
+        {
+            for cell in &mut self.cells {
+                let sheltered =
+                    (level.trees.iter()).any(|t| t.pos.distance(cell.pos) < FIR_SHELTER);
+                if cell.drift && !cell.cut() && !sheltered {
+                    cell.snow = true;
+                }
+            }
+            harvest.snowfall = true;
+        }
+        let goat = &self.animals[1];
+        if goat.height() > 0.25 {
+            return;
+        }
+        for cell in &mut self.cells {
+            if cell.snow && cell.pos.distance_squared(goat.pos) < SCRAPE * SCRAPE {
+                cell.snow = false;
+                harvest.snow = Some(cell.pos);
+            }
+        }
     }
 
     /// High water: the creeks are full. It comes at the end of every tide period.
@@ -818,6 +903,8 @@ impl Garden {
         p.x.abs() <= half.x
             && p.y.abs() <= half.y
             && self.roof_distance(p) >= BODY_RADIUS
+            // Routes keep the sheep off the ice, where it can't steer.
+            && !(kind == Kind::Sheep && self.on_ice(p))
             && self.blockers(kind, height, p, false).is_empty()
     }
 
@@ -971,7 +1058,19 @@ impl Garden {
 
     fn walk(&mut self, kind: Kind, dir: Vec2, dt: f32) {
         let mut a = self.animals[kind.index()].clone();
-        let speed = if kind == Kind::Goat { 4.65 } else { 4.05 };
+        let mut speed = if kind == Kind::Goat { 4.65 } else { 4.05 };
+        // On ice the sheep keeps sliding the way it stepped on, whatever it is told.
+        let sliding = kind == Kind::Sheep && self.on_ice(a.pos);
+        let mut dir = dir;
+        if sliding {
+            if self.slide.is_none() && dir.length_squared() > 0.01 {
+                self.slide = Some(dir.normalize());
+            }
+            dir = self.slide.unwrap_or(Vec2::ZERO);
+            speed = SLIDE_SPEED;
+        } else if kind == Kind::Sheep {
+            self.slide = None;
+        }
         a.jump_left = (a.jump_left - dt).max(0.);
         a.nibble = (a.nibble - dt).max(0.);
         let start = a.pos;
@@ -996,6 +1095,10 @@ impl Garden {
         }
         if kind == Kind::Sheep && self.lane.is_some() && distance < delta.length() * 0.45 {
             self.lane = None;
+        }
+        // Bumped into something on the ice: it stands and can push off another way.
+        if sliding && distance < delta.length() * 0.5 {
+            self.slide = None;
         }
         self.animals[kind.index()] = a;
     }
@@ -1192,12 +1295,16 @@ impl Garden {
         self.blow(dt);
         self.shoo_gulls(dt, &mut harvest);
         self.herd(dt, &mut harvest);
+        self.snow(dt, &mut harvest);
 
         let sheep = &mut self.animals[0];
         let muzzle = sheep.pos + sheep.facing * MUZZLE;
         for cell in &mut self.cells {
             cell.rest = (cell.rest - dt).max(0.);
-            if cell.bites == 0 || cell.rest > 0. || cell.pos.distance_squared(muzzle) >= BITE * BITE
+            if cell.bites == 0
+                || cell.snow
+                || cell.rest > 0.
+                || cell.pos.distance_squared(muzzle) >= BITE * BITE
             {
                 continue;
             }
@@ -1337,6 +1444,136 @@ mod tests {
 
     fn garden_named(name: &str) -> Garden {
         Garden::new(levels().iter().position(|l| l.name == name).unwrap())
+    }
+
+    #[test]
+    fn the_goat_scrapes_the_snow_off_before_the_sheep_can_mow() {
+        let mut g = garden_named("Die Winterweide");
+        let i = g.cells.iter().position(|c| c.snow && c.pos.x > 0.).unwrap();
+        let spot = g.cells[i].pos;
+        assert!(g.snow_left() > 100);
+        // The sheep stands right at it and gets nothing.
+        g.animals[0].pos = spot - Vec2::X * MUZZLE;
+        g.animals[0].facing = Vec2::X;
+        run(&mut g, 0.5, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!((g.cut, g.cells[i].bites), (0, 1));
+        // The goat walks up and scrapes it free; now the sheep mows it.
+        g.animals[1].pos = spot + Vec2::new(0.3, 0.5);
+        let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert!(harvest.snow.is_some() && !g.cells[i].snow);
+        run(&mut g, 0.3, Vec2::ZERO, Vec2::ZERO);
+        assert!(g.cells[i].cut());
+        // Flowerbeds have no snow.
+        assert!(
+            g.cells
+                .iter()
+                .all(|c| !(c.snow && c.kind == CellKind::Flower))
+        );
+    }
+
+    #[test]
+    fn a_rolling_snowball_takes_the_snow_along() {
+        let mut g = garden_named("Der Rodelhang");
+        let ball = g.bales[0];
+        g.animals[1].pos = ball - Vec2::new(1.15, 0.);
+        g.animals[1].facing = Vec2::X;
+        g.command(Kind::Goat);
+        g.animals[1].pos += Vec2::X * BALE_STEP;
+        g.command(Kind::Goat);
+        assert!(g.bales[0].distance(ball + Vec2::X * 2. * BALE_STEP) < 1e-4);
+        let under = |c: &&Cell| c.pos.distance(g.bales[0]) < 0.9;
+        assert!(g.cells.iter().filter(under).count() >= 2);
+        assert!(g.cells.iter().filter(under).all(|c| !c.snow));
+        // Right beside it the snow still lies.
+        assert!(
+            g.cells
+                .iter()
+                .any(|c| c.snow && c.pos.distance(g.bales[0]) < 2.5)
+        );
+    }
+
+    #[test]
+    fn the_sheep_slides_straight_across_the_ice() {
+        let mut g = garden_named("Der Dorfteich");
+        let ice = g.level().ice[0];
+        let lane = ice.pos.y + 3.;
+        g.animals[0].pos = Vec2::new(ice.pos.x - ice.half.x + 0.2, lane);
+        // One push east, then it wants to turn: on the ice it can't.
+        g.tick(DT, Vec2::X, Vec2::ZERO);
+        let mut left_ice = false;
+        for _ in 0..(4. / DT) as usize {
+            g.tick(DT, Vec2::Y, Vec2::ZERO);
+            let pos = g.animals[0].pos;
+            if g.on_ice(pos) {
+                assert!(!left_ice && (pos.y - lane).abs() < 0.01, "{pos}");
+            } else {
+                left_ice = true;
+            }
+        }
+        assert!(left_ice && g.animals[0].pos.x > ice.pos.x + ice.half.x);
+        // A stone in the ice stops the slide; then it can push off another way.
+        let stone = g
+            .level()
+            .trees
+            .iter()
+            .find(|t| g.on_ice(t.pos))
+            .copied()
+            .unwrap();
+        g.animals[0].pos = Vec2::new(ice.pos.x - ice.half.x + 0.2, stone.pos.y);
+        run(&mut g, 3., Vec2::X, Vec2::ZERO);
+        assert!(g.animals[0].pos.x < stone.pos.x - stone.r + 0.05);
+        assert!(g.on_ice(g.animals[0].pos));
+        run(&mut g, 0.5, Vec2::Y, Vec2::ZERO);
+        assert!(g.animals[0].pos.y > stone.pos.y + 1.);
+        // The goat is sure-footed: it turns on the ice.
+        g.animals[1].pos = Vec2::new(ice.pos.x, lane);
+        run(&mut g, 0.3, Vec2::ZERO, Vec2::X);
+        run(&mut g, 0.3, Vec2::ZERO, Vec2::NEG_Y);
+        assert!(g.on_ice(g.animals[1].pos) && g.animals[1].pos.y < lane - 1.);
+        // Routes lead the sheep around the ice.
+        let mut g = garden_named("Der Dorfteich");
+        let across = Vec2::new(ice.pos.x + ice.half.x + 2.5, ice.pos.y - 5.);
+        let mut route = g.route_to(Kind::Sheep, across);
+        route.push(g.animals[0].pos);
+        assert_eq!(route.first(), Some(&across));
+        for pair in route.windows(2) {
+            for step in 0..=20 {
+                assert!(!g.on_ice(pair[0].lerp(pair[1], step as f32 / 20.)));
+            }
+        }
+        g.weeds.fill(0.);
+    }
+
+    #[test]
+    fn snowfall_covers_what_is_scraped_but_not_mown() {
+        let mut g = garden_named("Der Tannenhof");
+        let period = g.level().snowfall.unwrap();
+        let fir = g.level().trees[0].pos;
+        let open = |c: &Cell| g.level().trees.iter().all(|t| t.pos.distance(c.pos) > 4.);
+        let scraped = g.cells.iter().position(|c| c.snow && open(c)).unwrap();
+        let mown = g.cells.iter().rposition(|c| c.snow && open(c)).unwrap();
+        let under_fir = (g.cells.iter())
+            .position(|c| c.snow && c.pos.distance(fir) < 1.5)
+            .unwrap();
+        for i in [scraped, mown, under_fir] {
+            g.cells[i].snow = false;
+        }
+        g.cells[mown].bites = 0;
+        g.time = period - 1.;
+        assert!(g.snow_soon());
+        let mut fell = false;
+        for _ in 0..(1.5 / DT) as usize {
+            fell |= g.tick(DT, Vec2::ZERO, Vec2::ZERO).snowfall;
+        }
+        assert!(fell && !g.snow_soon());
+        assert!(
+            g.cells[scraped].snow,
+            "scraped but not mown: snowed in again"
+        );
+        assert!(!g.cells[mown].snow, "mown stays mown");
+        // The strip that was free from the start stays free.
+        assert!(g.cells.iter().any(|c| !c.drift && !c.snow && !c.cut()));
+        assert!(!g.cells[under_fir].snow, "under the fir it stays clear");
     }
 
     #[test]

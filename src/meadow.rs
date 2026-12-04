@@ -38,7 +38,12 @@ pub struct BalePiece {
     /// Turn of the roll axis, and how far it has rolled.
     yaw: f32,
     roll: f32,
+    /// A snowball: a plain ball stands in until its model arrives (zeichnen.md).
+    ball: bool,
 }
+/// The snow over a lawn cell, by the cell's index.
+#[derive(Component)]
+pub struct SnowPiece(usize);
 /// Water that comes and goes: a creek with the tide, or a koog until the sluice opens.
 #[derive(Component)]
 pub struct Water {
@@ -168,6 +173,7 @@ pub struct Clipping {
 #[derive(Clone, Copy)]
 pub enum Chip {
     Grass,
+    Snow,
     Weed(WeedKind),
     Petal,
 }
@@ -180,6 +186,7 @@ pub struct Effects {
     green: Handle<StandardMaterial>,
     purple: Handle<StandardMaterial>,
     pink: Handle<StandardMaterial>,
+    snow: Handle<StandardMaterial>,
     confetti: Vec<Handle<StandardMaterial>>,
 }
 
@@ -227,6 +234,8 @@ pub struct Kit {
     crown: Handle<StandardMaterial>,
     gravel: Handle<StandardMaterial>,
     gnome: Handle<StandardMaterial>,
+    snow: Handle<StandardMaterial>,
+    ice: Handle<StandardMaterial>,
     gulls: [Handle<Mesh>; 2],
     thistle: Handle<Mesh>,
     sprinkler: Handle<Mesh>,
@@ -239,7 +248,8 @@ pub struct Kit {
 impl Kit {
     fn flora(&self, world: World) -> &Flora {
         match world {
-            World::Village => &self.village,
+            // The winter borrows the village plants until its own arrive (zeichnen.md).
+            World::Village | World::Winter => &self.village,
             World::Kueste => &self.coast,
             World::Alm => &self.alm,
         }
@@ -369,6 +379,7 @@ pub fn setup(
         green: materials.add(matte(0xc5d67a)),
         purple: materials.add(matte(0xa77584)),
         pink: materials.add(matte(0xe79bb3)),
+        snow: materials.add(matte(0xf6f8fa)),
         confetti: [0xc26140, 0xf2d26b, 0xe79bb3, 0xfaf5e6, 0x62c5b4, 0xc5d67a]
             .map(|c| materials.add(matte(c)))
             .to_vec(),
@@ -438,6 +449,8 @@ pub fn setup(
         crown: materials.add(matte(0x87ad62)),
         gravel: materials.add(matte(0xd9cfb4)),
         gnome: materials.add(matte(0xc4553a)),
+        snow: materials.add(matte(0xf1f5f8)),
+        ice: materials.add(matte(0xc6e0ed)),
         gulls: std::array::from_fn(|i| assets.load(format!("models/gull.glb#Mesh{i}/Primitive0"))),
         thistle: assets.load("models/thistle.glb#Mesh0/Primitive0"),
         sprinkler: assets.load("models/sprinkler.glb#Mesh0/Primitive0"),
@@ -511,6 +524,7 @@ fn sky(world: World) -> Color {
         World::Village => Color::srgb_u8(180, 191, 160),
         World::Alm => Color::srgb_u8(0xbb, 0xd9, 0xe0),
         World::Kueste => Color::srgb_u8(0xc1, 0xdc, 0xe0),
+        World::Winter => Color::srgb_u8(0xdc, 0xe6, 0xec),
     }
 }
 
@@ -537,7 +551,12 @@ pub fn build_level(
     let level = garden.level();
     commands.insert_resource(ClearColor(sky(level.world)));
     for (backdrop, mut visible) in &mut backdrops {
-        visible.set_if_neq(if backdrop.0 == level.world {
+        // The winter stands on the linen tabletop until its own scenery arrives (zeichnen.md).
+        let world = match level.world {
+            World::Winter => World::Village,
+            world => world,
+        };
+        visible.set_if_neq(if backdrop.0 == world {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -627,15 +646,46 @@ pub fn build_level(
         } else {
             0.
         };
-        commands.spawn((
-            BalePiece {
-                index: i,
-                shown: pos,
-                yaw,
-                roll: 0.,
-            },
-            piece(&kit.bale, &kit.pigment, bale_pose(pos, yaw, 0.)),
-        ));
+        let ball = level.world == World::Winter;
+        let bale = BalePiece {
+            index: i,
+            shown: pos,
+            yaw,
+            roll: 0.,
+            ball,
+        };
+        if ball {
+            commands.spawn((bale, piece(&kit.sphere, &kit.snow, ball_pose(pos, yaw, 0.))));
+        } else {
+            commands.spawn((
+                bale,
+                piece(&kit.bale, &kit.pigment, bale_pose(pos, yaw, 0.)),
+            ));
+        }
+    }
+    // Winter: a white tile over every lawn cell, shown while snow lies on it, and the ice.
+    if !level.snow.is_empty() || level.snowfall.is_some() {
+        for (i, cell) in garden.cells.iter().enumerate() {
+            if cell.kind == CellKind::Flower {
+                continue;
+            }
+            let at = Transform::from_xyz(cell.pos.x, 0.09, cell.pos.y)
+                .with_scale(Vec3::new(0.88, 0.18, 0.88));
+            let seen = if cell.snow {
+                Visibility::Inherited
+            } else {
+                Visibility::Hidden
+            };
+            commands.spawn((
+                SnowPiece(i),
+                NotShadowCaster,
+                seen,
+                piece(&kit.cube, &kit.snow, at),
+            ));
+        }
+    }
+    for &ice in &level.ice {
+        commands.spawn((NotShadowCaster, slab(&kit, &kit.ice, ice, 0.05)));
     }
     for (i, cow) in garden.cows.iter().enumerate() {
         let at = Transform::from_xyz(cow.pos.x, 0.02, cow.pos.y)
@@ -1034,6 +1084,7 @@ pub fn animate(
                 v.set_if_neq(shown(
                     !(under_blanket
                         || submerged(cell.pos)
+                        || cell.snow
                         || cell.kind == CellKind::Flower && cell.cut()),
                 ));
                 if cell.kind != CellKind::Flower {
@@ -1253,6 +1304,55 @@ fn bale_pose(pos: Vec2, yaw: f32, roll: f32) -> Transform {
     Transform::from_translation(axle + turn * Vec3::new(0., -BALE_AXLE, 0.)).with_rotation(turn)
 }
 
+/// A snowball of a bale's size, rolling about its middle.
+fn ball_pose(pos: Vec2, yaw: f32, roll: f32) -> Transform {
+    Transform::from_xyz(pos.x, BALE_AXLE, pos.y)
+        .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(roll))
+        .with_scale(Vec3::splat(BALE_AXLE * 2.))
+}
+
+/// The snow tiles follow the rules: gone where the goat scraped, back after a snowfall.
+pub fn cover_snow(garden: Res<Garden>, mut tiles: Query<(&SnowPiece, &mut Visibility)>) {
+    for (tile, mut visible) in &mut tiles {
+        let snowed = garden.cells.get(tile.0).is_some_and(|c| c.snow);
+        visible.set_if_neq(if snowed {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+}
+
+/// The first flakes before a snowfall: they drift down all over the pasture.
+pub fn snow_flurry(
+    mut commands: Commands,
+    garden: Res<Garden>,
+    art: Res<Effects>,
+    time: Res<Time>,
+    mut count: Local<u32>,
+) {
+    if garden.paused || garden.finished || !garden.snow_soon() {
+        return;
+    }
+    let half = garden.level().half;
+    for _ in 0..(time.delta_secs() * 240.).ceil() as u32 {
+        *count = count.wrapping_add(1);
+        // A cheap scatter that needs no random numbers.
+        let spread = |salt: f32| (*count as f32 * salt).sin() * 43758.547;
+        let (x, z) = (spread(12.9898).fract(), spread(78.233).fract());
+        commands.spawn((
+            Clipping {
+                velocity: Vec3::new(0.35, 2.2, 0.15),
+                life: 1.9,
+            },
+            NotShadowCaster,
+            Mesh3d(art.chip.clone()),
+            MeshMaterial3d(art.snow.clone()),
+            Transform::from_xyz(x * half.x, 6.5, z * half.y).with_scale(Vec3::splat(0.8)),
+        ));
+    }
+}
+
 /// Bales roll to where the rules put them, turning about their axis as they go.
 pub fn roll_bales(
     garden: Res<Garden>,
@@ -1278,7 +1378,11 @@ pub fn roll_bales(
         let forward = Quat::from_rotation_y(bale.yaw) * Vec3::Z;
         bale.roll += Vec2::new(forward.x, forward.z).dot(step) / BALE_AXLE;
         bale.shown += step;
-        *t = bale_pose(bale.shown, bale.yaw, bale.roll);
+        *t = if bale.ball {
+            ball_pose(bale.shown, bale.yaw, bale.roll)
+        } else {
+            bale_pose(bale.shown, bale.yaw, bale.roll)
+        };
     }
 }
 
@@ -1735,6 +1839,7 @@ pub fn spray_jets(
 pub fn scatter(commands: &mut Commands, art: &Effects, p: Vec2, chip: Chip) {
     let (mesh, paint, scale) = match chip {
         Chip::Grass => (&art.blade, &art.green, Vec3::ONE),
+        Chip::Snow => (&art.chip, &art.snow, Vec3::splat(0.9)),
         Chip::Weed(WeedKind::Scrub) => (&art.blade, &art.pine, Vec3::new(0.5, 0.95, 0.7)),
         Chip::Weed(WeedKind::Bramble) => (&art.chip, &art.purple, Vec3::splat(0.7)),
         Chip::Weed(WeedKind::Thistle) => (&art.blade, &art.purple, Vec3::new(0.8, 0.72, 0.6)),

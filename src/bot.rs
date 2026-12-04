@@ -105,7 +105,16 @@ struct Goat {
     rings: u32,
     /// In co-op the goat keeps the gulls off the sheep's grass once its other jobs are done.
     herds: bool,
+    /// Solo in the snow the player takes turns: the goat scrapes a batch free, the sheep mows it.
+    scraping: bool,
+    /// The snowed cell it is heading for, since when, and cells it couldn't get free.
+    snow_cell: Option<usize>,
+    snow_since: f32,
+    snow_skip: Vec<(usize, f32)>,
 }
+
+/// So many scraped cells are a batch worth switching to the sheep for.
+const SNOW_BATCH: usize = 60;
 
 impl Goat {
     fn bale_done(&self, g: &Garden, i: usize) -> bool {
@@ -126,6 +135,31 @@ impl Goat {
             || !g.weeds_cleared()
             || (0..g.bales.len()).any(|i| !self.bale_done(g, i))
             || !self.bell_done(g)
+            || self.scraping
+    }
+
+    /// Whose turn it is in the snow: the goat's while the sheep has nothing it can mow, the
+    /// sheep's once a batch is scraped or the snow is gone.
+    fn take_turns(&mut self, g: &Garden, sheep: &Sheep) {
+        let free = |i: &usize| {
+            let c = &g.cells[*i];
+            c.kind != CellKind::Flower && !c.cut() && !c.snow
+        };
+        let waiting = |i: &usize| sheep.skip.iter().any(|(c, _)| c == i);
+        let (free, to_mow) = (
+            (0..g.cells.len()).filter(free).count(),
+            (0..g.cells.len())
+                .filter(free)
+                .filter(|i| !waiting(i))
+                .count(),
+        );
+        // Without snowfall the goat scrapes everything in one go.
+        let batch = g.level().snowfall.is_some() && free >= SNOW_BATCH;
+        if g.snow_left() == 0 || batch {
+            self.scraping = false;
+        } else if to_mow == 0 {
+            self.scraping = true;
+        }
     }
 }
 
@@ -217,8 +251,35 @@ fn goat_input(g: &Garden, goat: &mut Goat) -> (Vec2, bool) {
         }
         return goat_walk(g, &mut goat.walker, bell);
     }
-    // Shoo the sitting gulls closest to the sheep.
+    // Scrape on from where it stands, drifting towards the sheep: in co-op all the time, solo
+    // while it is the goat's turn.
     let sheep = g.animals[Kind::Sheep.index()].pos;
+    if goat.herds || goat.scraping {
+        // It keeps to one cell until that is free, so its route isn't planned anew every step.
+        goat.snow_skip.retain(|(_, until)| *until > g.time);
+        if let Some(cell) = goat.snow_cell
+            && g.cells[cell].snow
+            && g.time - goat.snow_since > 6.
+        {
+            // It can't get at this one: try it again later.
+            goat.snow_skip.push((cell, g.time + PATCH_SECONDS));
+            goat.snow_cell = None;
+        }
+        if goat.snow_cell.is_none_or(|i| !g.cells[i].snow) {
+            let far = |i: &usize| {
+                let c = g.cells[*i].pos;
+                c.distance(pos) + 0.3 * c.distance(sheep)
+            };
+            goat.snow_cell = (0..g.cells.len())
+                .filter(|&i| g.cells[i].snow && !goat.snow_skip.iter().any(|(c, _)| *c == i))
+                .min_by(|a, b| far(a).total_cmp(&far(b)));
+            goat.snow_since = g.time;
+        }
+        if let Some(cell) = goat.snow_cell {
+            return goat_walk(g, &mut goat.walker, g.cells[cell].pos);
+        }
+    }
+    // Shoo the sitting gulls closest to the sheep.
     let near_sheep = (g.gulls.iter())
         .filter(|f| f.flight <= 0.)
         .map(|f| level.gulls[f.spot].spot.pos)
@@ -288,7 +349,7 @@ fn sheep_input(g: &Garden, s: &mut Sheep) -> Vec2 {
     let done = |i: usize| g.cells[i].cut();
     if s.cell.is_none_or(done) {
         s.cell = (0..g.cells.len())
-            .filter(|&i| g.cells[i].kind != CellKind::Flower && !done(i))
+            .filter(|&i| g.cells[i].kind != CellKind::Flower && !done(i) && !g.cells[i].snow)
             .filter(|i| !s.skip.iter().any(|(c, _)| c == i))
             .min_by(|&a, &b| {
                 g.cells[a]
@@ -344,6 +405,7 @@ pub fn play(level: usize, style: Style) -> Report {
         waited: 0.,
     };
     while g.time < LIMIT && !g.finished {
+        goat.take_turns(&g, &sheep);
         let goat_busy = goat.busy(&g);
         let (goat_step, press) = goat_input(&g, &mut goat);
         if press {

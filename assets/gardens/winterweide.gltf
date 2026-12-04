@@ -1,0 +1,182 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy winter_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "winterweide",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        14,
+        1.0,
+        8
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -12,
+        0.0,
+        -1
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -11.5,
+        0.0,
+        2
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Schnee.003",
+      "translation": [
+        2,
+        0.0,
+        0
+      ],
+      "scale": [
+        11.6,
+        1.0,
+        7.9
+      ]
+    },
+    {
+      "name": "Blumen.004",
+      "translation": [
+        -3,
+        0.0,
+        -5
+      ],
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ]
+    },
+    {
+      "name": "Blumen.005",
+      "translation": [
+        6,
+        0.0,
+        4.5
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "name": "Baum.006",
+      "translation": [
+        -12.6,
+        0.0,
+        -6.6
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Baum.007",
+      "translation": [
+        12.4,
+        0.0,
+        6.6
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Baum.008",
+      "translation": [
+        11.9,
+        0.0,
+        -6.4
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Block.009",
+      "translation": [
+        9,
+        0.0,
+        -1
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        0.5
+      ]
+    },
+    {
+      "name": "Picknick.010",
+      "translation": [
+        -11.5,
+        0.0,
+        5.5
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}

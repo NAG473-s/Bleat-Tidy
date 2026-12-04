@@ -91,9 +91,13 @@ fn main() {
                 meadow::move_water,
                 meadow::animate,
                 (meadow::move_animals, meadow::move_cows),
-                meadow::roll_bales,
-                meadow::start_procession,
-                meadow::fly_gulls,
+                (
+                    meadow::roll_bales,
+                    meadow::start_procession,
+                    meadow::fly_gulls,
+                    meadow::cover_snow,
+                    meadow::snow_flurry,
+                ),
                 meadow::light_leftovers,
                 meadow::follow_camera,
                 (
@@ -518,6 +522,9 @@ fn play(
             *next_rustle = 0.17;
         }
     }
+    if let Some(pos) = harvested.snow {
+        meadow::scatter(&mut commands, &art, pos, meadow::Chip::Snow);
+    }
     if let Some(pos) = harvested.flower {
         meadow::scatter(&mut commands, &art, pos, meadow::Chip::Petal);
     }
@@ -563,6 +570,8 @@ fn step(garden: &mut Garden, order: &mut WalkOrder, manual: [Vec2; 2], dt: f32) 
         harvested.weed = bite.weed.or(harvested.weed);
         harvested.moo = bite.moo.or(harvested.moo);
         harvested.gulls = bite.gulls.or(harvested.gulls);
+        harvested.snow = bite.snow.or(harvested.snow);
+        harvested.snowfall |= bite.snowfall;
         harvested.won |= bite.won;
         if !order.points.is_empty()
             && input[active] != Vec2::ZERO

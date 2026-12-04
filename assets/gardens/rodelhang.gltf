@@ -1,0 +1,280 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy winter_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "rodelhang",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        17,
+        1.0,
+        10
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -14,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -13,
+        0.0,
+        3
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Block.003",
+      "translation": [
+        -4,
+        0.0,
+        -6
+      ],
+      "scale": [
+        0.12,
+        1.0,
+        4.0
+      ]
+    },
+    {
+      "name": "Block.004",
+      "translation": [
+        -4,
+        0.0,
+        4.75
+      ],
+      "scale": [
+        0.12,
+        1.0,
+        5.25
+      ]
+    },
+    {
+      "name": "Block.005",
+      "translation": [
+        6,
+        0.0,
+        -4.75
+      ],
+      "scale": [
+        0.12,
+        1.0,
+        5.25
+      ]
+    },
+    {
+      "name": "Block.006",
+      "translation": [
+        6,
+        0.0,
+        6
+      ],
+      "scale": [
+        0.12,
+        1.0,
+        4.0
+      ]
+    },
+    {
+      "name": "Schneekugel.007",
+      "translation": [
+        -4,
+        0.0,
+        -1.25
+      ],
+      "scale": [
+        0.55,
+        1.0,
+        0.55
+      ]
+    },
+    {
+      "name": "Schneekugel.008",
+      "translation": [
+        6,
+        0.0,
+        1.25
+      ],
+      "scale": [
+        0.55,
+        1.0,
+        0.55
+      ]
+    },
+    {
+      "name": "Eis.009",
+      "translation": [
+        0.2,
+        0.0,
+        5.5
+      ],
+      "scale": [
+        3.4,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "name": "Schnee.010",
+      "translation": [
+        1,
+        0.0,
+        0
+      ],
+      "scale": [
+        4.8,
+        1.0,
+        9.9
+      ]
+    },
+    {
+      "name": "Schnee.011",
+      "translation": [
+        11.5,
+        0.0,
+        0
+      ],
+      "scale": [
+        5.3,
+        1.0,
+        9.9
+      ]
+    },
+    {
+      "name": "Blumen.012",
+      "translation": [
+        -10,
+        0.0,
+        -6
+      ],
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ]
+    },
+    {
+      "name": "Blumen.013",
+      "translation": [
+        12,
+        0.0,
+        6
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Baum.014",
+      "translation": [
+        -15.5,
+        0.0,
+        -8.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Baum.015",
+      "translation": [
+        15.5,
+        0.0,
+        8.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Baum.016",
+      "translation": [
+        15.4,
+        0.0,
+        -8.4
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Picknick.017",
+      "translation": [
+        -13,
+        0.0,
+        7
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}
