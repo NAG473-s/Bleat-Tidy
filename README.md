@@ -22,7 +22,7 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 | Tier wechseln | Tab, 1 für das Schaf, 2 für die Ziege, oder Porträt anklicken | Jede Person spielt ein Tier |
 | Bahn halten oder stoppen | Leertaste als Schaf | Leertaste |
 | Über die niedrige Mauer oder schmale Bachstellen springen | Leertaste als Ziege | Rechte Strg-Taste |
-| Heuballen schieben, Kuhglocke läuten (Alm), Siel öffnen (Küste) | Leertaste als Ziege, davor stehend | Rechte Strg-Taste |
+| Heuballen schieben, Kuhglocke läuten (Alm), Siel öffnen (Küste), Kirschbaum schütteln (Sommer) | Leertaste als Ziege, davor stehend | Rechte Strg-Taste |
 | Ganze Weide zeigen (Alm) | Q gedrückt halten | Q gedrückt halten |
 | Spielmodus wechseln | F2 oder Schaltfläche oben rechts | F2 oder Schaltfläche oben rechts |
 | Pause, Ton umschalten | Esc oder P, M für Ton | Dieselben Tasten |
@@ -34,7 +34,7 @@ Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und akt
 | Aktion | Gamepad |
 | --- | --- |
 | Laufen | Linker Stick oder Steuerkreuz, halb gedrückt läuft das Tier langsamer |
-| Bahn halten, springen, Ballen schieben, läuten oder das Siel öffnen | A |
+| Bahn halten, springen, Ballen schieben, läuten, das Siel öffnen oder einen Kirschbaum schütteln | A |
 | Tier wechseln | X |
 | Ganze Weide zeigen (Alm) | LB gedrückt halten |
 | Garten abschließen, wenn der Auftrag erfüllt ist | Y |
@@ -71,6 +71,8 @@ Im Winter (Garten 16 bis 20) liegt Schnee über dem Gras. Wo die Ziege läuft, s
 
 Im Frühling (Garten 21 bis 25) wächst die Herde. Lämmer warten hüpfend auf der Wiese. Kommt das Schaf nah genug, laufen sie links und rechts neben ihm her und mähen mit, Blumen lassen sie stehen. Oben steht, wie viele Lämmer du schon gefunden hast. Der Garten ist erst geschafft, wenn keins mehr fehlt. Pusteblumen säen sich aus: Kurz vor dem Samenflug lösen sich weiße Schirmchen, dann keimt neben jeder stehenden Pusteblume eine neue. Die Frühlingsgärten bestehen noch aus einfachen Formen, die Lämmer sind verkleinerte Schafe. [Weltplanung Frühling](planung-fruehling.md)
 
+Im Sommer (Garten 26 bis 30) fahren Schaf und Ziege auf ein altes Gut am See und helfen sich gegenseitig. Die Ziege schüttelt die Kirschbäume. Wer die Kirschen frisst, mäht eine Weile breiter, oben läuft dann das Kirschglück ab. Um die Rosen schneidet die Ziege den dornigen Saum, der zur Wiese zählt wie jedes andere Gras. Pforten in hohen Hecken gehen nur auf, solange ein Tier oder ein Heuballen auf der Trittplatte steht, hinaus kommt jeder allein. Auf dem Spielplatz schickt die Ziege das Schaf mit der Wippe über die Hecke. Eine Uhr gibt es im Sommer nicht: Es ändert sich nur etwas, wenn ihr etwas tut. Die Sommergärten bestehen noch aus einfachen Formen. [Weltplanung Sommer](planung-sommer.md)
+
 ## Gärten und Sterne
 
 | Garten | Neu darin |
@@ -100,10 +102,15 @@ Im Frühling (Garten 21 bis 25) wächst die Herde. Lämmer warten hüpfend auf d
 | 23 Der Aprilgarten | Alle 22 Sekunden zieht ein Schauer durch. Danach steht in den feuchten Senken alles Ungemähte hoch und braucht zwei Bisse |
 | 24 Der Lämmerpferch | In die eingezäunten Pferche passen nur die Lämmer. Am Schlupf laufen sie hinein, grasen allein und warten dort, bis das Schaf sie abholt |
 | 25 Die Maiwiese | Lämmer, Pferche, Pusteblumen und Regenschauer rund um den Maibaum |
+| 26 Der Kirschgarten | Die Ziege schüttelt die Kirschbäume. Frisst das Schaf die Kirschen, mäht es eine Weile viel breiter und lässt die Blumen trotzdem stehen |
+| 27 Der Rosengarten | Um die Rosenbüsche liegt dorniges Gras. Das Schaf frisst es nicht, die Ziege schneidet den Saum im Vorbeigehen |
+| 28 Die Heckenzimmer | Pforten in hohen Hecken gehen nur auf, solange jemand auf der Trittplatte steht. Hinaus kommt jeder allein |
+| 29 Der Spielplatz | Steht das Schaf auf der Wippe und springt die Ziege aufs andere Ende, fliegt das Schaf über die Buchshecke |
+| 30 Das Seegut | Kirschen, Rosensäume, Pforten und Wippe am See |
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
-Die Gartenauswahl führt ins Dorf, auf die Alm, an die Küste, in den Winter und in den Frühling. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png) · [Winterkarte](assets/ui/map_winter.png)
+Die Gartenauswahl führt ins Dorf, auf die Alm, an die Küste, in den Winter, in den Frühling und in den Sommer. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png) · [Winterkarte](assets/ui/map_winter.png)
 
 Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt ein Grasbüschel mit goldenen Spitzen am Bildrand zum nächsten. Ein Klick darauf wählt das Schaf. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 

@@ -53,12 +53,19 @@
 //! | `Wuchs`     | grass shoots up after rain   | half width and depth (cube)    |                                |
 //! | `Pferch`    | pen only lambs get into      | half width and depth (cube)    |                                |
 //! | `Schlupf`   | creep of the pen it lies at  |                                |                                |
+//! | `Kirschbaum` | cherry tree, solid, the goat shakes it | trunk radius       | `kirschen` (count), `wurf` (m) |
+//! | `Rosen`     | rose bush with a thorny seam | bush radius                    | `dornen` (seam width, m)       |
+//! | `Pforte`    | gate in a hedge, facing out of the room | half width and depth (cube) | `scharnier` (`links`/`rechts`) |
+//! | `Platte`    | plate of the nearest gate    | radius                         |                                |
+//! | `Wippe`     | seesaw, the long side is the plank | half width and depth (cube) | `weite` (m)                 |
+//! | `Floss`     | raft at the finish           |                                |                                |
 //!
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points, the
-//! cows, the wind and the visual water patches.
+//! cows, the wind, the gates and the visual water patches.
 
 use crate::level::{
-    Circle, CowPath, GullSpot, HALF, Pen, Rain, Rect, Sprinkler, Tide, Wall, Weed, WeedKind, Wind,
+    CherryTree, Circle, CowPath, GullSpot, HALF, Pen, Rain, Rect, Rose, Seesaw, Sprinkler,
+    SwingGate, Tide, Wall, Weed, WeedKind, Wind,
 };
 use crate::water::Patch;
 use bevy::math::{Mat4, Quat, Vec2, Vec3};
@@ -104,6 +111,12 @@ pub struct Layout {
     pub rain: Option<Rain>,
     pub lush: Vec<Rect>,
     pub pens: Vec<Pen>,
+    pub raft: Option<Vec2>,
+    /// Their trunks and bushes are in `trees`, after the plain trees.
+    pub cherry_trees: Vec<CherryTree>,
+    pub roses: Vec<Rose>,
+    pub swing_gates: Vec<SwingGate>,
+    pub seesaws: Vec<Seesaw>,
 }
 
 impl Default for Layout {
@@ -143,6 +156,11 @@ impl Default for Layout {
             rain: None,
             lush: Vec::new(),
             pens: Vec::new(),
+            raft: None,
+            cherry_trees: Vec::new(),
+            roses: Vec::new(),
+            swing_gates: Vec::new(),
+            seesaws: Vec::new(),
         }
     }
 }
@@ -155,6 +173,20 @@ const THISTLE_CHEW: f32 = 1.1;
 const DANDELION_CHEW: f32 = 0.9;
 /// A creep belongs to the pen it lies in or this close to.
 const CREEP_MARGIN: f32 = 1.5;
+const CHERRIES: f32 = 6.;
+const CHERRY_THROW: f32 = 2.4;
+const ROSE_SEAM: f32 = 0.9;
+const PLATE_RADIUS: f32 = 0.6;
+const SEESAW_REACH: f32 = 2.4;
+
+/// A direction snapped to the nearest of ±X and ±Z.
+fn axis_of(v: Vec2) -> Vec2 {
+    if v.x.abs() > v.y.abs() {
+        Vec2::new(v.x.signum(), 0.)
+    } else {
+        Vec2::new(0., v.y.signum())
+    }
+}
 
 /// The JSON part of a .gltf file, or of the JSON chunk of a .glb file.
 fn gltf_json(bytes: &[u8]) -> Result<&[u8], String> {
@@ -222,6 +254,10 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
     let mut spawns = [None, None];
     let mut gaps = Vec::new();
     let mut creeps = Vec::new();
+    // Cherry trees and roses go into `trees` once the plain trees are in file order.
+    let mut cherries: Vec<(Circle, u8, f32)> = Vec::new();
+    let mut roses: Vec<(Circle, f32)> = Vec::new();
+    let mut plates: Vec<Circle> = Vec::new();
     let mut stack: Vec<(usize, Mat4)> = roots.into_iter().map(|i| (i, Mat4::IDENTITY)).collect();
     let mut visited = vec![false; nodes.len()];
     while let Some((index, parent)) = stack.pop() {
@@ -345,6 +381,46 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                 creep: Vec2::NAN,
             }),
             "schlupf" => creeps.push(pos),
+            "kirschbaum" => {
+                let count = property(extras, "kirschen", CHERRIES).round();
+                if count < 1. {
+                    return Err(format!("the cherry tree at {pos} has no cherries"));
+                }
+                let throw = property(extras, "wurf", CHERRY_THROW).max(0.5);
+                cherries.push((circle, count.min(8.) as u8, throw));
+            }
+            "rosen" => roses.push((circle, property(extras, "dornen", ROSE_SEAM).max(0.))),
+            "pforte" => layout.swing_gates.push(SwingGate {
+                // The marker is turned to face out of the room: its box turns with it.
+                opening: Rect {
+                    pos,
+                    half: {
+                        let turned = (rotation * Vec3::new(scale.x, 0., scale.z)).abs();
+                        // Marker files keep four decimals; drop the rounding of the turn.
+                        (Vec2::new(turned.x, turned.z) * 10_000.).round() / 10_000.
+                    },
+                },
+                out: axis_of(facing),
+                plates: Vec::new(),
+                hinge_right: extras["scharnier"].as_str() == Some("rechts"),
+            }),
+            "platte" => plates.push(Circle {
+                pos,
+                r: if r > 0. { r } else { PLATE_RADIUS },
+            }),
+            "wippe" => {
+                if (half.x - half.y).abs() < 1e-3 {
+                    return Err(format!("the seesaw at {pos} has no long side"));
+                }
+                let along_x = half.x > half.y;
+                layout.seesaws.push(Seesaw {
+                    pivot: pos,
+                    axis: if along_x { Vec2::X } else { Vec2::Y },
+                    half_long: half.x.max(half.y),
+                    reach: property(extras, "weite", SEESAW_REACH).max(0.7),
+                });
+            }
+            "floss" => layout.raft = Some(pos),
             "bach" => layout.walls.push(Wall {
                 body: rect,
                 gap: None,
@@ -429,12 +505,38 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
     if let Some(pen) = layout.pens.iter().find(|p| p.creep.is_nan()) {
         return Err(format!("the pen at {} has no creep", pen.area.pos));
     }
+    // A plate opens the gate nearest to it.
+    for plate in plates.into_iter().rev() {
+        let far = |g: &SwingGate| {
+            let d = (plate.pos - g.opening.pos).abs() - g.opening.half;
+            d.max(Vec2::ZERO).length()
+        };
+        let gate = (layout.swing_gates.iter_mut())
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+            .ok_or_else(|| format!("the plate at {} has no gate", plate.pos))?;
+        gate.plates.push(plate);
+    }
     let [Some(sheep), Some(goat)] = spawns else {
         return Err("the start points \"Schaf\" and \"Ziege\" are missing".into());
     };
     layout.spawns = [sheep, goat];
     // Nodes come off a stack, so restore file order for stable ids and drawing.
     layout.reverse_lists();
+    for (trunk, count, throw) in cherries.into_iter().rev() {
+        layout.cherry_trees.push(CherryTree {
+            tree: layout.trees.len(),
+            count,
+            throw,
+        });
+        layout.trees.push(trunk);
+    }
+    for (bush, seam) in roses.into_iter().rev() {
+        layout.roses.push(Rose {
+            tree: layout.trees.len(),
+            seam,
+        });
+        layout.trees.push(bush);
+    }
     Ok(layout)
 }
 
@@ -460,6 +562,8 @@ impl Layout {
         self.lambs.reverse();
         self.lush.reverse();
         self.pens.reverse();
+        self.swing_gates.reverse();
+        self.seesaws.reverse();
     }
 }
 
@@ -513,8 +617,15 @@ pub fn to_gltf(layout: &Layout) -> String {
             add(kind, gap.pos, gap.half, json!({}), None);
         }
     }
+    let special: Vec<usize> = (layout.cherry_trees.iter().map(|c| c.tree))
+        .chain(layout.roses.iter().map(|r| r.tree))
+        .collect();
+    let plain: Vec<Circle> = (layout.trees.iter().enumerate())
+        .filter(|(i, _)| !special.contains(i))
+        .map(|(_, c)| *c)
+        .collect();
     let circles = [
-        ("Baum", &layout.trees),
+        ("Baum", &plain),
         ("Beet", &layout.beds),
         ("Blumen", &layout.flowers),
     ];
@@ -522,6 +633,37 @@ pub fn to_gltf(layout: &Layout) -> String {
         for c in list {
             add(kind, c.pos, Vec2::splat(c.r), json!({}), None);
         }
+    }
+    for c in &layout.cherry_trees {
+        let trunk = layout.trees[c.tree];
+        let extras = json!({ "kirschen": c.count, "wurf": n(c.throw) });
+        add("Kirschbaum", trunk.pos, Vec2::splat(trunk.r), extras, None);
+    }
+    for rose in &layout.roses {
+        let bush = layout.trees[rose.tree];
+        let extras = json!({ "dornen": n(rose.seam) });
+        add("Rosen", bush.pos, Vec2::splat(bush.r), extras, None);
+    }
+    for gate in &layout.swing_gates {
+        let extras = if gate.hinge_right {
+            json!({ "scharnier": "rechts" })
+        } else {
+            json!({})
+        };
+        // The box is in the marker's own axes, which the facing turns.
+        let half = if gate.out.x != 0. {
+            Vec2::new(gate.opening.half.y, gate.opening.half.x)
+        } else {
+            gate.opening.half
+        };
+        add("Pforte", gate.opening.pos, half, extras, Some(gate.out));
+        for plate in &gate.plates {
+            add("Platte", plate.pos, Vec2::splat(plate.r), json!({}), None);
+        }
+    }
+    for s in &layout.seesaws {
+        let half = s.axis.abs() * s.half_long + (Vec2::ONE - s.axis.abs()) * 0.25;
+        add("Wippe", s.pivot, half, json!({ "weite": n(s.reach) }), None);
     }
     let rects = [("Kies", &layout.bare), ("HohesGras", &layout.tall)];
     for (kind, list) in rects {
@@ -613,6 +755,7 @@ pub fn to_gltf(layout: &Layout) -> String {
         ("Tor", layout.gate),
         ("Kai", layout.quay),
         ("Fest", layout.feast),
+        ("Floss", layout.raft),
         ("Siel", layout.sluice),
     ] {
         if let Some(pos) = spot {
@@ -714,10 +857,51 @@ mod tests {
                 half: Vec2::new(2., 1.),
             }],
             snowfall: Some(24.),
-            trees: vec![Circle {
-                pos: Vec2::new(-8.57, -4.63),
-                r: 0.69,
+            trees: vec![
+                Circle {
+                    pos: Vec2::new(-8.57, -4.63),
+                    r: 0.69,
+                },
+                Circle {
+                    pos: Vec2::new(7., -1.),
+                    r: 0.6,
+                },
+                Circle {
+                    pos: Vec2::new(-2., 4.),
+                    r: 1.,
+                },
+            ],
+            cherry_trees: vec![CherryTree {
+                tree: 1,
+                count: 5,
+                throw: 2.4,
             }],
+            roses: vec![Rose { tree: 2, seam: 0.9 }],
+            swing_gates: vec![SwingGate {
+                opening: Rect {
+                    pos: Vec2::new(0., -2.),
+                    half: Vec2::new(0.25, 0.75),
+                },
+                out: Vec2::NEG_X,
+                plates: vec![
+                    Circle {
+                        pos: Vec2::new(3., 1.),
+                        r: 0.6,
+                    },
+                    Circle {
+                        pos: Vec2::new(-3., -4.5),
+                        r: 0.6,
+                    },
+                ],
+                hinge_right: true,
+            }],
+            seesaws: vec![Seesaw {
+                pivot: Vec2::new(-6., 0.),
+                axis: Vec2::X,
+                half_long: 1.8,
+                reach: 2.4,
+            }],
+            raft: Some(Vec2::new(0., -5.)),
             blocks: vec![chalet],
             roofs: vec![chalet],
             water: vec![
@@ -917,6 +1101,20 @@ mod tests {
         })
         .to_string();
         assert!(parse(open_pen.as_bytes()).unwrap_err().contains("creep"));
+        let stray_plate = json!({
+            "nodes": [{ "name": "Schaf" }, { "name": "Ziege" }, { "name": "Platte" }]
+        })
+        .to_string();
+        assert!(parse(stray_plate.as_bytes()).unwrap_err().contains("gate"));
+        let square_seesaw = json!({
+            "nodes": [{ "name": "Schaf" }, { "name": "Ziege" }, { "name": "Wippe" }]
+        })
+        .to_string();
+        assert!(
+            parse(square_seesaw.as_bytes())
+                .unwrap_err()
+                .contains("long side")
+        );
         assert!(parse(b"glTF\x02\x00\x00\x00").is_err());
         assert!(parse(b"not json").is_err());
     }
@@ -974,6 +1172,38 @@ mod tests {
         for pen in &pens {
             assert!(!pen.area.contains(pen.creep) && pen.area.grown(1.).contains(pen.creep));
         }
+    }
+
+    #[test]
+    fn reads_cherries_roses_gates_and_seesaws() {
+        let read = |name: &str| {
+            parse(&std::fs::read(format!("assets/gardens/{name}.gltf")).unwrap()).unwrap()
+        };
+        let cherries = read("kirschgarten");
+        assert_eq!(cherries.cherry_trees.len(), 5);
+        // The trunks are solid trees, after the plain ones.
+        for c in &cherries.cherry_trees {
+            assert!(c.tree < cherries.trees.len() && c.count == 6);
+        }
+        let roses = read("rosengarten");
+        assert_eq!(roses.roses.len(), 10);
+        let rooms = read("heckenzimmer");
+        assert_eq!(rooms.swing_gates.len(), 3);
+        let plates: Vec<usize> = rooms.swing_gates.iter().map(|g| g.plates.len()).collect();
+        assert_eq!(plates, vec![1, 2, 2]);
+        // The gates open out of their rooms, towards the camera.
+        assert!(rooms.swing_gates.iter().all(|g| g.out == Vec2::Y));
+        let play = read("spielplatz");
+        assert_eq!(play.seesaws.len(), 2);
+        assert!(
+            play.seesaws
+                .iter()
+                .all(|s| s.axis == Vec2::X && s.reach == 2.4)
+        );
+        assert_eq!(play.swing_gates[0].out, Vec2::NEG_X);
+        let lake = read("seegut");
+        assert!(lake.raft.is_some() && lake.picnic.is_none());
+        assert_eq!(lake.seesaws[0].axis, Vec2::Y);
     }
 
     #[test]

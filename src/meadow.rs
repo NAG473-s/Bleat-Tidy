@@ -278,7 +278,7 @@ impl Kit {
         match world {
             World::Winter => &self.winter,
             // Until the spring has its own plants it grows the village's.
-            World::Village | World::Fruehling => &self.village,
+            World::Village | World::Fruehling | World::Sommer => &self.village,
             World::Kueste => &self.coast,
             World::Alm => &self.alm,
         }
@@ -567,13 +567,14 @@ fn sky(world: World) -> Color {
         World::Kueste => Color::srgb_u8(0xc1, 0xdc, 0xe0),
         World::Winter => Color::srgb_u8(0xdc, 0xe6, 0xec),
         World::Fruehling => Color::srgb_u8(0xcd, 0xe4, 0xd2),
+        World::Sommer => Color::srgb_u8(0xbf, 0xe3, 0xf0),
     }
 }
 
 /// The same species supplies the living bloom, bent leaves and fragments when grazed.
 pub fn blossom_index(garden: &Garden, cell: usize) -> usize {
     match (garden.level().world, garden.level) {
-        (World::Village | World::Fruehling, _) => cell % 3,
+        (World::Village | World::Fruehling | World::Sommer, _) => cell % 3,
         (World::Alm, _) => 3 + cell % 3,
         // The beach protects marram, the marsh sea lavender and the dike sea asters.
         (World::Kueste, 10..=12) => 6 + (garden.level - 10),
@@ -593,6 +594,7 @@ pub fn build_level(
     mut meshes: ResMut<Assets<Mesh>>,
     mut water_materials: ResMut<Assets<crate::water::WaterLight>>,
     snow: Res<crate::snow::SnowArt>,
+    summer: Res<crate::summer::SummerArt>,
     old: Query<Entity, With<LevelPiece>>,
     mut backdrops: Query<(&Backdrop, &mut Visibility, &mut Transform)>,
     mut built: Local<Option<usize>>,
@@ -606,9 +608,10 @@ pub fn build_level(
     }
     let level = garden.level();
     commands.insert_resource(ClearColor(sky(level.world)));
-    // Until the spring has its own scenery its gardens stand on the village's tabletop.
+    // Until spring and summer have their own scenery, their gardens stand on the village's
+    // tabletop.
     let scenery = match level.world {
-        World::Fruehling => World::Village,
+        World::Fruehling | World::Sommer => World::Village,
         world => world,
     };
     for (backdrop, mut visible, mut at) in &mut backdrops {
@@ -728,6 +731,7 @@ pub fn build_level(
         }
     }
     crate::snow::spawn(&mut commands, &garden, &snow);
+    crate::summer::spawn(&mut commands, &garden, &summer);
     for (i, cow) in garden.cows.iter().enumerate() {
         let at = Transform::from_xyz(cow.pos.x, 0.02, cow.pos.y)
             .with_rotation(Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y)));
@@ -985,12 +989,16 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
     ] {
         commands.spawn(slab(kit, &kit.wood, Rect { pos, half }, 0.45));
     }
+    let summer = level.world == World::Sommer;
     for wall in &level.walls {
         let (paint, height) = if wall.tidal {
             // Mud at low tide; the water comes on top.
             (&kit.soil, 0.03)
         } else if wall.water {
             (&kit.stream, 0.06)
+        } else if summer {
+            // A low box hedge the goat jumps.
+            (&kit.hedge, 0.6)
         } else {
             (&kit.stone, 0.55)
         };
@@ -1002,7 +1010,14 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
             commands.spawn(slab(kit, &kit.wood, gap.grown(0.1), 0.12));
         }
     }
-    for &tree in &level.trees {
+    // Cherry trees and rose bushes are drawn with the summer pieces.
+    let summer_trees: Vec<usize> = (level.cherry_trees.iter().map(|c| c.tree))
+        .chain(level.roses.iter().map(|r| r.tree))
+        .collect();
+    for (i, &tree) in level.trees.iter().enumerate() {
+        if summer_trees.contains(&i) {
+            continue;
+        }
         let at = Transform::from_xyz(tree.pos.x, 0., tree.pos.y);
         if tree.r >= 1. {
             // A fountain: stone basin with water.
@@ -1046,7 +1061,16 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
     }
     for &block in &level.blocks {
         let hedge = block.half.min_element() < 0.4 && block.half.max_element() > 1.2;
-        if hedge {
+        if summer && block.half.min_element() < 0.4 {
+            // The tall hedges around the garden rooms, cut off where they reach past the fence.
+            let low = (block.pos - block.half).max(-level.half - 0.3);
+            let high = (block.pos + block.half).min(level.half + 0.3);
+            let inside = Rect {
+                pos: (low + high) / 2.,
+                half: (high - low) / 2.,
+            };
+            commands.spawn(slab(kit, &kit.hedge, inside, 1.8));
+        } else if hedge {
             commands.spawn(slab(kit, &kit.hedge, block, 0.9));
         } else {
             commands.spawn(slab(kit, &kit.wood, block, 0.7));
@@ -1057,6 +1081,25 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
     }
     for &path in &level.bare {
         commands.spawn(slab(kit, &kit.gravel, path, 0.04));
+    }
+    if let Some(raft) = level.raft {
+        // The lake beyond the north fence, and the raft waiting off the jetty.
+        let depth = 2.2;
+        let shore = level.half.y + 0.45;
+        commands.spawn(piece(
+            &kit.cube,
+            &kit.stream,
+            Transform::from_xyz(0., -0.25, -(shore + depth)).with_scale(Vec3::new(
+                outer.half.x * 2.,
+                0.5,
+                depth * 2.,
+            )),
+        ));
+        commands.spawn(piece(
+            &kit.cube,
+            &kit.wood,
+            Transform::from_xyz(raft.x, 0.06, -(shore + 1.3)).with_scale(Vec3::new(2.6, 0.18, 1.7)),
+        ));
     }
     for &hollow in &level.lush {
         commands.spawn(slab(kit, &kit.lush, hollow, 0.012));
@@ -1143,7 +1186,13 @@ pub fn move_animals(
         let cheer = celebration.since.map_or(0., |since| {
             (0.32 + traveling) * (since * 7.).sin().abs() * 0.075
         });
-        let height = animal.height();
+        // The sheep flies over a hedge from a seesaw.
+        let flight = if model.0 == Kind::Sheep {
+            garden.flight_height()
+        } else {
+            0.
+        };
+        let height = animal.height() + flight;
         at.translation = Vec3::new(
             pos.x,
             0.049 + crate::snow::height(&garden, pos) + height + 0.042 * step.abs() + cheer,
@@ -1165,8 +1214,14 @@ pub fn move_animals(
             chew_cycle(garden.time, model.0),
             dt,
         );
-        let rotation =
-            Quat::from_rotation_y(facing.x.atan2(facing.y)) * Quat::from_rotation_z(step * 0.046);
+        // Biting into a thorny seam, the sheep shakes its head.
+        let shake = if model.0 == Kind::Sheep && garden.pricked().is_some() {
+            0.2 * (time.elapsed_secs() * 28.).sin()
+        } else {
+            0.
+        };
+        let rotation = Quat::from_rotation_y(facing.x.atan2(facing.y) + shake)
+            * Quat::from_rotation_z(step * 0.046);
         at.rotation = at.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
     }
 }

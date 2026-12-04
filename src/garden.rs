@@ -12,7 +12,7 @@ const BODY_RADIUS: f32 = 0.65;
 const HEAD_OFFSET: f32 = 0.58;
 const HEAD_RADIUS: f32 = 0.62;
 /// The sheep's mouth sits this far in front of it and bites this far around.
-const MUZZLE: f32 = 0.43;
+pub const MUZZLE: f32 = 0.43;
 const BITE: f32 = 0.86;
 /// Tall grass takes its second bite only after this rest, so one quick pass is one bite.
 const TALL_REST: f32 = 0.8;
@@ -89,6 +89,35 @@ const TRAIL_STEP: f32 = 0.2;
 const TRAIL_POINTS: usize = 64;
 /// From this close to a creep the sheep sends its lambs into the pen.
 pub const CREEP_REACH: f32 = 1.6;
+/// The goat shakes a cherry tree from this far outside its trunk.
+pub const SHAKE_REACH: f32 = 1.;
+/// A cherry lands on a lawn cell this far from every flower and this close to where it was thrown.
+const CHERRY_FLOWER_CLEAR: f32 = 1.5;
+const CHERRY_SNAP: f32 = 1.;
+/// The sheep eats a lying cherry from this close to its mouth.
+pub const CHERRY_EAT: f32 = 0.55;
+/// Seconds of cherry luck per cherry, and at most.
+const GLEE_PER_CHERRY: f32 = 2.;
+pub const GLEE_MAX: f32 = 12.;
+/// How far the sheep's mouth reaches while its cherry luck lasts.
+pub const GLEE_BITE: f32 = 1.45;
+/// The goat's mouth for the thorny seams: how far ahead of it, and how far around.
+pub const GOAT_MUZZLE: f32 = 0.45;
+pub const GOAT_BITE: f32 = 0.6;
+/// A gate's plates lie at least this far from its opening, so nobody lets itself in.
+#[cfg(test)]
+const PLATE_GAP: f32 = 2.5;
+/// A goat landing this close to an end of a seesaw lands on it.
+const SEESAW_SNAP: f32 = 1.;
+/// The sheep stands on an end of a seesaw from this close.
+pub const SEESAW_STAND: f32 = 0.7;
+/// Seconds a flight over the hedge takes, and how high it goes.
+pub const FLIGHT: f32 = 1.;
+const FLIGHT_HEIGHT: f32 = 2.;
+/// A sheep never lands this close to a flower.
+const LANDING_CLEAR: f32 = 1.4;
+/// Blocker ids of the closed gates start here.
+const GATE_IDS: usize = 9000;
 /// Gulls take off when the goat comes this close to the rim of their spot.
 const GULL_FRIGHT: f32 = 1.;
 /// How fast gulls fly to their next spot, and how long a flight lasts at least.
@@ -212,6 +241,8 @@ pub struct Cell {
     pub snow: bool,
     /// In a snow area of the level: a snowfall covers it again.
     pub drift: bool,
+    /// In the seam around a rose bush: only the goat trims it, with one bite.
+    pub thorny: bool,
     rest: f32,
 }
 
@@ -224,6 +255,7 @@ impl Cell {
             cut_heading: 0,
             snow: false,
             drift: false,
+            thorny: false,
             rest: 0.,
         }
     }
@@ -262,6 +294,41 @@ pub enum GoatAction {
     Ring,
     /// Open the sluice and drain the koogs.
     Open,
+    /// Shake this cherry tree of the level, so its cherries fall.
+    Shake(usize),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CherryState {
+    Hanging,
+    /// In the grass, for the sheep to eat.
+    Lying,
+    Gone,
+}
+
+/// A cherry of a cherry tree of the level, and the lawn cell it falls onto.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cherry {
+    pub tree: usize,
+    pub pos: Vec2,
+    pub state: CherryState,
+}
+
+/// The sheep flying over a hedge from a seesaw, with `left` seconds to go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Flight {
+    pub from: Vec2,
+    pub to: Vec2,
+    pub left: f32,
+}
+
+/// Whose mouth mows a cell.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mouth {
+    Sheep,
+    Lamb(usize),
+    /// The goat, in the thorny seams only.
+    Goat,
 }
 
 /// What a lamb is doing.
@@ -342,6 +409,14 @@ pub struct Garden {
     trail: std::collections::VecDeque<Vec2>,
     /// Seed spots that have sprouted. Each does so only once.
     spent: Vec<bool>,
+    pub cherries: Vec<Cherry>,
+    /// Seconds of cherry luck left: the sheep mows a wider swath.
+    pub glee: f32,
+    /// Which end of each seesaw is down: false for the first end.
+    pub tilts: Vec<bool>,
+    pub flight: Option<Flight>,
+    /// Whether each gate stood open at the last look, to hear it open and shut.
+    gates_open: Vec<bool>,
     /// The way the sheep is sliding over ice, until it is off the ice or bumps into something.
     slide: Option<Vec2>,
     /// A cow that couldn't go home moos at the next step.
@@ -377,6 +452,17 @@ pub struct Harvest {
     pub sown: Option<Vec2>,
     /// The grass of the lush hollows just shot up.
     pub grown: bool,
+    /// A cherry the sheep just ate.
+    pub cherry: Option<Vec2>,
+    /// A thorny tuft the goat just trimmed.
+    pub trim: Option<Vec2>,
+    /// A gate that just opened (true) or shut.
+    pub creak: Option<(Vec2, bool)>,
+    /// The end of a seesaw the goat just landed on.
+    pub seesaw: Option<Vec2>,
+    /// The sheep just took off from a seesaw, or landed.
+    pub launch: Option<Vec2>,
+    pub landed: Option<Vec2>,
     pub won: bool,
 }
 
@@ -401,18 +487,27 @@ impl Garden {
                     || def.blocks.iter().any(|r| r.contains(p))
                     || def.beds.iter().any(|c| c.contains(p))
                     || def.bare.iter().any(|r| r.contains(p))
-                    || def.ice.iter().any(|r| r.contains(p));
+                    || def.ice.iter().any(|r| r.contains(p))
+                    || def.swing_gates.iter().any(|g| g.opening.contains(p));
                 if blocked {
                     continue;
                 }
-                let kind = if def.flowers.iter().any(|c| c.contains(p)) {
+                let flower = def.flowers.iter().any(|c| c.contains(p));
+                // A thorny seam always takes one bite, even where tall grass would grow.
+                let thorny = !flower
+                    && def.roses.iter().any(|rose| {
+                        let bush = def.trees[rose.tree];
+                        bush.pos.distance(p) < bush.r + rose.seam
+                    });
+                let kind = if flower {
                     CellKind::Flower
-                } else if def.tall.iter().any(|r| r.contains(p)) {
+                } else if !thorny && def.tall.iter().any(|r| r.contains(p)) {
                     CellKind::Tall
                 } else {
                     CellKind::Grass
                 };
                 let mut cell = Cell::new(p, kind);
+                cell.thorny = thorny;
                 // Flowerbeds stand clear of the snow.
                 let sheltered = def.snowfall.is_some()
                     && def
@@ -425,6 +520,7 @@ impl Garden {
             }
         }
         let lawn = cells.iter().filter(|c| c.kind != CellKind::Flower).count();
+        let cherries = cherry_spots(def, &cells);
         let mut garden = Self {
             level,
             animals: def.spawns.map(Animal::new),
@@ -466,6 +562,11 @@ impl Garden {
                 .collect(),
             trail: Default::default(),
             spent: vec![false; def.weeds.len()],
+            cherries,
+            glee: 0.,
+            tilts: vec![false; def.seesaws.len()],
+            flight: None,
+            gates_open: Vec::new(),
             pending_moo: None,
             slide: None,
             lane: None,
@@ -486,6 +587,9 @@ impl Garden {
                 garden.cows[i].round = fits;
             }
         }
+        garden.gates_open = (0..def.swing_gates.len())
+            .map(|i| garden.swing_gate_open(i))
+            .collect();
         garden
     }
 
@@ -589,6 +693,10 @@ impl Garden {
         if self.finished || self.paused || !self.goal_reached() {
             return false;
         }
+        // A sheep in the air comes down where it was flying to.
+        if let Some(flight) = self.flight.take() {
+            self.animals[0].pos = flight.to;
+        }
         self.finished = true;
         self.lane = None;
         true
@@ -630,6 +738,7 @@ impl Garden {
                 GoatAction::Ring => self.ring_bell(),
                 GoatAction::Open => self.drained = true,
                 GoatAction::Push(i) => self.push_bale(i),
+                GoatAction::Shake(t) => self.shake(t),
                 GoatAction::Jump if self.animals[1].jump_left == 0. => {
                     self.animals[1].jump_left = JUMP_TIME;
                 }
@@ -658,6 +767,9 @@ impl Garden {
         {
             return GoatAction::Open;
         }
+        if let Some(tree) = self.shake_target() {
+            return GoatAction::Shake(tree);
+        }
         let near = (0..self.bales.len())
             .map(|i| (i, self.bales[i] - goat.pos))
             .filter(|(i, to)| {
@@ -666,6 +778,198 @@ impl Garden {
             })
             .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));
         near.map_or(GoatAction::Jump, |(i, _)| GoatAction::Push(i))
+    }
+
+    /// The nearest cherry tree with cherries left that the goat stands at and looks at.
+    fn shake_target(&self) -> Option<usize> {
+        let level = self.level();
+        let goat = &self.animals[1];
+        (0..level.cherry_trees.len())
+            .filter(|&t| {
+                (self.cherries.iter()).any(|c| c.tree == t && c.state == CherryState::Hanging)
+            })
+            .filter_map(|t| {
+                let trunk = level.trees[level.cherry_trees[t].tree];
+                let to = trunk.pos - goat.pos;
+                (to.length() < trunk.r + SHAKE_REACH
+                    && goat.facing.dot(to.normalize_or_zero()) > 0.3)
+                    .then_some((t, to.length()))
+            })
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(t, _)| t)
+    }
+
+    /// Every cherry still on the tree falls. One that lands under a bale rolls away for good.
+    fn shake(&mut self, tree: usize) {
+        let level = self.level();
+        for cherry in self.cherries.iter_mut().filter(|c| c.tree == tree) {
+            if cherry.state != CherryState::Hanging {
+                continue;
+            }
+            let under = (self.bales.iter().zip(&level.bales))
+                .any(|(b, spot)| b.distance(cherry.pos) < spot.r + BALE_MARGIN);
+            cherry.state = if under {
+                CherryState::Gone
+            } else {
+                CherryState::Lying
+            };
+        }
+    }
+
+    /// Cherries the goat has shaken down and that are still in the grass.
+    pub fn cherries_lying(&self) -> impl Iterator<Item = &Cherry> {
+        (self.cherries.iter()).filter(|c| c.state == CherryState::Lying)
+    }
+
+    /// The sheep is trying to bite into a thorny seam: it is walking and an untrimmed thorny
+    /// tuft is right at its mouth. It shakes its head.
+    pub fn pricked(&self) -> Option<Vec2> {
+        let sheep = &self.animals[0];
+        if self.paused || self.finished || self.flight.is_some() || sheep.speed < 1. {
+            return None;
+        }
+        let muzzle = sheep.pos + sheep.facing * MUZZLE;
+        (self.cells.iter())
+            .any(|c| c.thorny && !c.cut() && c.pos.distance_squared(muzzle) < BITE * BITE)
+            .then_some(muzzle)
+    }
+
+    /// The animal stands on the ground: not in a jump, not flying over a hedge.
+    fn grounded(&self, kind: Kind) -> bool {
+        self.animals[kind.index()].height() < 0.25
+            && !(kind == Kind::Sheep && self.flight.is_some())
+    }
+
+    /// A gate stands open while an animal on the ground or a bale weighs down one of its plates,
+    /// and while an animal stands in its opening, so it never shuts on one.
+    pub fn swing_gate_open(&self, gate: usize) -> bool {
+        let gate = &self.level().swing_gates[gate];
+        let on_plate = |p: Vec2| gate.plates.iter().any(|plate| plate.contains(p));
+        [Kind::Sheep, Kind::Goat].into_iter().any(|kind| {
+            let pos = self.animals[kind.index()].pos;
+            (self.grounded(kind) && on_plate(pos)) || gate.opening.contains(pos)
+        }) || self.bales.iter().any(|&b| on_plate(b))
+    }
+
+    /// Notes which gates opened or shut since the last look.
+    pub fn note_gates(&mut self, harvest: &mut Harvest) {
+        let gates = &self.level().swing_gates;
+        if self.gates_open.len() != gates.len() {
+            self.gates_open = vec![false; gates.len()];
+        }
+        for (i, gate) in gates.iter().enumerate() {
+            let open = self.swing_gate_open(i);
+            if open != self.gates_open[i] {
+                self.gates_open[i] = open;
+                harvest.creak = Some((gate.opening.pos, open));
+            }
+        }
+    }
+
+    /// Where a sheep on the far end of seesaw `s` lands when the goat jumps onto `end`: as far as
+    /// the seesaw throws, or shorter where something is in the way. Never in the flowers.
+    pub fn landing(&self, s: usize, end: Vec2) -> Option<Vec2> {
+        let seesaw = self.level().seesaws[s];
+        let dir = (end - seesaw.pivot).normalize_or_zero();
+        let mut reach = seesaw.reach;
+        while reach >= 0.7 {
+            let q = end + dir * reach;
+            let clear = (self.cells.iter()).all(|c| {
+                c.kind != CellKind::Flower || c.cut() || c.pos.distance(q) >= LANDING_CLEAR
+            });
+            if clear
+                && self.passable(Kind::Sheep, q)
+                && self.blockers(Kind::Sheep, 0., q, true).is_empty()
+            {
+                return Some(q);
+            }
+            reach -= 0.2;
+        }
+        None
+    }
+
+    /// How high the flying sheep is above the ground.
+    pub fn flight_height(&self) -> f32 {
+        self.flight.map_or(0., |f| {
+            (std::f32::consts::PI * (1. - f.left / FLIGHT)).sin() * FLIGHT_HEIGHT
+        })
+    }
+
+    /// The goat came down from a jump. On an end of a seesaw it tips the plank, and a sheep
+    /// standing on the other end flies over the hedge.
+    fn land_on_seesaw(&mut self, harvest: &mut Harvest) {
+        let level = self.level();
+        let goat = self.animals[1].pos;
+        let hit = (level.seesaws.iter().enumerate())
+            .flat_map(|(s, w)| (w.ends().into_iter().enumerate()).map(move |(e, p)| (s, e, p)))
+            .filter(|(_, _, p)| p.distance(goat) < SEESAW_SNAP)
+            .min_by(|a, b| a.2.distance(goat).total_cmp(&b.2.distance(goat)));
+        let Some((s, e, end)) = hit else {
+            return;
+        };
+        if self.passable(Kind::Goat, end) {
+            self.animals[1].pos = end;
+        }
+        // The plank clunks only when it tips, as the guest sees it.
+        if self.tilts[s] != (e == 1) {
+            harvest.seesaw = Some(end);
+        }
+        self.tilts[s] = e == 1;
+        let seesaw = level.seesaws[s];
+        let far = seesaw.ends()[1 - e];
+        if self.flight.is_some()
+            || self.slide.is_some()
+            || self.animals[0].pos.distance(far) >= SEESAW_STAND
+        {
+            return;
+        }
+        if let Some(to) = self.landing(s, end) {
+            let sheep = &mut self.animals[0];
+            self.flight = Some(Flight {
+                from: sheep.pos,
+                to,
+                left: FLIGHT,
+            });
+            self.lane = None;
+            sheep.facing = (end - seesaw.pivot).normalize_or(sheep.facing);
+            harvest.launch = Some(sheep.pos);
+        }
+    }
+
+    /// The sheep flies on: nothing steers it and nothing stops it until it lands.
+    fn fly(&mut self, dt: f32, harvest: &mut Harvest) {
+        let Some(mut flight) = self.flight else {
+            return;
+        };
+        let sheep = &mut self.animals[0];
+        sheep.nibble = (sheep.nibble - dt).max(0.);
+        sheep.speed = 0.;
+        flight.left -= dt;
+        if flight.left <= 0. {
+            sheep.pos = flight.to;
+            self.flight = None;
+            harvest.landed = Some(flight.to);
+        } else {
+            sheep.pos = flight.from.lerp(flight.to, 1. - flight.left / FLIGHT);
+            self.flight = Some(flight);
+        }
+    }
+
+    /// The sheep eats the cherries at its mouth, and its luck runs down.
+    fn eat_cherries(&mut self, dt: f32, harvest: &mut Harvest) {
+        self.glee = (self.glee - dt).max(0.);
+        if self.flight.is_some() {
+            return;
+        }
+        let sheep = &self.animals[0];
+        let muzzle = sheep.pos + sheep.facing * MUZZLE;
+        for cherry in &mut self.cherries {
+            if cherry.state == CherryState::Lying && cherry.pos.distance(muzzle) < CHERRY_EAT {
+                cherry.state = CherryState::Gone;
+                self.glee = (self.glee + GLEE_PER_CHERRY).min(GLEE_MAX);
+                harvest.cherry = Some(cherry.pos);
+            }
+        }
     }
 
     /// The way a push sends a bale: along the axis from the goat to it.
@@ -708,6 +1012,7 @@ impl Garden {
             && !level.walls.iter().any(|w| w.body.grown(r).contains(p))
             && !level.blocks.iter().any(|b| b.grown(r).contains(p))
             && !level.trees.iter().any(|t| t.pos.distance(p) < t.r + r)
+            && !(level.swing_gates.iter()).any(|g| g.opening.grown(r).contains(p))
             && (0..self.bales.len())
                 .all(|j| j == i || self.bales[j].distance(p) >= r + level.bales[j].r)
             && self
@@ -1208,6 +1513,15 @@ impl Garden {
                 found.push((8000 + i, pen.area.depth(p)));
             }
         }
+        // A closed gate stops both animals, jumping or not. Routes pass it: by the time the
+        // animal gets there, someone may stand on the plate.
+        if live {
+            for (i, gate) in level.swing_gates.iter().enumerate() {
+                if gate.opening.contains(p) && !self.swing_gate_open(i) {
+                    found.push((GATE_IDS + i, gate.opening.depth(p)));
+                }
+            }
+        }
         found
     }
 
@@ -1260,8 +1574,15 @@ impl Garden {
             return false;
         }
         let before = self.blockers(kind, height, from, true);
+        // A gate always lets an animal out of its room.
+        let gates = &self.level().swing_gates;
+        let latched = |id: usize| {
+            (GATE_IDS..GATE_IDS + gates.len()).contains(&id)
+                && (to - from).dot(gates[id - GATE_IDS].out) > 1e-4
+        };
         self.blockers(kind, height, to, true)
             .iter()
+            .filter(|(id, _)| !latched(*id))
             .all(|(id, depth)| before.iter().any(|(was, deep)| was == id && depth < deep))
     }
 
@@ -1327,6 +1648,47 @@ impl Garden {
     /// follows it has to jump there, see `jump_ahead`.
     pub fn leaping_route(&self, target: Vec2) -> Vec<Vec2> {
         self.route(Kind::Goat, target, true)
+    }
+
+    /// A route around the gates that are shut right now (the goat leaping as it can), for an
+    /// animal that must not get stuck on its way, like one walking to a plate.
+    pub fn route_now(&self, kind: Kind, target: Vec2) -> Vec<Vec2> {
+        let gates = &self.level().swing_gates;
+        let start = self.animals[kind.index()].pos;
+        let shut = |p: Vec2| {
+            (gates.iter().enumerate())
+                .any(|(i, g)| g.opening.grown(0.2).contains(p) && !self.swing_gate_open(i))
+        };
+        self.route_by(start, target, &|p| {
+            self.open(kind, p, kind == Kind::Goat) && !shut(p)
+        })
+    }
+
+    /// Which lawn cells the sheep could mow walking from `from`, through any gate (someone can
+    /// hold it), but not over the hedges a seesaw crosses.
+    pub fn sheep_mows_from(&self, from: Vec2) -> Vec<bool> {
+        let (_, previous) = self.flood_by(from, &|p| self.passable(Kind::Sheep, p));
+        let grid = self.grid();
+        let reach = MUZZLE + BITE - 0.05;
+        let span = (reach / STEP).ceil() as isize;
+        (self.cells.iter())
+            .map(|cell| {
+                let x = (cell.pos.x / STEP).round() as isize + (grid.cols / 2) as isize;
+                let z = (cell.pos.y / STEP).round() as isize + (grid.rows / 2) as isize;
+                (-span..=span).any(|dz| {
+                    (-span..=span).any(|dx| {
+                        let (x, z) = (x + dx, z + dz);
+                        if !(0..grid.cols as isize).contains(&x)
+                            || !(0..grid.rows as isize).contains(&z)
+                        {
+                            return false;
+                        }
+                        let id = z as usize * grid.cols + x as usize;
+                        previous[id] != usize::MAX && grid.point(id).distance(cell.pos) < reach
+                    })
+                })
+            })
+            .collect()
     }
 
     fn route(&self, kind: Kind, target: Vec2, leaps: bool) -> Vec<Vec2> {
@@ -1623,13 +1985,21 @@ impl Garden {
         {
             self.lane = None;
         }
-        let mut sheep_dir = self.lane.unwrap_or(sheep_input);
-        if let Some(away) = self.flee(self.animals[0].pos) {
-            sheep_dir = away;
-            self.lane = None;
+        if self.flight.is_some() {
+            self.fly(dt, &mut harvest);
+        } else {
+            let mut sheep_dir = self.lane.unwrap_or(sheep_input);
+            if let Some(away) = self.flee(self.animals[0].pos) {
+                sheep_dir = away;
+                self.lane = None;
+            }
+            self.walk(Kind::Sheep, sheep_dir, dt);
         }
-        self.walk(Kind::Sheep, sheep_dir, dt);
+        let jumping = self.animals[1].jump_left > 0.;
         self.walk(Kind::Goat, goat_input, dt);
+        if jumping && self.animals[1].jump_left == 0. {
+            self.land_on_seesaw(&mut harvest);
+        }
         self.blow(dt);
         self.shoo_gulls(dt, &mut harvest);
         self.herd(dt, &mut harvest);
@@ -1637,34 +2007,55 @@ impl Garden {
         self.sow(dt, &mut harvest);
         self.rain(dt, &mut harvest);
         self.lead_lambs(dt, &mut harvest);
+        self.eat_cherries(dt, &mut harvest);
 
-        // Every mouth on the pasture: the sheep's, then those of the lambs that are with it or
-        // in a pen. A mouth is where it bites, how far around, which way it looks and whose it is.
-        let sheep = &self.animals[0];
-        let mut mouths = vec![(sheep.pos + sheep.facing * MUZZLE, BITE, sheep.facing, None)];
+        // Every mouth on the pasture: the sheep's (not while it flies), those of the lambs that
+        // are with it or in a pen, and in a rose garden the goat's. A mouth is where it bites,
+        // how far around, which way it looks and whose it is.
+        let mut mouths = Vec::new();
+        if self.flight.is_none() {
+            let sheep = &self.animals[0];
+            let reach = if self.glee > 0. { GLEE_BITE } else { BITE };
+            let mouth = sheep.pos + sheep.facing * MUZZLE;
+            mouths.push((mouth, reach, sheep.facing, Mouth::Sheep));
+        }
         for (i, lamb) in self.lambs.iter().enumerate() {
             if lamb.state != LambState::Waiting {
                 let mouth = lamb.pos + lamb.facing * LAMB_MUZZLE;
-                mouths.push((mouth, LAMB_BITE, lamb.facing, Some(i)));
+                mouths.push((mouth, LAMB_BITE, lamb.facing, Mouth::Lamb(i)));
             }
+        }
+        if !self.level().roses.is_empty() && self.grounded(Kind::Goat) {
+            let goat = &self.animals[1];
+            let mouth = goat.pos + goat.facing * GOAT_MUZZLE;
+            mouths.push((mouth, GOAT_BITE, goat.facing, Mouth::Goat));
         }
         for (index, cell) in self.cells.iter_mut().enumerate() {
             cell.rest = (cell.rest - dt).max(0.);
             if cell.bites == 0 || cell.snow || cell.rest > 0. {
                 continue;
             }
-            // Lambs leave the flowers alone.
-            let Some(&(_, _, facing, lamb)) = mouths.iter().find(|(mouth, reach, _, lamb)| {
-                cell.pos.distance_squared(*mouth) < reach * reach
-                    && !(lamb.is_some() && cell.kind == CellKind::Flower)
+            let Some(&(_, _, facing, owner)) = mouths.iter().find(|(mouth, reach, _, owner)| {
+                let near = cell.pos.distance_squared(*mouth);
+                near < reach * reach
+                    && match owner {
+                        // The wide bite of the cherry luck never takes a flower.
+                        Mouth::Sheep => {
+                            !cell.thorny && (cell.kind != CellKind::Flower || near < BITE * BITE)
+                        }
+                        // Lambs leave the flowers alone.
+                        Mouth::Lamb(_) => !cell.thorny && cell.kind != CellKind::Flower,
+                        Mouth::Goat => cell.thorny,
+                    }
             }) else {
                 continue;
             };
             cell.bites -= 1;
             cell.rest = TALL_REST;
-            match lamb {
-                Some(i) => self.lambs[i].nibble = 0.25,
-                None => self.animals[0].nibble = 0.25,
+            match owner {
+                Mouth::Sheep => self.animals[0].nibble = 0.25,
+                Mouth::Lamb(i) => self.lambs[i].nibble = 0.25,
+                Mouth::Goat => self.animals[1].nibble = 0.25,
             }
             if cell.kind == CellKind::Flower {
                 self.flowers_eaten += 1;
@@ -1676,7 +2067,11 @@ impl Garden {
                         ((yaw / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as u8;
                     self.cut += 1;
                 }
-                harvest.grass = Some(cell.pos);
+                if owner == Mouth::Goat {
+                    harvest.trim = Some(cell.pos);
+                } else {
+                    harvest.grass = Some(cell.pos);
+                }
             }
         }
 
@@ -1688,12 +2083,52 @@ impl Garden {
                 harvest.weed = Some((plant.spot.pos, plant.kind));
             }
         }
+        self.note_gates(&mut harvest);
         // Mowing every last blade ends the garden by itself.
         if self.cut == self.lawn && self.finish() {
             harvest.won = true;
         }
         harvest
     }
+}
+
+/// Where the cherries of every cherry tree fall: around the trunk, each on its own lawn cell
+/// free of thorns and well away from the flowers. A cherry with no such cell nearby is left out.
+fn cherry_spots(level: &Level, cells: &[Cell]) -> Vec<Cherry> {
+    let flowers: Vec<Vec2> = (cells.iter())
+        .filter(|c| c.kind == CellKind::Flower)
+        .map(|c| c.pos)
+        .collect();
+    let free: Vec<Vec2> = (cells.iter())
+        .filter(|c| c.kind != CellKind::Flower && !c.thorny)
+        .map(|c| c.pos)
+        .filter(|p| {
+            flowers
+                .iter()
+                .all(|f| f.distance(*p) >= CHERRY_FLOWER_CLEAR)
+        })
+        .collect();
+    let mut cherries: Vec<Cherry> = Vec::new();
+    for (t, tree) in level.cherry_trees.iter().enumerate() {
+        let trunk = level.trees[tree.tree];
+        for k in 0..tree.count {
+            let turn = k as f32 * std::f32::consts::TAU / f32::from(tree.count) + 0.4 * t as f32;
+            let reach = tree.throw * (0.55 + 0.45 * (k as f32 * 0.618).fract());
+            let thrown = trunk.pos + Vec2::new(turn.sin(), turn.cos()) * reach;
+            let spot = (free.iter())
+                .filter(|p| cherries.iter().all(|c| c.pos != **p))
+                .min_by(|a, b| a.distance(thrown).total_cmp(&b.distance(thrown)))
+                .filter(|p| p.distance(thrown) < CHERRY_SNAP);
+            if let Some(&pos) = spot {
+                cherries.push(Cherry {
+                    tree: t,
+                    pos,
+                    state: CherryState::Hanging,
+                });
+            }
+        }
+    }
+    cherries
 }
 
 /// Spacing of the lawn cells.
@@ -1921,6 +2356,335 @@ mod tests {
         // The strip that was free from the start stays free.
         assert!(g.cells.iter().any(|c| !c.drift && !c.snow && !c.cut()));
         assert!(!g.cells[under_fir].snow, "under the fir it stays clear");
+    }
+
+    /// Cells cut by `run` that are not flowers.
+    fn mown(g: &Garden) -> usize {
+        (g.cells.iter())
+            .filter(|c| c.kind != CellKind::Flower && c.cut())
+            .count()
+    }
+
+    #[test]
+    fn shaking_drops_cherries_on_safe_spots() {
+        let mut g = garden_named("Der Kirschgarten");
+        let level = g.level();
+        let trunk = level.trees[level.cherry_trees[0].tree];
+        g.animals[1].pos = trunk.pos + Vec2::new(1.2, 0.);
+        g.animals[1].facing = Vec2::NEG_X;
+        assert_eq!(g.goat_action(), GoatAction::Shake(0));
+        // Looking away, the goat would jump instead.
+        g.animals[1].facing = Vec2::X;
+        assert_eq!(g.goat_action(), GoatAction::Jump);
+        g.animals[1].facing = Vec2::NEG_X;
+        g.command(Kind::Goat);
+        let fallen: Vec<Cherry> = g.cherries.iter().filter(|c| c.tree == 0).copied().collect();
+        assert!(fallen.len() >= 4, "only {} cherries", fallen.len());
+        let flowers: Vec<Vec2> = (g.cells.iter())
+            .filter(|c| c.kind == CellKind::Flower)
+            .map(|c| c.pos)
+            .collect();
+        for cherry in &fallen {
+            assert_eq!(cherry.state, CherryState::Lying);
+            assert!(cherry.pos.distance(trunk.pos) < 3.4);
+            assert!(flowers.iter().all(|f| f.distance(cherry.pos) >= 1.5));
+        }
+        // The other trees still hang full, and a tree shakes only once.
+        assert!((g.cherries.iter()).any(|c| c.tree == 1 && c.state == CherryState::Hanging));
+        assert_eq!(g.goat_action(), GoatAction::Jump);
+    }
+
+    #[test]
+    fn cherries_give_luck_that_widens_the_bite() {
+        let mut g = garden_named("Der Kirschgarten");
+        let level = g.level();
+        let trunk = level.trees[level.cherry_trees[0].tree];
+        g.animals[1].pos = trunk.pos + Vec2::new(1.2, 0.);
+        g.animals[1].facing = Vec2::NEG_X;
+        g.command(Kind::Goat);
+        let first = g.cherries_lying().next().unwrap().pos;
+        mouth_on(&mut g, first);
+        let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(harvest.cherry, Some(first));
+        assert!((g.glee - 2.).abs() < 0.05, "{}", g.glee);
+        // Every cherry of the tree together fills the luck, and no more.
+        let rest: Vec<Vec2> = g.cherries_lying().map(|c| c.pos).collect();
+        for spot in rest {
+            mouth_on(&mut g, spot);
+            g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        }
+        assert!(g.glee <= GLEE_MAX && g.glee > GLEE_MAX - 3.);
+        // With luck the sheep mows a wider swath than without.
+        let swath = |glee: f32| {
+            let mut g = garden_named("Der Kirschgarten");
+            g.glee = glee;
+            g.animals[0].pos = Vec2::new(-12., -1.);
+            g.animals[0].facing = Vec2::X;
+            run(&mut g, 1., Vec2::X, Vec2::ZERO);
+            (g.cells.iter())
+                .filter(|c| c.cut())
+                .map(|c| (c.pos.y + 1.).abs())
+                .fold(0., f32::max)
+        };
+        assert!(swath(GLEE_MAX) > 1.0);
+        assert!(swath(0.) < 0.95);
+    }
+
+    #[test]
+    fn luck_spares_the_flowers() {
+        let mut g = garden_named("Der Kirschgarten");
+        g.glee = GLEE_MAX;
+        g.animals[0].pos = Vec2::new(-11., -2.7);
+        g.animals[0].facing = Vec2::X;
+        run(&mut g, 1.5, Vec2::X, Vec2::ZERO);
+        // The bed at (-7.5, -5) reaches into the wide bite, but not into the normal one.
+        assert_eq!(g.flowers_eaten, 0);
+        assert!(g.cut > 10);
+    }
+
+    #[test]
+    fn only_the_goat_trims_the_thorny_seam_and_it_counts() {
+        let mut g = garden_named("Der Rosengarten");
+        let level = g.level();
+        let rose = level.roses[0];
+        let bush = level.trees[rose.tree];
+        let seam = |p: Vec2| p.distance(bush.pos) < bush.r + rose.seam;
+        // A thorny cell west of the first bush.
+        let c = (g.cells.iter())
+            .position(|c| c.thorny && seam(c.pos) && c.pos.x < bush.pos.x - 1.)
+            .expect("a thorny cell in the seam");
+        let spot = g.cells[c].pos;
+        assert!(seam(spot) && g.cells[c].bites == 1);
+        // The sheep stands at it and gets nothing.
+        mouth_on(&mut g, spot);
+        run(&mut g, 1., Vec2::ZERO, Vec2::ZERO);
+        assert!(!g.cells[c].cut());
+        assert!(!g.cells.iter().any(|c| c.thorny && c.cut()));
+        // The goat trims it, and it counts like any lawn.
+        g.animals[0].pos = Vec2::new(13., 8.);
+        g.animals[1].pos = spot - Vec2::X * GOAT_MUZZLE;
+        g.animals[1].facing = Vec2::X;
+        let mut trimmed = None;
+        for _ in 0..6 {
+            trimmed = g.tick(DT, Vec2::ZERO, Vec2::ZERO).trim.or(trimmed);
+        }
+        assert!(g.cells[c].cut() && trimmed.is_some());
+        assert_eq!(g.cells[c].cut_heading, 2);
+        assert_eq!(g.cut, mown(&g));
+        // Plain grass and flowers are not the goat's.
+        let plain = (g.cells.iter())
+            .position(|o| !o.thorny && o.kind == CellKind::Grass && !o.cut() && o.pos.y > 6.)
+            .unwrap();
+        g.animals[1].pos = g.cells[plain].pos - Vec2::X * GOAT_MUZZLE;
+        run(&mut g, 1., Vec2::ZERO, Vec2::ZERO);
+        assert!(!g.cells[plain].cut());
+        assert_eq!(g.flowers_eaten, 0);
+    }
+
+    #[test]
+    fn one_lap_round_the_bush_trims_the_seam() {
+        let mut g = garden_named("Der Rosengarten");
+        let level = g.level();
+        let rose = *level
+            .roses
+            .iter()
+            .find(|r| level.trees[r.tree].pos == Vec2::new(-11., -5.5))
+            .unwrap();
+        let bush = level.trees[rose.tree];
+        let ring: Vec<usize> = (0..g.cells.len())
+            .filter(|&i| g.cells[i].pos.distance(bush.pos) < bush.r + rose.seam)
+            .collect();
+        assert!(ring.iter().all(|&i| g.cells[i].thorny));
+        g.animals[1].pos = bush.pos + Vec2::X * 1.5;
+        g.animals[1].facing = Vec2::Y;
+        for _ in 0..(2.5 / DT) as usize {
+            let out = g.animals[1].pos - bush.pos;
+            let along = Vec2::new(-out.y, out.x).normalize();
+            let steer = along + out.normalize() * (1.5 - out.length());
+            g.tick(DT, Vec2::ZERO, steer);
+        }
+        let cut = ring.iter().filter(|&&i| g.cells[i].cut()).count();
+        assert!(cut * 10 >= ring.len() * 9, "{cut} of {}", ring.len());
+    }
+
+    #[test]
+    fn a_plate_holds_the_gate_and_the_latch_lets_out() {
+        let mut g = garden_named("Die Heckenzimmer");
+        let gate = g.level().swing_gates[0].clone();
+        assert_eq!(
+            (gate.opening.pos, gate.out),
+            (Vec2::new(-10.67, -2.), Vec2::Y)
+        );
+        g.animals[0].pos = Vec2::new(-10.67, 0.5);
+        g.animals[1].pos = Vec2::new(0., 6.);
+        run(&mut g, 2., Vec2::NEG_Y, Vec2::ZERO);
+        assert!(g.animals[0].pos.y > -1.8, "{}", g.animals[0].pos);
+        assert!(!g.swing_gate_open(0));
+        // The goat steps onto the plate: the gate opens and the sheep walks in.
+        g.animals[1].pos = gate.plates[0].pos;
+        let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(harvest.creak, Some((gate.opening.pos, true)));
+        run(&mut g, 2., Vec2::NEG_Y, Vec2::ZERO);
+        assert!(g.animals[0].pos.y < -3., "{}", g.animals[0].pos);
+        // The goat walks off: the gate shuts, and the sheep still gets out.
+        g.animals[1].pos = Vec2::new(-2., 5.);
+        assert_eq!(
+            g.tick(DT, Vec2::ZERO, Vec2::ZERO).creak,
+            Some((gate.opening.pos, false))
+        );
+        run(&mut g, 2.5, Vec2::Y, Vec2::ZERO);
+        assert!(g.animals[0].pos.y > -1.4, "{}", g.animals[0].pos);
+    }
+
+    #[test]
+    fn the_gate_never_shuts_on_an_animal_and_nobody_lets_itself_in() {
+        let mut g = garden_named("Die Heckenzimmer");
+        let gate = g.level().swing_gates[0].clone();
+        g.animals[1].pos = gate.plates[0].pos;
+        g.animals[0].pos = gate.opening.pos;
+        g.animals[1].pos = Vec2::new(-2., 5.);
+        assert!(g.swing_gate_open(0));
+        run(&mut g, 1., Vec2::NEG_Y, Vec2::ZERO);
+        assert!(g.animals[0].pos.y < -3., "{}", g.animals[0].pos);
+        // Alone, the goat steps off the plate and finds the gate shut.
+        let mut g = garden_named("Die Heckenzimmer");
+        g.animals[0].pos = Vec2::new(-14., 6.);
+        g.animals[1].pos = gate.plates[0].pos;
+        for _ in 0..(2.5 / DT) as usize {
+            let toward = (gate.opening.pos - g.animals[1].pos).normalize_or_zero();
+            g.tick(DT, Vec2::ZERO, toward);
+        }
+        assert!(g.animals[1].pos.y > -1.8, "{}", g.animals[1].pos);
+        // Every plate lies well away from its opening.
+        for (i, level) in levels().iter().enumerate() {
+            for gate in &level.swing_gates {
+                for plate in &gate.plates {
+                    let d = ((plate.pos - gate.opening.pos).abs() - gate.opening.half)
+                        .max(Vec2::ZERO)
+                        .length();
+                    assert!(d >= PLATE_GAP, "garden {}: plate at {}", i + 1, plate.pos);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn nobody_slips_round_a_hedge_along_the_fence() {
+        // Pressed against the fence, an animal still stops at every hedge and box hedge: the
+        // far side of each stays out of reach.
+        type Kept = fn(Vec2) -> bool;
+        let cases: [(&str, Vec2, Vec2, Kept); 4] = [
+            (
+                "Die Heckenzimmer",
+                Vec2::new(-15.5, 0.),
+                Vec2::new(-0.3, -1.),
+                |p| p.y > -2.25,
+            ),
+            (
+                "Das Seegut",
+                Vec2::new(-19.5, -7.),
+                Vec2::new(-0.3, 1.),
+                |p| p.y < -4.75,
+            ),
+            (
+                "Der Kirschgarten",
+                Vec2::new(0., 7.5),
+                Vec2::new(1., 0.3),
+                |p| p.x < 2.25,
+            ),
+            (
+                "Der Spielplatz",
+                Vec2::new(-8., -9.5),
+                Vec2::new(1., -0.3),
+                |p| p.x < -5.75,
+            ),
+        ];
+        for (garden, from, steer, kept) in cases {
+            let mut g = garden_named(garden);
+            g.animals[0].pos = from;
+            g.animals[1].pos = Vec2::new(10., 6.);
+            run(&mut g, 4., steer, Vec2::ZERO);
+            let at = g.animals[0].pos;
+            assert!(kept(at), "{garden}: the sheep got round the hedge to {at}");
+        }
+    }
+
+    #[test]
+    fn a_bale_on_the_plate_holds_the_gate_for_good() {
+        let mut g = garden_named("Die Heckenzimmer");
+        let plate = g.level().swing_gates[2].plates[0];
+        g.animals[0].pos = Vec2::new(10.67, 0.5);
+        for _ in 0..2 {
+            g.animals[1].pos = g.bales[0] - Vec2::Y * 1.25;
+            g.animals[1].facing = Vec2::Y;
+            assert_eq!(g.goat_action(), GoatAction::Push(0));
+            g.command(Kind::Goat);
+        }
+        assert!(plate.contains(g.bales[0]), "{}", g.bales[0]);
+        g.animals[1].pos = Vec2::new(-10., 6.);
+        assert!(g.swing_gate_open(2));
+        run(&mut g, 2., Vec2::NEG_Y, Vec2::ZERO);
+        assert!(g.animals[0].pos.y < -3., "{}", g.animals[0].pos);
+    }
+
+    #[test]
+    fn the_goat_sends_the_sheep_over_the_hedge_both_ways() {
+        for (sheep, goat, landing) in [
+            (
+                Vec2::new(-7.8, 3.),
+                Vec2::new(-4.2, 3.),
+                Vec2::new(-1.8, 3.),
+            ),
+            (
+                Vec2::new(-4.2, 3.),
+                Vec2::new(-7.8, 3.),
+                Vec2::new(-10.2, 3.),
+            ),
+        ] {
+            let mut g = garden_named("Der Spielplatz");
+            g.animals[0].pos = sheep;
+            g.animals[0].facing = Vec2::Y;
+            g.animals[1].pos = goat;
+            assert_eq!(g.goat_action(), GoatAction::Jump);
+            g.command(Kind::Goat);
+            let (mut launched, mut cut_in_flight) = (false, false);
+            for _ in 0..(2.2 / DT) as usize {
+                let (flying, before) = (g.flight.is_some(), g.cut);
+                // Steering does nothing in the air.
+                let steer = if launched { Vec2::X } else { Vec2::ZERO };
+                let harvest = g.tick(DT, steer, Vec2::ZERO);
+                launched |= harvest.launch.is_some();
+                // It may bite again in the tick it lands.
+                cut_in_flight |= flying && g.flight.is_some() && g.cut != before;
+                if launched && g.flight.is_none() {
+                    break;
+                }
+            }
+            assert!(launched && g.flight.is_none());
+            assert!(!cut_in_flight, "the sheep mowed in the air");
+            assert!(
+                g.animals[0].pos.distance(landing) < 0.05,
+                "{}",
+                g.animals[0].pos
+            );
+        }
+    }
+
+    #[test]
+    fn no_flight_without_the_sheep_on_the_far_end() {
+        let mut g = garden_named("Der Spielplatz");
+        g.animals[0].pos = Vec2::new(-9., -2.);
+        g.animals[1].pos = Vec2::new(-4.3, 3.1);
+        g.command(Kind::Goat);
+        let mut tips = 0;
+        for _ in 0..(2. / DT) as usize {
+            tips += g.tick(DT, Vec2::ZERO, Vec2::ZERO).seesaw.is_some() as usize;
+        }
+        assert_eq!(tips, 1);
+        assert!(g.flight.is_none() && g.tilts[0]);
+        assert_eq!(g.animals[0].pos, Vec2::new(-9., -2.));
+        // The goat landed on the end of the plank.
+        assert_eq!(g.animals[1].pos, Vec2::new(-4.2, 3.));
     }
 
     #[test]
@@ -2575,9 +3339,16 @@ mod tests {
             g.weeds.fill(0.);
             // Bales get pushed out of the way; the bot test shows that they can be.
             g.bales.clear();
-            let (_, sheep_reach) = g.flood(Kind::Sheep, g.animals[0].pos, false);
-            // The grass in the pens is the lambs' job.
-            let lawn = g.cells.iter().filter(|c| c.kind != CellKind::Flower);
+            // The sheep also gets where a seesaw sends it, and from there on.
+            let reach = sheep_reach(&g, g.animals[0].pos);
+            let sheep_reach: Vec<usize> = (0..grid.len())
+                .map(|id| if reach[id] { id } else { usize::MAX })
+                .collect();
+            // The grass in the pens is the lambs' job, the thorny seams the goat's.
+            let lawn = g
+                .cells
+                .iter()
+                .filter(|c| c.kind != CellKind::Flower && !c.thorny);
             for cell in lawn.filter(|c| !g.in_pen(c.pos)) {
                 let reachable = (0..grid.len()).any(|id| {
                     sheep_reach[id] != usize::MAX
@@ -2610,6 +3381,7 @@ mod tests {
                 level.pens.is_empty() || !level.lambs.is_empty(),
                 "{name}: a pen but no lambs"
             );
+            summer_is_playable(&g, &goat_reach, &reach);
             // A seed spot no dandelion reaches, not even from seedling to seedling, would
             // never sprout.
             let mut sown: Vec<Vec2> = (level.weeds.iter())
@@ -2626,6 +3398,163 @@ mod tests {
                 sown.push(seeds.swap_remove(i));
             }
             assert!(seeds.is_empty(), "{name}: no dandelion sows {seeds:?}");
+        }
+    }
+
+    /// Grid points the sheep reaches from `start`, walking and flying from seesaws, with every
+    /// gate open (someone can always stand on a plate) and the weeds and bales out of the way.
+    fn sheep_reach(g: &Garden, start: Vec2) -> Vec<bool> {
+        let grid = g.grid();
+        let mut reach = vec![false; grid.len()];
+        let mut starts = vec![start];
+        let mut flown = Vec::new();
+        while let Some(from) = starts.pop() {
+            let (_, previous) = g.flood(Kind::Sheep, from, false);
+            for id in 0..grid.len() {
+                reach[id] |= previous[id] != usize::MAX;
+            }
+            for (s, seesaw) in g.level().seesaws.iter().enumerate() {
+                for (e, end) in seesaw.ends().into_iter().enumerate() {
+                    let stands = (0..grid.len())
+                        .any(|id| reach[id] && grid.point(id).distance(end) < SEESAW_STAND - 0.1);
+                    if stands && !flown.contains(&(s, e)) {
+                        flown.push((s, e));
+                        let goat_end = seesaw.ends()[1 - e];
+                        starts.extend(g.landing(s, goat_end));
+                    }
+                }
+            }
+        }
+        reach
+    }
+
+    /// What the summer needs on top: cherries the sheep gets to, trunks and seams the goat gets
+    /// to, gates with plates both can stand on, and seesaws that never strand the sheep.
+    fn summer_is_playable(g: &Garden, goat_reach: &[usize], sheep: &[bool]) {
+        let level = g.level();
+        let name = level.name;
+        let grid = g.grid();
+        let near = |reach: &dyn Fn(usize) -> bool, spot: Vec2, within: f32| {
+            (0..grid.len()).any(|id| reach(id) && grid.point(id).distance(spot) < within)
+        };
+        let goat = |id: usize| goat_reach[id] != usize::MAX;
+        let sheep = |id: usize| sheep[id];
+        for cell in g.cells.iter().filter(|c| c.thorny) {
+            assert!(
+                near(&goat, cell.pos, GOAT_MUZZLE + GOAT_BITE - 0.05),
+                "{name}: the goat can't trim {:?}",
+                cell.pos
+            );
+        }
+        for cherry in &g.cherries {
+            assert!(
+                near(&sheep, cherry.pos, MUZZLE + CHERRY_EAT - 0.05),
+                "{name}: the sheep can't eat the cherry at {:?}",
+                cherry.pos
+            );
+        }
+        let mut things: Vec<Vec2> = level.bales.iter().map(|b| b.pos).collect();
+        things.extend(
+            level
+                .swing_gates
+                .iter()
+                .flat_map(|g| g.plates.iter().map(|p| p.pos)),
+        );
+        things.extend(level.seesaws.iter().flat_map(|s| s.ends()));
+        for (t, tree) in level.cherry_trees.iter().enumerate() {
+            let trunk = level.trees[tree.tree];
+            assert!(
+                near(&goat, trunk.pos, trunk.r + SHAKE_REACH - 0.1),
+                "{name}: the goat can't shake the tree at {:?}",
+                trunk.pos
+            );
+            let kept = g.cherries.iter().filter(|c| c.tree == t).count();
+            assert!(
+                kept * 2 >= usize::from(tree.count),
+                "{name}: tree {t} lost its cherries"
+            );
+            // The goat's button must not shake where it should push or jump.
+            assert!(
+                things.iter().all(|p| p.distance(trunk.pos) >= 3.),
+                "{name}: the tree at {:?} is in the way",
+                trunk.pos
+            );
+        }
+        for gate in &level.swing_gates {
+            let o = gate.opening;
+            let long = if o.half.x > o.half.y {
+                Vec2::X
+            } else {
+                Vec2::Y
+            };
+            for side in [-1., 1.] {
+                let post = o.pos + long * side * (o.half.dot(long) + 0.1);
+                assert!(
+                    level.blocks.iter().any(|b| b.contains(post)),
+                    "{name}: the gate at {:?} has no hedge beside it",
+                    o.pos
+                );
+            }
+            assert!(
+                gate.plates
+                    .iter()
+                    .any(|p| (p.pos - o.pos).dot(gate.out) > 0.),
+                "{name}: the gate at {:?} has no plate outside",
+                o.pos
+            );
+            for plate in &gate.plates {
+                assert!(
+                    near(&sheep, plate.pos, plate.r - 0.1) && near(&goat, plate.pos, plate.r - 0.1),
+                    "{name}: nobody gets onto the plate at {:?}",
+                    plate.pos
+                );
+            }
+        }
+        // A hedge or wall ending right at the fence could be walked round along the fence.
+        if level.world == crate::level::World::Sommer {
+            let rects = level
+                .blocks
+                .iter()
+                .chain(level.walls.iter().map(|w| &w.body));
+            for r in rects {
+                let (low, high) = (r.pos - r.half, r.pos + r.half);
+                let flush = |a: f32, b: f32| (a - b).abs() < 0.05;
+                assert!(
+                    !(flush(low.x, -level.half.x)
+                        || flush(high.x, level.half.x)
+                        || flush(low.y, -level.half.y)
+                        || flush(high.y, level.half.y)),
+                    "{name}: the hedge at {:?} ends flush with the fence",
+                    r.pos
+                );
+            }
+        }
+        for (s, seesaw) in level.seesaws.iter().enumerate() {
+            assert!(
+                (level.walls.iter()).any(|w| w.jumpable && w.body.contains(seesaw.pivot)),
+                "{name}: the seesaw at {:?} lies on no low hedge",
+                seesaw.pivot
+            );
+            for end in seesaw.ends() {
+                assert!(
+                    g.passable(Kind::Sheep, end) && near(&goat, end, 0.4),
+                    "{name}: the seesaw end at {end:?} is out of reach"
+                );
+                let dir = (end - seesaw.pivot).normalize();
+                let landing = g.landing(s, end);
+                assert_eq!(
+                    landing,
+                    Some(end + dir * seesaw.reach),
+                    "{name}: landing at {end:?}"
+                );
+                // No flight strands the sheep: from where it lands it gets back to the start.
+                let back = sheep_reach(g, landing.unwrap());
+                let home = g.animals[0].pos;
+                assert!(
+                    (0..grid.len()).any(|id| back[id] && grid.point(id).distance(home) < 0.5),
+                    "{name}: a flight to {landing:?} strands the sheep"
+                );
+            }
         }
     }
 

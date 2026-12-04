@@ -6,7 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Welt 5, der Frühling, spielt mit Platzhaltern, bis diese neun Aufträge geliefert sind. Die 44 Aufträge der ersten vier Welten sind erledigt. [Weltplanung Frühling](planung-fruehling.md) · [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md) · [Weltplanung Winter](planung-winter.md)
+Welt 5, der Frühling, und Welt 6, der Sommer, spielen mit Platzhaltern, bis diese neunzehn Aufträge geliefert sind. Die 44 Aufträge der ersten vier Welten sind erledigt. [Weltplanung Sommer](planung-sommer.md) · [Weltplanung Frühling](planung-fruehling.md) · [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md) · [Weltplanung Winter](planung-winter.md)
 
 ### 45. Die fünf Frühlingsgärten
 
@@ -70,6 +70,76 @@ Welt 5, der Frühling, spielt mit Platzhaltern, bis diese neun Aufträge geliefe
 - **Platzhalter:** die Dorfmusik. Das Lamm blökt mit der leiseren Stimme des Schafs, der Schauer beginnt mit dem Geräusch des Siels, Samenflug und Keimen sind stumm.
 - **Liefern:** als 16-Bit-PCM-WAV in `assets/audio/`: `music_fruehling.wav`, `lamb.wav` (helles Blöken), `rain.wav` (ein Schauer von fünf Sekunden), `seeds.wav` (leises Rieseln von zwei Sekunden vor dem Samenflug) und `sprout.wav` (kurzes Ploppen beim Keimen).
 - **Einbau:** `Music` in [src/music.rs](src/music.rs) um den Frühling erweitern, die Geräusche in `Sounds` in [src/main.rs](src/main.rs) laden und in `play` an den markierten Stellen abspielen.
+
+### 54. Die fünf Sommergärten
+
+- **Wofür:** die Gartenmodelle von Garten 26 bis 30: Kirschgarten (28 × 16 m), Rosengarten (30 × 18 m), Heckenzimmer (32 × 18 m), Spielplatz (34 × 20 m) und Seegut (40 × 24 m).
+- **Platzhalter:** einfache Formen (`Look::Shapes`): grüne Fläche, Lattenzaun, Buchshecken als niedrige grüne Quader, hohe Hecken als dunkelgrüne Quader von 1,8 m, Kugelbäume. Am Seegut liegt hinter dem Nordzaun ein blauer Streifen als See.
+- **Liefern:** `assets/models/kirschgarten.glb`, `rosengarten.glb`, `heckenzimmer.glb`, `spielplatz.glb` und `seegut.glb`, jedes mit den Markern seiner Vorlage in `assets/gardens/` (gleicher Name, `.gltf`). Zu sehen sein müssen: niedrige Buchshecken an den `Mauer`-Markern, über die die Ziege sichtbar springen kann, mannshohe Hecken an den `Block`-Markern, zwei Torpfosten an jeder `Pforte`, auf dem Spielplatz ein Sandkasten und eine Bank, am Seegut der Holzsteg am `Floss`-Marker und das Seeufer mit Schilf hinter dem Nordzaun. Die neuen Markertypen stehen in [planung-sommer.md](planung-sommer.md).
+- **Einbau:** in [src/level.rs](src/level.rs) bei den fünf Gärten `look: Look::Model(...)` und `markers` auf das GLB setzen. Hecken, Zaun und See in `meadow::shapes` entfallen dann von selbst.
+
+### 55. Kirschbaum
+
+- **Wofür:** der Baum, den die Ziege schüttelt, und die Kirschen, die das Schaf frisst.
+- **Platzhalter:** ein brauner Zylinder als Stamm, eine grüne Kugel als Krone, rote Kugeln an der Krone und im Gras.
+- **Liefern:** `assets/models/cherry_tree.glb` mit Stammradius 1 m (das Spiel skaliert auf den Marker, meist 0,6 m), einem Formschlüssel `Schuetteln` für die wackelnde Krone und den hängenden Kirschen als eigenem Mesh, damit sie nach dem Schütteln verschwinden. Dazu `assets/models/cherry.glb`, eine Kirsche mit Stiel, etwa 6 cm.
+- **Einbau:** in [src/summer.rs](src/summer.rs) Stamm und Krone durch das Modell ersetzen, den Formschlüssel abspielen, wenn die Kirschen fallen, und die Kugeln der Kirschen durch `cherry.glb`.
+
+### 56. Rosenbusch und Dornensaum
+
+- **Wofür:** die Rosenbüsche und das dornige Gras rundherum, das nur die Ziege schneidet.
+- **Platzhalter:** ein dunkelgrüner Zylinder mit rosa Kugeln, über jedem dornigen Grasbüschel ein rötlicher Schleier, bis die Ziege ihn schneidet.
+- **Liefern:** `assets/models/rose_bush.glb` mit drei Meshes in drei Rosenfarben, Radius 1 m. Dazu `thorn_grass.glb` (Gras mit Dornenranken, Maße wie das kurze Gras), `thorn_stubble.glb` (der geschnittene Saum) und abgeschnittene Ranken als fünftes Mesh in `assets/models/browse_clippings.glb`.
+- **Einbau:** in [src/summer.rs](src/summer.rs) die Büsche mit dem Modell zeichnen und die Schleier weglassen. In `meadow::build_level` die dornigen Zellen (`Cell::thorny`) mit `thorn_grass` und `thorn_stubble` bepflanzen, bei `Harvest::trim` die Ranken ausstreuen.
+
+### 57. Pforte und Trittplatte
+
+- **Wofür:** die Pforten in den hohen Hecken, ihre Trittplatten und die Hecken selbst.
+- **Platzhalter:** ein braunes Brett zwischen zwei Pfosten, eine graue Scheibe mit goldenem Rand, der aufleuchtet, solange jemand darauf steht, und eine Perlenschnur von der Platte zur Pforte.
+- **Liefern:** `assets/models/swing_gate.glb` (Flügel 1,6 m breit, Scharnier im Ursprung, geschlossen entlang +X), `gate_post.glb`, `pressure_plate.glb` (Radius 0,6 m, Formschlüssel `Gedrueckt`, mit einer Kette, die zum Pfosten zeigt) und `hedge.glb`, ein Heckenstück 1 m lang, 0,5 m dick und 1,8 m hoch, das entlang der `Block`-Marker gekachelt wird.
+- **Einbau:** in [src/summer.rs](src/summer.rs) Flügel, Pfosten und Platten durch die Modelle ersetzen. Der Flügel dreht sich schon nach `Garden::swing_gate_open`, der Formschlüssel der Platte folgt dem goldenen Leuchten.
+
+### 58. Wippe
+
+- **Wofür:** die Wippe über der Buchshecke, mit der die Ziege das Schaf hinüberschickt.
+- **Platzhalter:** ein braunes Brett auf einem grauen Zylinder, goldene Ringe am Boden, weiße Perlen als Flugbahn, solange das Schaf auf einem Ende steht.
+- **Liefern:** `assets/models/seesaw.glb` mit zwei Meshes, Bock und Brett, 3,6 m lang, Drehpunkt im Ursprung. Dazu am Schafmodell eine Pose `Fliegen` mit ausgestreckten Beinen.
+- **Einbau:** in [src/summer.rs](src/summer.rs) Bock und Brett ersetzen, das Brett neigt sich schon nach `Garden::tilts`. In `meadow::move_animals` das fliegende Schaf (`Garden::flight`) in die Pose bringen.
+
+### 59. Sommergras und Sommerblumen
+
+- **Wofür:** die Pflanzen der Welt: kurzes Gras, hohes Gras, Stoppeln und drei Blumen für die Beete.
+- **Platzhalter:** die Pflanzen des Dorfs.
+- **Liefern:** `assets/models/summer_grass.glb` mit drei Meshes (Gras, eins mit Klee, eins mit Schafgarbe), `summer_grass_tall.glb`, `summer_stubble.glb` sowie `lavender.glb`, `cornflower.glb` und `poppy.glb`. Maße und Aufbau wie bei den Winterpflanzen.
+- **Einbau:** in `meadow::setup` eine `Flora` für den Sommer anlegen und in `Kit::flora` zurückgeben.
+
+### 60. Sommerkulisse
+
+- **Wofür:** die Umgebung hinter dem Zaun: der See mit Schilf, das Gutshaus mit Terrasse, Pappeln und Kornfelder.
+- **Platzhalter:** das Leinentuch der Dorfgärten unter einem hellblauen Himmel.
+- **Liefern:** `assets/models/sommer_kulisse.glb`. Der See liegt hinter dem Nordzaun. Die Kulisse lässt das 40 × 24 Meter große Seegut frei und wird für kleinere Gärten zusammengeschoben wie im Winter. Himmelsfarbe `#BFE3F0`, oder eine bessere in der Blender-Szene.
+- **Einbau:** in `meadow::setup` zur Liste der Kulissen hinzufügen, in `meadow::build_level` die Zeile entfernen, die den Sommer auf das Leinentuch stellt, und die Skalierung des Winters übernehmen.
+
+### 61. Sommerkarte, Medaillons und Kirschsymbol
+
+- **Wofür:** die sechste Seite der Gartenkarte, die Vorschaubilder der fünf Gärten und das Symbol für das Kirschglück.
+- **Platzhalter:** hellblauer Grund ohne Bild, einfarbige Scheiben als Stationen, oben der Text „Kirschglück“ mit den Sekunden.
+- **Liefern:** `assets/ui/map_sommer.png` mit 1944 × 800 Pixeln, die fünf Stationen an denselben Stellen wie auf den anderen Karten. Dazu `assets/ui/garden26.png` bis `garden30.png` mit je 520 × 200 Pixeln und `assets/ui/icon_cherry.png` mit 64 × 64 Pixeln.
+- **Einbau:** Die Karte zeigt die Bilder, sobald die Dateien da sind. Danach die Ausnahme für den Sommer im Test `each_world_has_its_own_page_of_gardens` in [src/map.rs](src/map.rs) entfernen. Das Symbol zeigt [src/hud.rs](src/hud.rs) vor den Sekunden statt des Worts.
+
+### 62. Floßfahrt
+
+- **Wofür:** der Abschluss des Seeguts, wie Almabtrieb, Kutter, Winterfest und Maifest.
+- **Platzhalter:** das Picknick am `Floss`-Marker auf dem Steg, dazu ein braunes Brett als Floß auf dem See.
+- **Liefern:** `assets/models/flossfahrt.glb` als animierte Szene von etwa neun Sekunden: das Floß mit Girlande, Lampions und einem Korb Kirschen, die Gäste und die Lämmer warten an Bord, die Ziege steigt dem Schaf auf den Rücken, das Floß legt ab und treibt in die Abendsonne, Schwalben fliegen und Glühwürmchen steigen auf. Die Szene beginnt am `Floss`-Marker im Modell des Seeguts.
+- **Einbau:** wie das Winterfest: `Finale::load` in `meadow::setup`, Wartezeit der Wertung in `hud::dialog_open`. In [src/level.rs](src/level.rs) das Picknick nicht mehr auf den Steg legen.
+
+### 63. Klang des Sommers
+
+- **Wofür:** Musik und Geräusche der Welt.
+- **Platzhalter:** die Dorfmusik. Das Schütteln klingt wie das Knabbern, die Kirsche wie das Mähen, das Schneiden wie ein leises Knabbern, die Pforte wie der rollende Heuballen und beim Schließen wie die Glocke, die Wippe wie die Schneekugel, Abflug und Dornen wie das Blöken.
+- **Liefern:** als 16-Bit-PCM-WAV in `assets/audio/`: `music_sommer.wav`, `crickets.wav` (Grillen als Schleife), `shake.wav` (Blätterrascheln), `cherry.wav` (leises Ploppen), `snip.wav` (die Ziege schneidet), `gate.wav` (Knarren beim Öffnen), `gate_shut.wav` (Klacken beim Schließen), `seesaw.wav` (Holzklappern beim Kippen) und `boing.wav` (Abflug).
+- **Einbau:** `Music` in [src/music.rs](src/music.rs) um den Sommer erweitern, die Grillen als Umgebungsschleife einbauen, die Geräusche in `Sounds` in [src/main.rs](src/main.rs) laden und in `play` an den markierten Stellen abspielen.
 
 ## Erledigt
 

@@ -49,7 +49,7 @@ impl Daylight {
     fn in_world(world: World) -> Self {
         let (from, [r, g, b], lux, [sr, sg, sb], fill) = match world {
             // Until the spring has its own light it borrows the village's.
-            World::Village | World::Fruehling => (
+            World::Village | World::Fruehling | World::Sommer => (
                 [-13., 17., 7.],
                 [255, 239, 209],
                 3520.,

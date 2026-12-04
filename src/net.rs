@@ -4,13 +4,13 @@
 //! to the host and mirrors the garden from the snapshots the host sends back every frame.
 
 use crate::{
-    garden::{Animal, CellKind, Flock, Garden, Harvest, Lamb, LambState},
+    garden::{Animal, CellKind, CherryState, Flight, Flock, Garden, Harvest, Lamb, LambState},
     level::levels,
 };
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 8;
+pub const VERSION: u8 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -106,6 +106,12 @@ pub struct Snapshot {
     pub rings: u32,
     pub gulls: Vec<Flock>,
     pub lambs: Vec<Lamb>,
+    /// Where each cherry is; which tree it hangs on and where it falls is in the level.
+    pub cherries: Vec<CherryState>,
+    pub glee: f32,
+    pub tilts: Vec<bool>,
+    /// Seconds the flying sheep has left in the air.
+    pub flight: Option<f32>,
     pub drained: bool,
     pub lane: Option<Vec2>,
     pub paused: bool,
@@ -145,6 +151,10 @@ impl Snapshot {
             rings: garden.rings,
             gulls: garden.gulls.clone(),
             lambs: garden.lambs.clone(),
+            cherries: garden.cherries.iter().map(|c| c.state).collect(),
+            glee: garden.glee,
+            tilts: garden.tilts.clone(),
+            flight: garden.flight.map(|f| f.left),
             drained: garden.drained,
             lane: garden.lane,
             paused: garden.paused,
@@ -169,6 +179,8 @@ impl Snapshot {
             || self.bales.len() != garden.bales.len()
             || self.gulls.len() != garden.gulls.len()
             || self.lambs.len() != garden.lambs.len()
+            || self.cherries.len() != garden.cherries.len()
+            || self.tilts.len() != garden.tilts.len()
         {
             return harvest;
         }
@@ -201,6 +213,7 @@ impl Snapshot {
             if pose.bites < cell.bites {
                 match cell.kind {
                     CellKind::Flower => harvest.flower = Some(index),
+                    _ if cell.thorny => harvest.trim = Some(cell.pos),
                     _ => harvest.grass = Some(cell.pos),
                 }
             }
@@ -234,6 +247,44 @@ impl Snapshot {
                 harvest.sown = Some(plant.spot.pos);
             }
         }
+        // A restart on the host keeps the level: its tilts and flight start over unheard.
+        let restarted = self.time < garden.time;
+        let bales = garden.level().bales.iter();
+        for (cherry, &state) in garden.cherries.iter_mut().zip(&self.cherries) {
+            // Shaken and eaten in the same frame it goes straight from the tree to gone, unless
+            // a bale lay on its spot.
+            let rolled = (self.bales.iter().zip(bales.clone()))
+                .any(|(b, spot)| b.distance(cherry.pos) < spot.r + crate::garden::BALE_MARGIN);
+            let eaten = cherry.state == CherryState::Lying
+                || (cherry.state == CherryState::Hanging && !rolled);
+            if eaten && state == CherryState::Gone {
+                harvest.cherry = Some(cherry.pos);
+            }
+            cherry.state = state;
+        }
+        garden.glee = self.glee;
+        let seesaws = &garden.level().seesaws;
+        for ((old, &new), seesaw) in garden.tilts.iter_mut().zip(&self.tilts).zip(seesaws) {
+            if *old != new && !restarted {
+                harvest.seesaw = Some(seesaw.ends()[new as usize]);
+            }
+            *old = new;
+        }
+        // Only the time left in the air is drawn; the position comes with the animals.
+        let sheep = garden.animals[0].pos;
+        match (garden.flight.is_some(), self.flight.is_some()) {
+            (false, true) => harvest.launch = Some(sheep),
+            // Finishing sets a flying sheep down without a landing.
+            (true, false) if !self.finished && !restarted => harvest.landed = Some(sheep),
+            _ => {}
+        }
+        garden.flight = self.flight.map(|left| Flight {
+            from: sheep,
+            to: sheep,
+            left,
+        });
+        // Gates follow from where the animals and bales are now.
+        garden.note_gates(&mut harvest);
         harvest.won = self.finished && !garden.finished;
         garden.weeds.clone_from(&self.weeds);
         garden.time = self.time;
@@ -345,14 +396,34 @@ impl ToGuest {
                     };
                     w.push(state | (l.found as u8) << 2 | (index.min(31) as u8) << 3);
                 }
+                // Two bits per cherry, four cherries per byte.
+                w.push(s.cherries.len() as u8);
+                for chunk in s.cherries.chunks(4) {
+                    let state = |c: &CherryState| match c {
+                        CherryState::Hanging => 0,
+                        CherryState::Lying => 1,
+                        CherryState::Gone => 2,
+                    };
+                    w.push(chunk.iter().rev().fold(0, |byte, c| byte << 2 | state(c)));
+                }
+                // The luck in tenths of a second.
+                w.push((s.glee * 10.).round().clamp(0., 255.) as u8);
+                w.push(s.tilts.len() as u8);
+                for chunk in s.tilts.chunks(8) {
+                    w.push(chunk.iter().rev().fold(0, |bits, &t| bits << 1 | t as u8));
+                }
                 w.push(
                     s.lane.is_some() as u8
                         | (s.paused as u8) << 1
                         | (s.finished as u8) << 2
-                        | (s.drained as u8) << 3,
+                        | (s.drained as u8) << 3
+                        | (s.flight.is_some() as u8) << 4,
                 );
                 if let Some(lane) = s.lane {
                     put_vec2(&mut w, lane);
+                }
+                if let Some(left) = s.flight {
+                    w.extend(left.to_le_bytes());
                 }
             }
         }
@@ -431,9 +502,30 @@ impl ToGuest {
                         })
                     })
                     .collect::<Option<_>>()?;
+                let count = r.u8()? as usize;
+                let packed = r.take(count.div_ceil(4))?;
+                let cherries = (0..count)
+                    .map(|i| match packed[i / 4] >> (i % 4 * 2) & 3 {
+                        0 => Some(CherryState::Hanging),
+                        1 => Some(CherryState::Lying),
+                        2 => Some(CherryState::Gone),
+                        _ => None,
+                    })
+                    .collect::<Option<_>>()?;
+                let glee = f32::from(r.u8()?) / 10.;
+                let count = r.u8()? as usize;
+                let packed = r.take(count.div_ceil(8))?;
+                let tilts = (0..count)
+                    .map(|i| packed[i / 8] >> (i % 8) & 1 == 1)
+                    .collect();
                 let flags = r.u8()?;
                 let lane = if flags & 1 == 1 {
                     Some(r.vec2()?)
+                } else {
+                    None
+                };
+                let flight = if flags & 16 != 0 {
+                    Some(r.f32()?)
                 } else {
                     None
                 };
@@ -451,6 +543,10 @@ impl ToGuest {
                     rings,
                     gulls,
                     lambs,
+                    cherries,
+                    glee,
+                    tilts,
+                    flight,
                     drained: flags & 8 != 0,
                     lane,
                     paused: flags & 2 != 0,
@@ -713,6 +809,58 @@ mod tests {
         host.cells[scraped].snow = true;
         assert!(Snapshot::capture(&host, 2).apply(&mut guest).snowfall);
         assert!(guest.cells[scraped].snow);
+    }
+
+    #[test]
+    fn cherries_seesaws_gates_and_seams_reach_the_guest() {
+        let named = |name: &str| {
+            let levels = crate::level::levels();
+            levels.iter().position(|l| l.name == name).unwrap()
+        };
+        let playground = named("Der Spielplatz");
+        let mut host = Garden::new(playground);
+        let mut guest = Garden::new(playground);
+        let send = |host: &Garden, tick| {
+            let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(host, tick))).encode();
+            let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
+                panic!("snapshot lost on the way");
+            };
+            snapshot
+        };
+        host.cherries[0].state = CherryState::Lying;
+        host.cherries[1].state = CherryState::Gone;
+        host.glee = 7.3;
+        host.tilts[1] = true;
+        host.flight = Some(Flight {
+            from: Vec2::ZERO,
+            to: Vec2::X,
+            left: 0.4,
+        });
+        // The goat holds the gate open from its plate.
+        host.animals[1].pos = host.level().swing_gates[0].plates[0].pos;
+        let harvest = send(&host, 1).apply(&mut guest);
+        let states = |g: &Garden| g.cherries.iter().map(|c| c.state).collect::<Vec<_>>();
+        assert_eq!(states(&guest), states(&host));
+        assert!((guest.glee - 7.3).abs() < 0.01);
+        assert_eq!(guest.tilts, host.tilts);
+        assert_eq!(guest.flight.map(|f| f.left), Some(0.4));
+        assert!(harvest.launch.is_some() && harvest.seesaw.is_some());
+        assert_eq!(harvest.creak.map(|(_, open)| open), Some(true));
+        assert!(guest.swing_gate_open(0));
+        // The sheep lands and eats the lying cherry on the host.
+        host.flight = None;
+        host.cherries[0].state = CherryState::Gone;
+        let harvest = send(&host, 2).apply(&mut guest);
+        assert!(harvest.landed.is_some() && guest.flight.is_none());
+        assert_eq!(harvest.cherry, Some(guest.cherries[0].pos));
+        // A seam the goat trims on the host is a trim on the guest too.
+        let roses = named("Der Rosengarten");
+        let (mut host, mut guest) = (Garden::new(roses), Garden::new(roses));
+        let thorny = host.cells.iter().position(|c| c.thorny).unwrap();
+        host.cells[thorny].bites = 0;
+        let harvest = send(&host, 1).apply(&mut guest);
+        assert_eq!(harvest.trim, Some(host.cells[thorny].pos));
+        assert!(harvest.grass.is_none());
     }
 
     #[test]

@@ -1,0 +1,258 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy sommer_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "kirschgarten",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        14,
+        1.0,
+        8
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -12,
+        0.0,
+        -6
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -12.5,
+        0.0,
+        -4.5
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Mauer.003",
+      "translation": [
+        2,
+        0.0,
+        0
+      ],
+      "scale": [
+        0.25,
+        1.0,
+        8.5
+      ]
+    },
+    {
+      "name": "Luecke.004",
+      "translation": [
+        2,
+        0.0,
+        0
+      ],
+      "scale": [
+        0.3,
+        1.0,
+        0.8
+      ]
+    },
+    {
+      "name": "Brombeere.005",
+      "translation": [
+        2,
+        0.0,
+        0
+      ],
+      "scale": [
+        0.8,
+        1.0,
+        0.8
+      ]
+    },
+    {
+      "name": "Kirschbaum.006",
+      "translation": [
+        -10,
+        0.0,
+        3.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ],
+      "extras": {
+        "kirschen": 6,
+        "wurf": 2.4
+      }
+    },
+    {
+      "name": "Kirschbaum.007",
+      "translation": [
+        -4,
+        0.0,
+        -3.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ],
+      "extras": {
+        "kirschen": 6,
+        "wurf": 2.4
+      }
+    },
+    {
+      "name": "Kirschbaum.008",
+      "translation": [
+        -3,
+        0.0,
+        4.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ],
+      "extras": {
+        "kirschen": 6,
+        "wurf": 2.4
+      }
+    },
+    {
+      "name": "Kirschbaum.009",
+      "translation": [
+        7,
+        0.0,
+        4
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ],
+      "extras": {
+        "kirschen": 6,
+        "wurf": 2.4
+      }
+    },
+    {
+      "name": "Kirschbaum.010",
+      "translation": [
+        10,
+        0.0,
+        -4
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ],
+      "extras": {
+        "kirschen": 6,
+        "wurf": 2.4
+      }
+    },
+    {
+      "name": "HohesGras.011",
+      "translation": [
+        9,
+        0.0,
+        -3
+      ],
+      "scale": [
+        4,
+        1.0,
+        3.5
+      ]
+    },
+    {
+      "name": "Blumen.012",
+      "translation": [
+        -7.5,
+        0.0,
+        -5
+      ],
+      "scale": [
+        1.3,
+        1.0,
+        1.3
+      ]
+    },
+    {
+      "name": "Blumen.013",
+      "translation": [
+        6,
+        0.0,
+        1
+      ],
+      "scale": [
+        1.2,
+        1.0,
+        1.2
+      ]
+    },
+    {
+      "name": "Picknick.014",
+      "translation": [
+        -11,
+        0.0,
+        6
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}

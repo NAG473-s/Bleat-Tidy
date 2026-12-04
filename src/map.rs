@@ -64,6 +64,7 @@ fn illustration(world: World) -> (Option<&'static str>, Color) {
         World::Kueste => ("ui/map_kueste.png", Color::srgb(0.86, 0.82, 0.68)),
         World::Winter => ("ui/map_winter.png", Color::srgb(0.88, 0.91, 0.93)),
         World::Fruehling => ("ui/map_fruehling.png", Color::srgb(0.76, 0.86, 0.60)),
+        World::Sommer => ("ui/map_sommer.png", Color::srgb(0.75, 0.89, 0.94)),
     };
     (delivered(path).then_some(path), ground)
 }
@@ -608,8 +609,9 @@ mod tests {
         let all: Vec<usize> = World::ALL.iter().flat_map(|w| w.gardens()).collect();
         assert_eq!(all, (0..levels().len()).collect::<Vec<_>>());
         for world in World::ALL {
-            // The spring pictures are still on order: its page shows plain ground and discs.
-            if world != World::Fruehling {
+            // The spring and summer pictures are still on order: their pages show plain ground
+            // and discs.
+            if !matches!(world, World::Fruehling | World::Sommer) {
                 assert!(illustration(world).0.is_some());
                 assert!(world.gardens().iter().all(|&i| preview(i).is_some()));
             }
@@ -622,6 +624,7 @@ mod tests {
         assert_eq!(World::Alm.beside(true), World::Kueste);
         assert_eq!(World::Kueste.beside(true), World::Winter);
         assert_eq!(World::Winter.beside(true), World::Fruehling);
-        assert_eq!(World::Fruehling.beside(true), World::Fruehling);
+        assert_eq!(World::Fruehling.beside(true), World::Sommer);
+        assert_eq!(World::Sommer.beside(true), World::Sommer);
     }
 }

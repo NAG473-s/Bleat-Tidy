@@ -19,6 +19,7 @@ mod online;
 mod progress;
 mod prompts;
 mod snow;
+mod summer;
 mod visitors;
 mod water;
 
@@ -82,7 +83,13 @@ fn main() {
         .add_observer(hud::on_activate)
         .add_systems(
             Startup,
-            (meadow::setup, snow::setup, hud::setup, music::start),
+            (
+                meadow::setup,
+                snow::setup,
+                summer::setup,
+                hud::setup,
+                music::start,
+            ),
         )
         .add_systems(
             Update,
@@ -112,6 +119,7 @@ fn main() {
                     visitors::animate,
                     meadow::snow_flurry,
                     meadow::spring_weather,
+                    summer::animate,
                 ),
                 meadow::light_leftovers,
                 meadow::follow_camera,
@@ -482,6 +490,7 @@ fn play(
     mut next_scrape: Local<f32>,
     mut snowfall_heard: Local<Option<(usize, u32)>>,
     mut rain_heard: Local<bool>,
+    mut summer_heard: Local<(usize, usize, f32)>,
 ) {
     use KeyCode::*;
     let (sounds, art) = feedback;
@@ -611,6 +620,64 @@ fn play(
             meadow::Chip::Snow,
         );
     }
+    // The summer has no sounds of its own yet: the closest ones stand in (zeichnen.md, 63).
+    let hanging = (garden.cherries.iter())
+        .filter(|c| c.state == garden::CherryState::Hanging)
+        .count();
+    let (level_heard, hanging_heard, prick_wait) = *summer_heard;
+    if level_heard == garden.level && hanging < hanging_heard && garden.sound {
+        sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
+    }
+    let mut prick_wait = (prick_wait - dt).max(0.);
+    if prick_wait <= 0.
+        && let Some(mouth) = garden.pricked()
+    {
+        meadow::scatter(
+            &mut commands,
+            &art,
+            Vec3::new(mouth.x, 0.1, mouth.y),
+            meadow::Chip::Grass,
+        );
+        if garden.sound {
+            sound(&mut commands, &sounds.bleat, 0.12 * progress.volume);
+        }
+        prick_wait = 2.;
+    }
+    *summer_heard = (garden.level, hanging, prick_wait);
+    if let Some(pos) = harvested.trim {
+        meadow::scatter(
+            &mut commands,
+            &art,
+            Vec3::new(pos.x, 0., pos.y),
+            meadow::Chip::Grass,
+        );
+        if garden.sound && *next_rustle <= 0. {
+            sound(&mut commands, &sounds.berries, 0.16 * progress.volume);
+            *next_rustle = 0.17;
+        }
+    }
+    if harvested.cherry.is_some() && garden.sound {
+        sound(&mut commands, &sounds.grass, 0.3 * progress.volume);
+    }
+    if let Some((_, open)) = harvested.creak
+        && garden.sound
+    {
+        let (clip, volume) = if open {
+            (&sounds.roll, 0.3)
+        } else {
+            (&sounds.bell, 0.12)
+        };
+        sound(&mut commands, clip, volume * progress.volume);
+    }
+    if harvested.seesaw.is_some() && garden.sound {
+        sound(&mut commands, &sounds.snowball, 0.35 * progress.volume);
+    }
+    if harvested.launch.is_some() && garden.sound {
+        sound(&mut commands, &sounds.bleat, 0.3 * progress.volume);
+    }
+    if harvested.landed.is_some() && garden.sound {
+        sound(&mut commands, &sounds.roll, 0.2 * progress.volume);
+    }
     let raining = garden.raining() && !garden.finished;
     if raining && !*rain_heard && garden.sound {
         sound(&mut commands, &sounds.sluice, 0.2 * progress.volume);
@@ -660,6 +727,12 @@ fn step(garden: &mut Garden, order: &mut WalkOrder, manual: [Vec2; 2], dt: f32) 
         harvested.lamb = bite.lamb.or(harvested.lamb);
         harvested.sown = bite.sown.or(harvested.sown);
         harvested.grown |= bite.grown;
+        harvested.cherry = bite.cherry.or(harvested.cherry);
+        harvested.trim = bite.trim.or(harvested.trim);
+        harvested.creak = bite.creak.or(harvested.creak);
+        harvested.seesaw = bite.seesaw.or(harvested.seesaw);
+        harvested.launch = bite.launch.or(harvested.launch);
+        harvested.landed = bite.landed.or(harvested.landed);
         harvested.won |= bite.won;
         if !order.points.is_empty()
             && input[active] != Vec2::ZERO

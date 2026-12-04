@@ -125,6 +125,7 @@ pub fn follow_settings(
         (true, World::Winter) => Music::Winter,
         // Until the spring has its own arrangement it plays the village's.
         (true, World::Fruehling) => Music::Garden,
+        (true, World::Sommer) => Music::Garden,
     };
     // The sound switch mutes at once; everything else fades.
     let mix = if garden.sound {

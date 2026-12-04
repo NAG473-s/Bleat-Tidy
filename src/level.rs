@@ -132,6 +132,56 @@ pub struct Pen {
     pub creep: Vec2,
 }
 
+/// A cherry tree the goat shakes once: `count` cherries fall up to `throw` metres from its trunk.
+/// The trunk is `Level::trees[tree]`, solid like any tree.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CherryTree {
+    pub tree: usize,
+    pub count: u8,
+    pub throw: f32,
+}
+
+/// A rose bush, `Level::trees[tree]`, ringed by a seam of thorny grass `seam` metres wide that
+/// only the goat trims.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rose {
+    pub tree: usize,
+    pub seam: f32,
+}
+
+/// A gate in a hedge. It stands open while an animal or a bale weighs down one of its plates,
+/// or while an animal stands in the opening. `out` points out of the room it closes: walking
+/// that way it always lets an animal through.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SwingGate {
+    pub opening: Rect,
+    pub out: Vec2,
+    pub plates: Vec<Circle>,
+    /// The leaf hangs at the right end, seen from inside. Only the look.
+    pub hinge_right: bool,
+}
+
+/// A seesaw across a low hedge. The goat jumping onto one end sends a sheep standing on the
+/// other end flying `reach` metres past the goat's end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Seesaw {
+    pub pivot: Vec2,
+    /// Unit vector along the plank.
+    pub axis: Vec2,
+    pub half_long: f32,
+    pub reach: f32,
+}
+
+impl Seesaw {
+    /// Both ends of the plank.
+    pub fn ends(&self) -> [Vec2; 2] {
+        [
+            self.pivot - self.axis * self.half_long,
+            self.pivot + self.axis * self.half_long,
+        ]
+    }
+}
+
 /// Where a cow starts, which way it looks, and the round it walks. Without a round it stays at
 /// its spot, like the cow at the trough.
 #[derive(Clone, Debug, PartialEq)]
@@ -178,15 +228,17 @@ pub enum World {
     Kueste,
     Winter,
     Fruehling,
+    Sommer,
 }
 
 impl World {
-    pub const ALL: [World; 5] = [
+    pub const ALL: [World; 6] = [
         World::Village,
         World::Alm,
         World::Kueste,
         World::Winter,
         World::Fruehling,
+        World::Sommer,
     ];
 
     pub fn name(self) -> &'static str {
@@ -196,6 +248,7 @@ impl World {
             World::Kueste => "Küste",
             World::Winter => "Winter",
             World::Fruehling => "Frühling",
+            World::Sommer => "Sommer",
         }
     }
 
@@ -239,7 +292,7 @@ struct Info {
     goat_tip: &'static str,
 }
 
-const GARDENS: [Info; 25] = [
+const GARDENS: [Info; 30] = [
     Info {
         name: "Die Obstwiese",
         world: World::Village,
@@ -515,6 +568,61 @@ const GARDENS: [Info; 25] = [
         sheep_tip: "Sammle die Lämmer zuerst, dann die Senken, dann die Pferche.",
         goat_tip: "Friss die Pusteblumen, bevor sie sich aussäen.",
     },
+    Info {
+        name: "Der Kirschgarten",
+        world: World::Sommer,
+        about: "Kirschen, die das Schaf breiter mähen lassen",
+        look: Look::Shapes,
+        markers: "gardens/kirschgarten.gltf",
+        goal: 80,
+        par: 125.,
+        sheep_tip: "Friss die Kirschen unter den Bäumen. Dann mähst du eine Weile viel breiter.",
+        goat_tip: "Stell dich an einen Kirschbaum und drück deinen Knopf. Dann fallen die Kirschen.",
+    },
+    Info {
+        name: "Der Rosengarten",
+        world: World::Sommer,
+        about: "Rosensäume, die nur die Ziege schneidet",
+        look: Look::Shapes,
+        markers: "gardens/rosengarten.gltf",
+        goal: 80,
+        par: 135.,
+        sheep_tip: "An den Rosen hängen Dornen. Den Saum um die Büsche schneidet die Ziege.",
+        goat_tip: "Lauf Runden um die Rosenbüsche. Dabei schneidest du den Saum.",
+    },
+    Info {
+        name: "Die Heckenzimmer",
+        world: World::Sommer,
+        about: "Pforten, die nur auf der Trittplatte aufgehen",
+        look: Look::Shapes,
+        markers: "gardens/heckenzimmer.gltf",
+        goal: 80,
+        par: 200.,
+        sheep_tip: "Stell dich auf die Trittplatte, dann geht die Pforte für die Ziege auf. Hinaus kommst du immer allein.",
+        goat_tip: "Halt dem Schaf die Pforte auf. Oder schieb den Heuballen auf die Platte.",
+    },
+    Info {
+        name: "Der Spielplatz",
+        world: World::Sommer,
+        about: "Eine Wippe, die das Schaf über die Hecke schickt",
+        look: Look::Shapes,
+        markers: "gardens/spielplatz.gltf",
+        goal: 80,
+        par: 180.,
+        sheep_tip: "Stell dich auf ein Ende der Wippe. Springt die Ziege aufs andere, fliegst du über die Hecke.",
+        goat_tip: "Stell dich auf das freie Ende der Wippe und spring, sobald das Schaf auf dem anderen steht.",
+    },
+    Info {
+        name: "Das Seegut",
+        world: World::Sommer,
+        about: "Kirschen, Rosen, Pforten und Wippe am See",
+        look: Look::Shapes,
+        markers: "gardens/seegut.gltf",
+        goal: 80,
+        par: 235.,
+        sheep_tip: "Über die Hecke kommst du mit der Wippe oder durch den Rosengarten. Nimm die Kirschen mit.",
+        goat_tip: "Roll den Heuballen auf die Platte an der Südpforte. Dann bleibt der Rosengarten offen.",
+    },
 ];
 
 pub struct Level {
@@ -564,6 +672,8 @@ pub struct Level {
     pub quay: Option<Vec2>,
     /// Gathering place in front of the decorated winter stable.
     pub feast: Option<Vec2>,
+    /// The jetty where the raft casts off after the Seegut.
+    pub raft: Option<Vec2>,
     pub tide: Option<Tide>,
     pub gulls: Vec<GullSpot>,
     /// The sluice the goat opens to drain the flooded `koogs`.
@@ -583,6 +693,10 @@ pub struct Level {
     /// Damp hollows where the unmown grass shoots up after every shower.
     pub lush: Vec<Rect>,
     pub pens: Vec<Pen>,
+    pub cherry_trees: Vec<CherryTree>,
+    pub roses: Vec<Rose>,
+    pub swing_gates: Vec<SwingGate>,
+    pub seesaws: Vec<Seesaw>,
 }
 
 impl Level {
@@ -610,7 +724,9 @@ impl Level {
             weeds: layout.weeds,
             picnic: layout
                 .picnic
-                .filter(|_| layout.quay.is_none() && layout.feast.is_none()),
+                .filter(|_| layout.quay.is_none() && layout.feast.is_none())
+                // Until the raft finale is delivered, the picnic is held at the jetty.
+                .or(layout.raft),
             sprinklers: layout.sprinklers,
             cows: layout.cows,
             bales: layout.bales,
@@ -620,6 +736,7 @@ impl Level {
             gate: layout.gate,
             quay: layout.quay,
             feast: layout.feast,
+            raft: layout.raft,
             tide: layout.tide,
             gulls: layout.gulls,
             sluice: layout.sluice,
@@ -632,6 +749,10 @@ impl Level {
             rain: layout.rain,
             lush: layout.lush,
             pens: layout.pens,
+            cherry_trees: layout.cherry_trees,
+            roses: layout.roses,
+            swing_gates: layout.swing_gates,
+            seesaws: layout.seesaws,
         }
     }
 }

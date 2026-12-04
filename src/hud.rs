@@ -72,6 +72,7 @@ pub enum Label {
     Grass,
     Weeds,
     Lambs,
+    Glee,
     Flowers,
     Time,
     Online,
@@ -100,6 +101,7 @@ pub enum Show {
     GoalReached,
     Weeds,
     Lambs,
+    Glee,
     Flowers,
     Online,
     Mode,
@@ -446,6 +448,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                 });
                 stat(p, &fonts, Label::Weeds, Some(Show::Weeds));
                 stat(p, &fonts, Label::Lambs, Some(Show::Lambs));
+                stat(p, &fonts, Label::Glee, Some(Show::Glee));
                 stat(p, &fonts, Label::Flowers, Some(Show::Flowers));
                 stat(p, &fonts, Label::Time, None);
             });
@@ -716,6 +719,7 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
             let found = g.lambs.len() - g.lambs_missing();
             format!("Lämmer  {found} / {}", g.lambs.len())
         }
+        Label::Glee => format!("Kirschglück  {} s", g.glee.ceil() as u32),
         Label::Flowers => format!("Blumen  {} / {flowers}", flowers - g.flowers_eaten),
         Label::Time => format!("Zeit  {} / {}", clock(g.time), clock(level.par)),
         Label::Online => match online.mode {
@@ -746,7 +750,12 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
             let goat_busy = !g.weeds_cleared()
                 || !level.cows.is_empty()
                 || !level.bales.is_empty()
-                || g.snow_left() > 0;
+                || g.snow_left() > 0
+                || (g.cherries.iter()).any(|c| c.state == crate::garden::CherryState::Hanging)
+                || g.cells.iter().any(|c| c.thorny && !c.cut())
+                // On a seesaw or at a gate the goat helps the whole time.
+                || !level.seesaws.is_empty()
+                || !level.swing_gates.is_empty();
             if g.coop {
                 level.sheep_tip
             } else if g.active == Kind::Goat && goat_busy {
@@ -792,6 +801,7 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
                 GoatAction::Push(_) => "Schieben",
                 GoatAction::Ring => "Läuten",
                 GoatAction::Open => "Öffnen",
+                GoatAction::Shake(_) => "Schütteln",
                 GoatAction::Jump => "Springen",
             }
         }
@@ -913,6 +923,7 @@ pub fn refresh(
             Show::GoalReached => g.goal_reached() && !g.finished && !g.paused,
             Show::Weeds => !level.weeds.is_empty() || snowy(level),
             Show::Lambs => !level.lambs.is_empty(),
+            Show::Glee => g.glee > 0. && !g.finished,
             Show::Flowers => !level.flowers.is_empty(),
             Show::Online => online.available,
             Show::Mode => online.mode == Mode::Offline,

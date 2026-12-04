@@ -1,0 +1,342 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy sommer_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "rosengarten",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        15,
+        1.0,
+        9
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -13.5,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -13.5,
+        0.0,
+        1.5
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Rosen.003",
+      "translation": [
+        -5,
+        0.0,
+        -2.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.1
+      }
+    },
+    {
+      "name": "Rosen.004",
+      "translation": [
+        0,
+        0.0,
+        -2.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.1
+      }
+    },
+    {
+      "name": "Rosen.005",
+      "translation": [
+        5,
+        0.0,
+        -2.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.1
+      }
+    },
+    {
+      "name": "Rosen.006",
+      "translation": [
+        -5,
+        0.0,
+        2.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.1
+      }
+    },
+    {
+      "name": "Rosen.007",
+      "translation": [
+        0,
+        0.0,
+        2.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.1
+      }
+    },
+    {
+      "name": "Rosen.008",
+      "translation": [
+        5,
+        0.0,
+        2.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.1
+      }
+    },
+    {
+      "name": "Rosen.009",
+      "translation": [
+        -11,
+        0.0,
+        -5.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.0
+      }
+    },
+    {
+      "name": "Rosen.010",
+      "translation": [
+        11,
+        0.0,
+        -5.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.0
+      }
+    },
+    {
+      "name": "Rosen.011",
+      "translation": [
+        -11,
+        0.0,
+        5.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.0
+      }
+    },
+    {
+      "name": "Rosen.012",
+      "translation": [
+        11,
+        0.0,
+        5.5
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "extras": {
+        "dornen": 1.0
+      }
+    },
+    {
+      "name": "Kirschbaum.013",
+      "translation": [
+        0,
+        0.0,
+        -7
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ],
+      "extras": {
+        "kirschen": 6,
+        "wurf": 2.4
+      }
+    },
+    {
+      "name": "Distel.014",
+      "translation": [
+        -8,
+        0.0,
+        0
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Distel.015",
+      "translation": [
+        8,
+        0.0,
+        0
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Distel.016",
+      "translation": [
+        0,
+        0.0,
+        7
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Blumen.017",
+      "translation": [
+        -6,
+        0.0,
+        7.3
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Blumen.018",
+      "translation": [
+        6,
+        0.0,
+        7.3
+      ],
+      "scale": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    {
+      "name": "Picknick.019",
+      "translation": [
+        13.5,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}
