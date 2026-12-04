@@ -1,8 +1,10 @@
 use crate::{
     Sounds,
     daylight::{self, GrassMaterial},
-    garden::{BALE_STEP, CellKind, Garden, Gust, JUMP_HEIGHT, Kind, LEFTOVER_PERCENT, Spray},
-    level::{Circle, Look, Rect, WeedKind, World},
+    garden::{
+        BALE_STEP, CellKind, Garden, Gust, JUMP_HEIGHT, Kind, LEFTOVER_PERCENT, LambState, Spray,
+    },
+    level::{Circle, Look, Pen, Rect, WeedKind, World},
 };
 use bevy::{
     camera::ScalingMode,
@@ -165,6 +167,14 @@ pub struct WeedPiece {
 }
 #[derive(Component)]
 pub struct WetZone(usize);
+/// A lamb of the garden, by its index in `Garden::lambs`, and where it was drawn last.
+#[derive(Component)]
+pub struct LambPiece {
+    index: usize,
+    shown: Vec2,
+}
+/// A lamb is the sheep at this size until it has a model of its own.
+const LAMB_SIZE: f32 = 0.5;
 /// A cow of the garden, by its index in `Garden::cows`.
 #[derive(Component)]
 pub struct CowPiece {
@@ -198,6 +208,7 @@ pub struct Effects {
     green: Handle<StandardMaterial>,
     blossom_clippings: [Handle<Mesh>; 12],
     snow: Handle<StandardMaterial>,
+    rain: Handle<StandardMaterial>,
     confetti: Vec<Handle<StandardMaterial>>,
 }
 
@@ -230,6 +241,8 @@ pub struct Kit {
     bramble: Handle<Mesh>,
     scrub: Handle<Mesh>,
     cow: Handle<Mesh>,
+    /// Stand-in for the lamb: the sheep, drawn small.
+    lamb: Handle<Mesh>,
     bale: Handle<Mesh>,
     parade: Finale,
     departure: Finale,
@@ -247,6 +260,8 @@ pub struct Kit {
     hedge: Handle<StandardMaterial>,
     crown: Handle<StandardMaterial>,
     gravel: Handle<StandardMaterial>,
+    /// The damp green of a hollow where the grass shoots up after rain.
+    lush: Handle<StandardMaterial>,
     gnome: Handle<StandardMaterial>,
     snowball: Handle<Mesh>,
     gulls: [Handle<Mesh>; 2],
@@ -262,7 +277,8 @@ impl Kit {
     fn flora(&self, world: World) -> &Flora {
         match world {
             World::Winter => &self.winter,
-            World::Village => &self.village,
+            // Until the spring has its own plants it grows the village's.
+            World::Village | World::Fruehling => &self.village,
             World::Kueste => &self.coast,
             World::Alm => &self.alm,
         }
@@ -392,6 +408,7 @@ pub fn setup(
             assets.load(format!("models/flower_clippings.glb#Mesh{i}/Primitive0"))
         }),
         snow: materials.add(matte(0xf6f8fa)),
+        rain: materials.add(matte(0x8fbfdc)),
         confetti: [0xc26140, 0xf2d26b, 0xe79bb3, 0xfaf5e6, 0x62c5b4, 0xc5d67a]
             .map(|c| materials.add(matte(c)))
             .to_vec(),
@@ -449,6 +466,7 @@ pub fn setup(
         bramble: assets.load("models/bramble.glb#Mesh0/Primitive0"),
         scrub: assets.load("models/scrub.glb#Mesh0/Primitive0"),
         cow: assets.load("models/cow.glb#Mesh0/Primitive0"),
+        lamb: assets.load("models/sheep.glb#Mesh0/Primitive0"),
         bale: assets.load("models/hay_bale.glb#Mesh0/Primitive0"),
         parade: Finale::load("models/almabtrieb.glb", &assets, &mut graphs),
         departure: Finale::load("models/kutter.glb", &assets, &mut graphs),
@@ -466,6 +484,7 @@ pub fn setup(
         hedge: materials.add(matte(0x5f8a4a)),
         crown: materials.add(matte(0x87ad62)),
         gravel: materials.add(matte(0xd9cfb4)),
+        lush: materials.add(matte(0x7fa65c)),
         gnome: materials.add(matte(0xc4553a)),
         snowball: assets.load("models/snowball.glb#Mesh0/Primitive0"),
         gulls: std::array::from_fn(|i| assets.load(format!("models/gull.glb#Mesh{i}/Primitive0"))),
@@ -547,13 +566,14 @@ fn sky(world: World) -> Color {
         World::Alm => Color::srgb_u8(0xbb, 0xd9, 0xe0),
         World::Kueste => Color::srgb_u8(0xc1, 0xdc, 0xe0),
         World::Winter => Color::srgb_u8(0xdc, 0xe6, 0xec),
+        World::Fruehling => Color::srgb_u8(0xcd, 0xe4, 0xd2),
     }
 }
 
 /// The same species supplies the living bloom, bent leaves and fragments when grazed.
 pub fn blossom_index(garden: &Garden, cell: usize) -> usize {
     match (garden.level().world, garden.level) {
-        (World::Village, _) => cell % 3,
+        (World::Village | World::Fruehling, _) => cell % 3,
         (World::Alm, _) => 3 + cell % 3,
         // The beach protects marram, the marsh sea lavender and the dike sea asters.
         (World::Kueste, 10..=12) => 6 + (garden.level - 10),
@@ -586,12 +606,17 @@ pub fn build_level(
     }
     let level = garden.level();
     commands.insert_resource(ClearColor(sky(level.world)));
+    // Until the spring has its own scenery its gardens stand on the village's tabletop.
+    let scenery = match level.world {
+        World::Fruehling => World::Village,
+        world => world,
+    };
     for (backdrop, mut visible, mut at) in &mut backdrops {
         if backdrop.0 == World::Winter && level.world == World::Winter {
             // The ring was built around the 40 × 24 m farm. Bring it to smaller gardens' fences.
             at.scale = Vec3::new(level.half.x / 20., 1., level.half.y / 12.);
         }
-        visible.set_if_neq(if backdrop.0 == level.world {
+        visible.set_if_neq(if backdrop.0 == scenery {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -717,11 +742,28 @@ pub fn build_level(
             piece(&kit.cow, &kit.pigment, at),
         ));
     }
+    for (i, lamb) in garden.lambs.iter().enumerate() {
+        commands.spawn((
+            LambPiece {
+                index: i,
+                shown: lamb.pos,
+            },
+            MeshMorphWeights::Value {
+                weights: vec![0.; 4],
+            },
+            piece(
+                &kit.lamb,
+                &kit.pigment,
+                Transform::from_scale(Vec3::splat(LAMB_SIZE)),
+            ),
+        ));
+    }
     for (i, weed) in level.weeds.iter().enumerate() {
         let (mesh, radius) = match weed.kind {
             WeedKind::Bramble => (&kit.bramble, 1.),
             WeedKind::Scrub => (&kit.scrub, 1.),
-            WeedKind::Thistle => (&kit.thistle, weed.spot.r),
+            // Until the dandelion is modelled a small thistle stands in for it.
+            WeedKind::Thistle | WeedKind::Dandelion => (&kit.thistle, weed.spot.r),
             WeedKind::Seaweed => (&kit.wrack, weed.spot.r / 0.5),
         };
         // At the alpine crossings the branches rest on the plank deck.
@@ -879,6 +921,35 @@ fn wall_pieces(body: Rect, gap: Option<Rect>, half: Vec2) -> Vec<Rect> {
         .collect()
 }
 
+/// The fence around a pen as boxes: closed all round but for the creep.
+fn pen_fence(pen: &Pen, half: Vec2) -> Vec<Rect> {
+    let (c, h) = (pen.area.pos, pen.area.half);
+    let sides = [
+        (c - Vec2::Y * h.y, Vec2::new(h.x, 0.07)),
+        (c + Vec2::Y * h.y, Vec2::new(h.x, 0.07)),
+        (c - Vec2::X * h.x, Vec2::new(0.07, h.y)),
+        (c + Vec2::X * h.x, Vec2::new(0.07, h.y)),
+    ]
+    .map(|(pos, half)| Rect { pos, half });
+    let far = |side: &Rect| {
+        ((pen.creep - side.pos).abs() - side.half)
+            .max(Vec2::ZERO)
+            .length()
+    };
+    let open = (0..sides.len())
+        .min_by(|&a, &b| far(&sides[a]).total_cmp(&far(&sides[b])))
+        .unwrap_or(0);
+    let mut fence = Vec::new();
+    for (i, side) in sides.into_iter().enumerate() {
+        let creep = (i == open).then_some(Rect {
+            pos: pen.creep,
+            half: Vec2::splat(0.4),
+        });
+        fence.extend(wall_pieces(side, creep, half));
+    }
+    fence
+}
+
 /// The stand-in for a garden without a Blender model: lawn, fence, walls and props as plain
 /// boxes, cylinders and balls in the game's colours.
 fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
@@ -987,6 +1058,46 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
     for &path in &level.bare {
         commands.spawn(slab(kit, &kit.gravel, path, 0.04));
     }
+    for &hollow in &level.lush {
+        commands.spawn(slab(kit, &kit.lush, hollow, 0.012));
+        // A damp shimmer over the grass, so the hollow shows before the first shower.
+        commands.spawn((
+            NotShadowCaster,
+            piece(
+                &kit.cube,
+                &kit.water,
+                Transform::from_xyz(hollow.pos.x, 0.11, hollow.pos.y).with_scale(Vec3::new(
+                    hollow.half.x * 2.,
+                    0.02,
+                    hollow.half.y * 2.,
+                )),
+            ),
+        ));
+    }
+    for pen in &level.pens {
+        for side in pen_fence(pen, level.half) {
+            commands.spawn(slab(kit, &kit.wood, side, 0.75));
+        }
+        // Two posts mark the creep.
+        // The creep lies outside the pen across one of its sides: that side runs along `along`.
+        let outside = (pen.creep - pen.area.pos).abs() - pen.area.half;
+        let along = if outside.x > outside.y {
+            Vec2::Y
+        } else {
+            Vec2::X
+        };
+        let across = Vec2::ONE - along;
+        let fence =
+            pen.creep - (pen.creep - pen.area.pos).signum() * across * outside.dot(across).max(0.);
+        for end in [-0.45, 0.45] {
+            let post = fence + along * end;
+            commands.spawn(piece(
+                &kit.cylinder,
+                &kit.wood,
+                Transform::from_xyz(post.x, 0.55, post.y).with_scale(Vec3::new(0.16, 1.1, 0.16)),
+            ));
+        }
+    }
 }
 
 /// The Blender meshes share left stride, right stride and grazing poses. The goat also
@@ -1060,6 +1171,107 @@ pub fn move_animals(
     }
 }
 
+/// Lambs wait hopping on the spot so they are seen, then trot where the rules put them.
+pub fn move_lambs(
+    garden: Res<Garden>,
+    time: Res<Time>,
+    mut lambs: Query<(&mut LambPiece, &mut Transform, &mut MeshMorphWeights)>,
+) {
+    let dt = time.delta_secs().min(0.06);
+    for (mut piece, mut at, mut morphs) in &mut lambs {
+        let Some(lamb) = garden.lambs.get(piece.index) else {
+            continue;
+        };
+        // They all hop for joy once the garden is done.
+        let hops = lamb.state == LambState::Waiting || garden.finished;
+        let beat = time.elapsed_secs() * 6.5 + piece.index as f32 * 1.9;
+        let hop = if hops { beat.sin().max(0.) * 0.17 } else { 0. };
+        let pace = (lamb.pos.distance(piece.shown) / dt.max(0.001) / 2.).clamp(0., 1.);
+        piece.shown = lamb.pos;
+        let step = (0.8 * lamb.stride).sin() * pace;
+        at.translation = Vec3::new(lamb.pos.x, 0.035 + hop + 0.02 * step.abs(), lamb.pos.y);
+        if garden.paused && !garden.finished {
+            continue;
+        }
+        let graze = if lamb.nibble > 0. && !garden.finished {
+            0.9
+        } else {
+            0.
+        };
+        let chew = chew_cycle(garden.time + piece.index as f32, Kind::Sheep);
+        pose_animal(&mut morphs, step, graze, 0., chew, dt);
+        let rotation = Quat::from_rotation_y(lamb.facing.x.atan2(lamb.facing.y));
+        at.rotation = at.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
+    }
+}
+
+/// Spring weather: rain drops during a shower, and dandelion seeds drifting off the clocks
+/// just before they land.
+pub fn spring_weather(
+    mut commands: Commands,
+    garden: Res<Garden>,
+    art: Res<Effects>,
+    time: Res<Time>,
+    mut count: Local<u32>,
+    mut remainder: Local<(f32, f32)>,
+) {
+    if garden.paused || garden.finished {
+        return;
+    }
+    let dt = time.delta_secs().min(0.25);
+    let level = garden.level();
+    // A cheap scatter that needs no random numbers.
+    let mut spread = |salt: f32| {
+        *count = count.wrapping_add(1);
+        ((*count as f32 * salt).sin() * 43758.547).fract()
+    };
+    if garden.raining() {
+        remainder.0 += dt * 150.;
+        let drops = remainder.0.floor() as u32;
+        remainder.0 -= drops as f32;
+        for _ in 0..drops {
+            let (x, z) = (spread(12.9898), spread(78.233));
+            commands.spawn((
+                Clipping {
+                    velocity: Vec3::new(0.5, -7.2, 0.15),
+                    gravity: 3.,
+                    life: 0.52,
+                },
+                NotShadowCaster,
+                Mesh3d(art.chip.clone()),
+                MeshMaterial3d(art.rain.clone()),
+                LevelPiece,
+                Transform::from_xyz(x * level.half.x, 4.2, z * level.half.y)
+                    .with_scale(Vec3::new(0.8, 1.4, 0.8)),
+            ));
+        }
+    }
+    if garden.seeds_soon() {
+        remainder.1 += dt * 9.;
+        let puffs = remainder.1.floor() as u32;
+        remainder.1 -= puffs as f32;
+        let clocks = level.weeds.iter().zip(&garden.weeds);
+        for (clock, _) in clocks.filter(|(w, left)| w.kind == WeedKind::Dandelion && **left > 0.) {
+            for _ in 0..puffs {
+                let (x, z) = (spread(12.9898), spread(78.233));
+                commands.spawn((
+                    Clipping {
+                        velocity: Vec3::new(1.5 * x, 0.75 + 0.3 * z.abs(), 1.5 * z),
+                        gravity: 0.35,
+                        life: 1.7,
+                    },
+                    NotShadowCaster,
+                    Mesh3d(art.chip.clone()),
+                    MeshMaterial3d(art.snow.clone()),
+                    LevelPiece,
+                    Transform::from_xyz(clock.spot.pos.x, 0.75, clock.spot.pos.y)
+                        .with_scale(Vec3::new(0.45, 0.2, 0.45)),
+                ));
+            }
+        }
+    }
+}
+
 fn chew_cycle(time: f32, animal: Kind) -> f32 {
     0.5 + 0.5 * (time * 17. + animal.index() as f32 * 1.7).sin()
 }
@@ -1078,14 +1290,26 @@ pub fn browse_plants(
     mut commands: Commands,
     garden: Res<Garden>,
     art: Res<Effects>,
-    mut plants: Query<(&mut WeedPiece, &mut Transform, &mut MeshMorphWeights)>,
+    mut plants: Query<(
+        &mut WeedPiece,
+        &mut Transform,
+        &mut MeshMorphWeights,
+        &mut Visibility,
+    )>,
 ) {
     let goat = &garden.animals[Kind::Goat.index()];
     let feeding = garden.browse_target();
-    for (mut piece, mut at, mut morphs) in &mut plants {
+    for (mut piece, mut at, mut morphs, mut visible) in &mut plants {
         let Some(&left) = garden.weeds.get(piece.index) else {
             continue;
         };
+        // A seed spot shows nothing until its dandelion sprouts, and nothing once it is eaten.
+        let gone = left <= 0. && garden.level().weeds[piece.index].kind == WeedKind::Dandelion;
+        visible.set_if_neq(if gone {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
         if piece.left != left {
             if let MeshMorphWeights::Value { weights } = &mut *morphs {
                 weights.copy_from_slice(&browse_weights(left));
@@ -1938,7 +2162,7 @@ pub fn scatter(commands: &mut Commands, art: &Effects, base: Vec3, chip: Chip) {
             let index = match kind {
                 WeedKind::Bramble => 0,
                 WeedKind::Scrub => 1,
-                WeedKind::Thistle => 2,
+                WeedKind::Thistle | WeedKind::Dandelion => 2,
                 WeedKind::Seaweed => 3,
             };
             (&art.browse[index], &art.pigment, Vec3::ONE)

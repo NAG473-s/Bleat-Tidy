@@ -5,12 +5,14 @@
 //! The goat opens a sluice first, walks to the nearest weed and eats it, jumping walls and
 //! narrow streams on the way, then rolls the hay bales out of their passages and rings the bell
 //! for the cows. In co-op it then shoos the gulls sitting nearest the sheep. The sheep heads for
-//! the nearest unmown cell and mows everything on its way. It plays twice: solo (first the goat clears everything, then
+//! the nearest unmown cell and mows everything on its way. Before that it fetches its lambs and
+//! takes them to the pens, whose grass is theirs. It plays twice: solo (first the goat clears everything, then
 //! the sheep mows, like one player switching once) and in co-op (both at the same time).
 
 use crate::{
     garden::{
         BALE_MARGIN, BALE_STEP, BELL_REACH, CLEAN_PERCENT, CellKind, Garden, GoatAction, Kind,
+        LAMB_CALL, LambState,
     },
     level::{HALF, levels},
 };
@@ -341,15 +343,51 @@ struct Sheep {
     /// Cells left alone until the given time.
     skip: Vec<(usize, f32)>,
     waited: f32,
+    /// Lambs and creeps it couldn't get to, left alone until the given time.
+    errand_skip: Vec<(Vec2, f32)>,
+}
+
+/// Where the sheep goes for its lambs before it mows on: to the nearest one waiting, then with
+/// the flock to the creep of a pen with grass left.
+fn flock_errand(g: &Garden, s: &Sheep) -> Option<Vec2> {
+    let pos = g.animals[Kind::Sheep.index()].pos;
+    let level = g.level();
+    let open = |spot: &Vec2| !s.errand_skip.iter().any(|(p, _)| p == spot);
+    let nearest = |a: &Vec2, b: &Vec2| a.distance(pos).total_cmp(&b.distance(pos));
+    let waiting = g.lambs.iter().filter(|l| l.state == LambState::Waiting);
+    let lamb = waiting.map(|l| l.pos).filter(open).min_by(nearest);
+    let flock = (g.lambs.iter()).any(|l| matches!(l.state, LambState::Following(_)));
+    let pens = (0..level.pens.len()).filter(|&p| flock && g.pen_left(p) > 0);
+    lamb.or_else(|| {
+        pens.map(|p| level.pens[p].creep)
+            .filter(open)
+            .min_by(nearest)
+    })
 }
 
 fn sheep_input(g: &Garden, s: &mut Sheep) -> Vec2 {
     let pos = g.animals[Kind::Sheep.index()].pos;
     s.skip.retain(|(_, until)| *until > g.time);
+    s.errand_skip.retain(|(_, until)| *until > g.time);
+    if let Some(spot) = flock_errand(g, s) {
+        s.cell = None;
+        s.walker.go(g, Kind::Sheep, spot);
+        let end = s.walker.points.first().copied();
+        let step = s.walker.step(pos);
+        // Something is in the way (a dandelion, a hedge): mow on and try again later.
+        let short = end.is_some_and(|end| end.distance(spot) > LAMB_CALL * 0.6);
+        if short || s.walker.stuck > 1. || step == Vec2::ZERO {
+            s.errand_skip.push((spot, g.time + PATCH_SECONDS));
+            s.walker.reset();
+        }
+        return step;
+    }
     let done = |i: usize| g.cells[i].cut();
     if s.cell.is_none_or(done) {
         s.cell = (0..g.cells.len())
             .filter(|&i| g.cells[i].kind != CellKind::Flower && !done(i) && !g.cells[i].snow)
+            // The grass in the pens is the lambs'.
+            .filter(|&i| !g.in_pen(g.cells[i].pos))
             .filter(|i| !s.skip.iter().any(|(c, _)| c == i))
             .min_by(|&a, &b| {
                 g.cells[a]
@@ -403,6 +441,7 @@ pub fn play(level: usize, style: Style) -> Report {
         cell: None,
         skip: Vec::new(),
         waited: 0.,
+        errand_skip: Vec::new(),
     };
     while g.time < LIMIT && !g.finished {
         goat.take_turns(&g, &sheep);

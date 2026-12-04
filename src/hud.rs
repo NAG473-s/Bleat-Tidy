@@ -71,6 +71,7 @@ pub enum Label {
     Level,
     Grass,
     Weeds,
+    Lambs,
     Flowers,
     Time,
     Online,
@@ -98,6 +99,7 @@ pub enum Show {
     Finished,
     GoalReached,
     Weeds,
+    Lambs,
     Flowers,
     Online,
     Mode,
@@ -443,6 +445,7 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                     });
                 });
                 stat(p, &fonts, Label::Weeds, Some(Show::Weeds));
+                stat(p, &fonts, Label::Lambs, Some(Show::Lambs));
                 stat(p, &fonts, Label::Flowers, Some(Show::Flowers));
                 stat(p, &fonts, Label::Time, None);
             });
@@ -688,21 +691,30 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
                 WeedKind::Scrub,
                 WeedKind::Thistle,
                 WeedKind::Seaweed,
+                WeedKind::Dandelion,
             ];
             let name = match kinds.map(has) {
-                [true, false, false, false] => "Brombeeren",
-                [false, true, false, false] => "Latschen",
-                [false, false, true, false] => "Disteln",
-                [false, false, false, true] => "Seetang",
+                [true, false, false, false, false] => "Brombeeren",
+                [false, true, false, false, false] => "Latschen",
+                [false, false, true, false, false] => "Disteln",
+                [false, false, false, true, false] => "Seetang",
+                [false, false, false, false, true] => "Pusteblumen",
                 _ => "Unkraut",
             };
             if level.weeds.is_empty() && snowy(level) {
                 // The winter has no weeds: this place tells how much still lies under snow.
                 let covered = (g.snow_left() * 100).div_ceil(g.lawn.max(1));
                 format!("Schnee  {covered} %")
+            } else if level.weeds.iter().any(|w| w.seed) {
+                // Dandelions sow themselves: what counts is how many stand right now.
+                format!("{name}  {}", g.weeds_standing())
             } else {
                 format!("{name}  {} / {}", g.cleared(), level.weeds.len())
             }
+        }
+        Label::Lambs => {
+            let found = g.lambs.len() - g.lambs_missing();
+            format!("Lämmer  {found} / {}", g.lambs.len())
         }
         Label::Flowers => format!("Blumen  {} / {flowers}", flowers - g.flowers_eaten),
         Label::Time => format!("Zeit  {} / {}", clock(g.time), clock(level.par)),
@@ -900,6 +912,7 @@ pub fn refresh(
             Show::Finished => g.finished,
             Show::GoalReached => g.goal_reached() && !g.finished && !g.paused,
             Show::Weeds => !level.weeds.is_empty() || snowy(level),
+            Show::Lambs => !level.lambs.is_empty(),
             Show::Flowers => !level.flowers.is_empty(),
             Show::Online => online.available,
             Show::Mode => online.mode == Mode::Offline,

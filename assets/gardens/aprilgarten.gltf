@@ -1,0 +1,296 @@
+{
+  "asset": {
+    "version": "2.0",
+    "generator": "Bleat & Tidy fruehling_markers.py"
+  },
+  "scene": 0,
+  "scenes": [
+    {
+      "name": "aprilgarten",
+      "nodes": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "Weide.000",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        16,
+        1.0,
+        9
+      ]
+    },
+    {
+      "name": "Schaf.001",
+      "translation": [
+        -14,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Ziege.002",
+      "translation": [
+        -13.5,
+        0.0,
+        3
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "rotation": [
+        0.0,
+        0.7071,
+        0.0,
+        0.7071
+      ]
+    },
+    {
+      "name": "Regen.003",
+      "translation": [
+        0,
+        0.0,
+        0
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ],
+      "extras": {
+        "takt": 22.0,
+        "dauer": 5.0
+      }
+    },
+    {
+      "name": "Wuchs.004",
+      "translation": [
+        -5,
+        0.0,
+        -4
+      ],
+      "scale": [
+        5.5,
+        1.0,
+        4.0
+      ]
+    },
+    {
+      "name": "Wuchs.005",
+      "translation": [
+        8.5,
+        0.0,
+        3.5
+      ],
+      "scale": [
+        6.0,
+        1.0,
+        4.5
+      ]
+    },
+    {
+      "name": "Lamm.006",
+      "translation": [
+        -2,
+        0.0,
+        5.5
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    },
+    {
+      "name": "Lamm.007",
+      "translation": [
+        10,
+        0.0,
+        -6
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    },
+    {
+      "name": "Loewenzahn.008",
+      "translation": [
+        -6,
+        0.0,
+        -3
+      ],
+      "scale": [
+        0.7,
+        1.0,
+        0.7
+      ],
+      "extras": {
+        "reichweite": 1.15,
+        "kauzeit": 0.9
+      }
+    },
+    {
+      "name": "Loewenzahn.009",
+      "translation": [
+        7,
+        0.0,
+        2
+      ],
+      "scale": [
+        0.7,
+        1.0,
+        0.7
+      ],
+      "extras": {
+        "reichweite": 1.15,
+        "kauzeit": 0.9
+      }
+    },
+    {
+      "name": "Loewenzahn.010",
+      "translation": [
+        12,
+        0.0,
+        6
+      ],
+      "scale": [
+        0.7,
+        1.0,
+        0.7
+      ],
+      "extras": {
+        "reichweite": 1.15,
+        "kauzeit": 0.9
+      }
+    },
+    {
+      "name": "Blumen.011",
+      "translation": [
+        -9,
+        0.0,
+        5.5
+      ],
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ]
+    },
+    {
+      "name": "Blumen.012",
+      "translation": [
+        3,
+        0.0,
+        -6
+      ],
+      "scale": [
+        1.1,
+        1.0,
+        1.1
+      ]
+    },
+    {
+      "name": "Baum.013",
+      "translation": [
+        -15,
+        0.0,
+        8
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Baum.014",
+      "translation": [
+        14.5,
+        0.0,
+        -7.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Baum.015",
+      "translation": [
+        0,
+        0.0,
+        1.5
+      ],
+      "scale": [
+        0.6,
+        1.0,
+        0.6
+      ]
+    },
+    {
+      "name": "Block.016",
+      "translation": [
+        -13,
+        0.0,
+        -7
+      ],
+      "scale": [
+        1.3,
+        1.0,
+        0.9
+      ]
+    },
+    {
+      "name": "Picknick.017",
+      "translation": [
+        -12.5,
+        0.0,
+        5.5
+      ],
+      "scale": [
+        1,
+        1.0,
+        1
+      ]
+    }
+  ]
+}

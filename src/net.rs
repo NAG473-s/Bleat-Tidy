@@ -4,13 +4,13 @@
 //! to the host and mirrors the garden from the snapshots the host sends back every frame.
 
 use crate::{
-    garden::{Animal, CellKind, Flock, Garden, Harvest},
+    garden::{Animal, CellKind, Flock, Garden, Harvest, Lamb, LambState},
     level::levels,
 };
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 7;
+pub const VERSION: u8 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -105,6 +105,7 @@ pub struct Snapshot {
     pub pushes: u32,
     pub rings: u32,
     pub gulls: Vec<Flock>,
+    pub lambs: Vec<Lamb>,
     pub drained: bool,
     pub lane: Option<Vec2>,
     pub paused: bool,
@@ -143,6 +144,7 @@ impl Snapshot {
             pushes: garden.pushes,
             rings: garden.rings,
             gulls: garden.gulls.clone(),
+            lambs: garden.lambs.clone(),
             drained: garden.drained,
             lane: garden.lane,
             paused: garden.paused,
@@ -166,6 +168,7 @@ impl Snapshot {
             || self.cows.len() != garden.cows.len()
             || self.bales.len() != garden.bales.len()
             || self.gulls.len() != garden.gulls.len()
+            || self.lambs.len() != garden.lambs.len()
         {
             return harvest;
         }
@@ -183,6 +186,14 @@ impl Snapshot {
             }
         }
         garden.gulls.clone_from(&self.gulls);
+        for (old, new) in garden.lambs.iter().zip(&self.lambs) {
+            // A lamb joined the sheep, or the flock went into a pen.
+            let grazing = |l: &Lamb| matches!(l.state, LambState::Grazing(_));
+            if (new.found && !old.found) || (grazing(new) && !grazing(old)) {
+                harvest.lamb = Some(new.pos);
+            }
+        }
+        garden.lambs.clone_from(&self.lambs);
         garden.drained = self.drained;
         (garden.pushes, garden.rings) = (self.pushes, self.rings);
         garden.animals = self.animals.clone();
@@ -193,6 +204,8 @@ impl Snapshot {
                     _ => harvest.grass = Some(cell.pos),
                 }
             }
+            // After a shower the grass stands taller than before.
+            harvest.grown |= pose.bites > cell.bites;
             cell.bites = pose.bites;
             cell.cut_heading = pose.heading;
         }
@@ -216,6 +229,9 @@ impl Snapshot {
         for ((old, new), plant) in garden.weeds.iter().zip(&self.weeds).zip(plants) {
             if *old > 0. && *new <= 0. {
                 harvest.weed = Some((plant.spot.pos, plant.kind));
+            }
+            if *old <= 0. && *new > 0. {
+                harvest.sown = Some(plant.spot.pos);
             }
         }
         harvest.won = self.finished && !garden.finished;
@@ -315,6 +331,20 @@ impl ToGuest {
                     w.extend(f.flight.to_le_bytes());
                     put_vec2(&mut w, f.from);
                 }
+                w.push(s.lambs.len() as u8);
+                for l in &s.lambs {
+                    put_vec2(&mut w, l.pos);
+                    put_vec2(&mut w, l.facing);
+                    w.extend(l.stride.to_le_bytes());
+                    w.extend(l.nibble.to_le_bytes());
+                    // Two bits for what it does, one for found, the rest its rank or pen.
+                    let (state, index) = match l.state {
+                        LambState::Waiting => (0, 0),
+                        LambState::Following(rank) => (1, rank),
+                        LambState::Grazing(pen) => (2, pen),
+                    };
+                    w.push(state | (l.found as u8) << 2 | (index.min(31) as u8) << 3);
+                }
                 w.push(
                     s.lane.is_some() as u8
                         | (s.paused as u8) << 1
@@ -380,6 +410,27 @@ impl ToGuest {
                         })
                     })
                     .collect::<Option<_>>()?;
+                let lambs = (0..r.u8()?)
+                    .map(|_| {
+                        let (pos, facing) = (r.vec2()?, r.vec2()?);
+                        let (stride, nibble) = (r.f32()?, r.f32()?);
+                        let bits = r.u8()?;
+                        let index = (bits >> 3) as usize;
+                        Some(Lamb {
+                            pos,
+                            facing,
+                            stride,
+                            nibble,
+                            state: match bits & 3 {
+                                0 => LambState::Waiting,
+                                1 => LambState::Following(index),
+                                2 => LambState::Grazing(index),
+                                _ => return None,
+                            },
+                            found: bits & 4 != 0,
+                        })
+                    })
+                    .collect::<Option<_>>()?;
                 let flags = r.u8()?;
                 let lane = if flags & 1 == 1 {
                     Some(r.vec2()?)
@@ -399,6 +450,7 @@ impl ToGuest {
                     pushes,
                     rings,
                     gulls,
+                    lambs,
                     drained: flags & 8 != 0,
                     lane,
                     paused: flags & 2 != 0,
@@ -661,6 +713,44 @@ mod tests {
         host.cells[scraped].snow = true;
         assert!(Snapshot::capture(&host, 2).apply(&mut guest).snowfall);
         assert!(guest.cells[scraped].snow);
+    }
+
+    #[test]
+    fn lambs_dandelions_and_grown_grass_reach_the_guest() {
+        let named = |name: &str| {
+            let levels = crate::level::levels();
+            levels.iter().position(|l| l.name == name).unwrap()
+        };
+        let pen = named("Der Lämmerpferch");
+        let mut host = Garden::new(pen);
+        let mut guest = Garden::new(pen);
+        host.lambs[0].state = LambState::Following(0);
+        host.lambs[0].found = true;
+        host.lambs[0].pos = Vec2::new(-3., 2.5);
+        host.lambs[1].state = LambState::Grazing(1);
+        host.lambs[1].found = true;
+        // A seed spot has sprouted on the host.
+        let seed = host.level().weeds.iter().position(|w| w.seed).unwrap();
+        assert_eq!(guest.weeds[seed], 0.);
+        host.weeds[seed] = 1.;
+        let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(&host, 1))).encode();
+        let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
+            panic!("snapshot lost on the way");
+        };
+        let harvest = snapshot.apply(&mut guest);
+        assert_eq!(guest.lambs, host.lambs);
+        assert!(harvest.lamb.is_some());
+        assert_eq!(harvest.sown, Some(host.level().weeds[seed].spot.pos));
+        assert_eq!(guest.lambs_missing(), 1);
+        assert!(!harvest.grown);
+        // After a shower on the host the guest's grass stands tall too.
+        let tuft = (host.cells.iter())
+            .position(|c| c.kind == CellKind::Grass)
+            .unwrap();
+        host.cells[tuft].bites = 2;
+        let harvest = Snapshot::capture(&host, 2).apply(&mut guest);
+        assert!(harvest.grown && harvest.lamb.is_none() && harvest.sown.is_none());
+        assert_eq!(guest.cells[tuft].bites, 2);
     }
 
     #[test]

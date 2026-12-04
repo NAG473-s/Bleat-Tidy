@@ -101,6 +101,7 @@ fn main() {
                 (
                     meadow::move_animals,
                     meadow::move_cows,
+                    meadow::move_lambs,
                     meadow::browse_plants,
                 ),
                 (
@@ -110,6 +111,7 @@ fn main() {
                     snow::cover,
                     visitors::animate,
                     meadow::snow_flurry,
+                    meadow::spring_weather,
                 ),
                 meadow::light_leftovers,
                 meadow::follow_camera,
@@ -479,6 +481,7 @@ fn play(
     mut heard: Local<(usize, u32, u32, bool)>,
     mut next_scrape: Local<f32>,
     mut snowfall_heard: Local<Option<(usize, u32)>>,
+    mut rain_heard: Local<bool>,
 ) {
     use KeyCode::*;
     let (sounds, art) = feedback;
@@ -587,6 +590,32 @@ fn play(
             meadow::Chip::Blossom(meadow::blossom_index(&garden, index)),
         );
     }
+    // The spring has no sounds of its own yet: the sheep's bleat and the sluice stand in.
+    if let Some(pos) = harvested.lamb {
+        // A puff of wool.
+        meadow::scatter(
+            &mut commands,
+            &art,
+            Vec3::new(pos.x, 0.3, pos.y),
+            meadow::Chip::Snow,
+        );
+        if garden.sound {
+            sound(&mut commands, &sounds.bleat, 0.22 * progress.volume);
+        }
+    }
+    if let Some(pos) = harvested.sown {
+        meadow::scatter(
+            &mut commands,
+            &art,
+            Vec3::new(pos.x, 0.2, pos.y),
+            meadow::Chip::Snow,
+        );
+    }
+    let raining = garden.raining() && !garden.finished;
+    if raining && !*rain_heard && garden.sound {
+        sound(&mut commands, &sounds.sluice, 0.2 * progress.volume);
+    }
+    *rain_heard = raining;
     if harvested.weed.is_some() && garden.sound {
         sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
     }
@@ -628,6 +657,9 @@ fn step(garden: &mut Garden, order: &mut WalkOrder, manual: [Vec2; 2], dt: f32) 
         harvested.gulls = bite.gulls.or(harvested.gulls);
         harvested.snow = bite.snow.or(harvested.snow);
         harvested.snowfall |= bite.snowfall;
+        harvested.lamb = bite.lamb.or(harvested.lamb);
+        harvested.sown = bite.sown.or(harvested.sown);
+        harvested.grown |= bite.grown;
         harvested.won |= bite.won;
         if !order.points.is_empty()
             && input[active] != Vec2::ZERO

@@ -65,7 +65,7 @@ pub fn spawn(
         return;
     }
     let mesh = match garden.level().world {
-        World::Village => 0,
+        World::Village | World::Fruehling => 0,
         World::Alm => 1,
         World::Kueste => 2,
         World::Winter => 3,

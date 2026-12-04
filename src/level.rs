@@ -77,12 +77,17 @@ pub enum WeedKind {
     Thistle,
     /// Seaweed washed up on the shore: a thistle in coast dress.
     Seaweed,
+    /// A dandelion clock: a small thistle that sows new ones on the seed spots around it.
+    Dandelion,
 }
 
 impl WeedKind {
     /// A patch the sheep can't walk into, rather than a plug in a gap.
     pub fn stops_sheep(self) -> bool {
-        matches!(self, WeedKind::Thistle | WeedKind::Seaweed)
+        matches!(
+            self,
+            WeedKind::Thistle | WeedKind::Seaweed | WeedKind::Dandelion
+        )
     }
 }
 
@@ -108,6 +113,23 @@ pub struct Weed {
     pub reach: f32,
     /// Seconds of chewing until it is gone.
     pub chew: f32,
+    /// A seed spot: nothing stands here until a dandelion sows it.
+    pub seed: bool,
+}
+
+/// April showers: every `period` seconds it rains for the last `shower` seconds. When the rain
+/// stops, the unmown grass of the lush areas has shot up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rain {
+    pub period: f32,
+    pub shower: f32,
+}
+
+/// A fenced pen that only lambs get into, through the creep. The sheep sends them in there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pen {
+    pub area: Rect,
+    pub creep: Vec2,
 }
 
 /// Where a cow starts, which way it looks, and the round it walks. Without a round it stays at
@@ -155,10 +177,17 @@ pub enum World {
     Alm,
     Kueste,
     Winter,
+    Fruehling,
 }
 
 impl World {
-    pub const ALL: [World; 4] = [World::Village, World::Alm, World::Kueste, World::Winter];
+    pub const ALL: [World; 5] = [
+        World::Village,
+        World::Alm,
+        World::Kueste,
+        World::Winter,
+        World::Fruehling,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -166,6 +195,7 @@ impl World {
             World::Alm => "Alm",
             World::Kueste => "Küste",
             World::Winter => "Winter",
+            World::Fruehling => "Frühling",
         }
     }
 
@@ -209,7 +239,7 @@ struct Info {
     goat_tip: &'static str,
 }
 
-const GARDENS: [Info; 20] = [
+const GARDENS: [Info; 25] = [
     Info {
         name: "Die Obstwiese",
         world: World::Village,
@@ -430,6 +460,61 @@ const GARDENS: [Info; 20] = [
         sheep_tip: "Mäh hinter der Ziege her und meide das Eis.",
         goat_tip: "Roll die Schneekugel weg und scharr frei, bevor es wieder schneit.",
     },
+    Info {
+        name: "Die Löwenzahnwiese",
+        world: World::Fruehling,
+        about: "Pusteblumen, die sich aussäen",
+        look: Look::Shapes,
+        markers: "gardens/loewenzahnwiese.gltf",
+        goal: 80,
+        par: 120.,
+        sheep_tip: "An den Pusteblumen kommst du nicht vorbei. Ruf die Ziege.",
+        goat_tip: "Friss die Pusteblumen, bevor ihre Samen fliegen.",
+    },
+    Info {
+        name: "Die Lämmerweide",
+        world: World::Fruehling,
+        about: "Lämmer, die mitlaufen und mitmähen",
+        look: Look::Shapes,
+        markers: "gardens/laemmerweide.gltf",
+        goal: 80,
+        par: 115.,
+        sheep_tip: "Hol deine Lämmer. Sie laufen neben dir her und mähen mit.",
+        goat_tip: "Friss die Pusteblumen, dann hat die Herde freie Bahn.",
+    },
+    Info {
+        name: "Der Aprilgarten",
+        world: World::Fruehling,
+        about: "Regenschauer lassen das Gras hochschießen",
+        look: Look::Shapes,
+        markers: "gardens/aprilgarten.gltf",
+        goal: 80,
+        par: 165.,
+        sheep_tip: "Mäh die feuchten Senken, bevor der Schauer vorbei ist. Danach steht das Gras doppelt so hoch.",
+        goat_tip: "Friss die Pusteblumen aus den Senken. Hier fliegen keine Samen.",
+    },
+    Info {
+        name: "Der Lämmerpferch",
+        world: World::Fruehling,
+        about: "Ein Pferch, in den nur die Lämmer passen",
+        look: Look::Shapes,
+        markers: "gardens/laemmerpferch.gltf",
+        goal: 80,
+        par: 145.,
+        sheep_tip: "In den Pferch passen nur die Lämmer. Bring sie zum Schlupf und hol sie später wieder ab.",
+        goat_tip: "Friss die Pusteblumen. In den Pferch kommst auch du nicht.",
+    },
+    Info {
+        name: "Die Maiwiese",
+        world: World::Fruehling,
+        about: "Lämmer, Pferche, Pusteblumen und Regen zusammen",
+        look: Look::Shapes,
+        markers: "gardens/maiwiese.gltf",
+        goal: 80,
+        par: 190.,
+        sheep_tip: "Sammle die Lämmer zuerst, dann die Senken, dann die Pferche.",
+        goat_tip: "Friss die Pusteblumen, bevor sie sich aussäen.",
+    },
 ];
 
 pub struct Level {
@@ -490,6 +575,14 @@ pub struct Level {
     pub ice: Vec<Rect>,
     /// Seconds between snowfalls that cover everything unmown again.
     pub snowfall: Option<f32>,
+    /// Seconds between the flights of the dandelion seeds.
+    pub seeding: Option<f32>,
+    /// Where the lambs wait for the sheep.
+    pub lambs: Vec<Vec2>,
+    pub rain: Option<Rain>,
+    /// Damp hollows where the unmown grass shoots up after every shower.
+    pub lush: Vec<Rect>,
+    pub pens: Vec<Pen>,
 }
 
 impl Level {
@@ -534,6 +627,11 @@ impl Level {
             snow: layout.snow,
             ice: layout.ice,
             snowfall: layout.snowfall,
+            seeding: layout.seeding,
+            lambs: layout.lambs,
+            rain: layout.rain,
+            lush: layout.lush,
+            pens: layout.pens,
         }
     }
 }

@@ -6,7 +6,70 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Alle 44 Aufträge sind geliefert. Die vier Welten umfassen jeweils fünf Gärten. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md) · [Weltplanung Winter](planung-winter.md)
+Welt 5, der Frühling, spielt mit Platzhaltern, bis diese neun Aufträge geliefert sind. Die 44 Aufträge der ersten vier Welten sind erledigt. [Weltplanung Frühling](planung-fruehling.md) · [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md) · [Weltplanung Winter](planung-winter.md)
+
+### 45. Die fünf Frühlingsgärten
+
+- **Wofür:** die Gartenmodelle von Garten 21 bis 25: Löwenzahnwiese (28 × 16 m), Lämmerweide (30 × 18 m), Aprilgarten (32 × 18 m), Lämmerpferch (34 × 20 m) und Maiwiese (40 × 24 m).
+- **Platzhalter:** einfache Formen (`Look::Shapes`): grüne Fläche, Lattenzaun, Hecken als Quader, Kugelbäume. Die Pferche sind vier Bretterwände mit zwei Pfosten am Schlupf, die feuchten Senken dunkelgrüne Flächen.
+- **Liefern:** `assets/models/loewenzahnwiese.glb`, `laemmerweide.glb`, `aprilgarten.glb`, `laemmerpferch.glb` und `maiwiese.glb`, jedes mit den Markern seiner Vorlage in `assets/gardens/` (gleicher Name, `.gltf`). Zu sehen sein müssen: der Pferchzaun mit einem Lämmerschlupf, durch den sichtbar kein Schaf passt (an jedem `Schlupf`-Marker), die feuchten Senken als satteres, dunkleres Grün mit Pfützen (`Wuchs`), blühende Obstbäume (`Baum`), Hecken (`Block`) und auf der Maiwiese der Maibaum in der Mitte. Die neuen Markertypen stehen in [planung-fruehling.md](planung-fruehling.md).
+- **Einbau:** in [src/level.rs](src/level.rs) bei den fünf Gärten `look: Look::Model(...)` und `markers` auf das GLB setzen. Zaun und Senken in `meadow::shapes` entfallen dann von selbst.
+
+### 46. Lamm
+
+- **Wofür:** die Lämmer, die warten, neben dem Schaf herlaufen und im Pferch grasen. Bis zu vier je Garten.
+- **Platzhalter:** das Schafmodell auf halber Größe.
+- **Liefern:** `assets/models/lamb.glb`, etwa 60 cm lang, ein Mesh, mit den Formschlüsseln des Schafs in derselben Reihenfolge (Schritt links, Schritt rechts, Kopf senken, `Chew`). Wartende Lämmer hüpfen auf der Stelle, das macht das Spiel.
+- **Einbau:** in `meadow::setup` `Kit::lamb` auf das neue Modell zeigen lassen und `LAMB_SIZE` auf 1 setzen.
+
+### 47. Pusteblume
+
+- **Wofür:** der Löwenzahn mit Samenkugel, den die Ziege frisst und der sich aussät.
+- **Platzhalter:** das Distelmodell. Die fliegenden Schirmchen sind die weißen Flocken des Schneefalls.
+- **Liefern:** `assets/models/dandelion.glb` mit Grundradius 1 m (das Spiel skaliert auf den Marker, meist 0,7 m) und drei Formschlüsseln zum Abfressen wie bei der Distel. Dazu ein einzelnes Schirmchen als `assets/models/dandelion_seed.glb`, etwa 8 cm, und abgerissene Stängel als fünftes Mesh in `assets/models/browse_clippings.glb`.
+- **Einbau:** in `meadow::build_level` und `meadow::scatter` bekommt `WeedKind::Dandelion` sein eigenes Mesh, in `meadow::spring_weather` ersetzt das Schirmchen die Flocke.
+
+### 48. Frühlingsgras und Frühlingsblumen
+
+- **Wofür:** die Pflanzen der Welt: kurzes Gras, hohes Gras nach dem Regen, Stoppeln und drei Blumen für die Beete.
+- **Platzhalter:** die Pflanzen des Dorfs.
+- **Liefern:** `assets/models/spring_grass.glb` mit drei Meshes (frisches Gras, eins mit Gänseblümchen, eins mit Klee), `spring_grass_tall.glb`, `spring_stubble.glb` sowie `tulip.glb`, `daffodil.glb` und `crocus.glb`. Maße und Aufbau wie bei den Winterpflanzen.
+- **Einbau:** in `meadow::setup` eine `Flora` für den Frühling anlegen und in `Kit::flora` zurückgeben.
+
+### 49. Frühlingskulisse
+
+- **Wofür:** die Umgebung hinter dem Zaun: blühende Obstwiesen, Fachwerkdorf, frisches Grün.
+- **Platzhalter:** das Leinentuch der Dorfgärten unter einem hellgrünen Himmel.
+- **Liefern:** `assets/models/fruehling_kulisse.glb`. Die Kulisse lässt die 40 × 24 Meter große Maiwiese frei und wird für kleinere Gärten zusammengeschoben wie im Winter. Himmelsfarbe `#CDE4D2`, oder eine bessere in der Blender-Szene.
+- **Einbau:** in `meadow::setup` zur Liste der Kulissen hinzufügen, in `meadow::build_level` die Zeile entfernen, die den Frühling auf das Leinentuch stellt, und die Skalierung des Winters übernehmen.
+
+### 50. Regentropfen
+
+- **Wofür:** der Schauer im Aprilgarten und auf der Maiwiese.
+- **Platzhalter:** blaue Kügelchen, die schräg fallen.
+- **Liefern:** `assets/models/raindrop.glb`, ein schmaler Tropfen von etwa 12 cm, und wenn gewünscht ein Spritzer für den Aufprall.
+- **Einbau:** in `meadow::spring_weather` das Mesh der Tropfen tauschen.
+
+### 51. Frühlingskarte und Medaillons
+
+- **Wofür:** die fünfte Seite der Gartenkarte und die Vorschaubilder der fünf Gärten.
+- **Platzhalter:** hellgrüner Grund ohne Bild, die Stationen sind einfarbige Scheiben.
+- **Liefern:** `assets/ui/map_fruehling.png` mit 1944 × 800 Pixeln, die fünf Stationen an denselben Stellen wie auf den anderen Karten. Dazu `assets/ui/garden21.png` bis `garden25.png` mit je 520 × 200 Pixeln.
+- **Einbau:** Die Karte zeigt die Bilder, sobald die Dateien da sind. Danach die Ausnahme für den Frühling im Test `each_world_has_its_own_page_of_gardens` in [src/map.rs](src/map.rs) entfernen.
+
+### 52. Maifest
+
+- **Wofür:** der Abschluss der Maiwiese, wie Almabtrieb, Kutter und Winterfest.
+- **Platzhalter:** das Picknick.
+- **Liefern:** `assets/models/maifest.glb` als animierte Szene von etwa neun Sekunden: Bänder am Maibaum, die Lämmer springen im Kreis, die Gäste kommen dazu. Die Szene beginnt an einem `Maifest`-Marker im Modell der Maiwiese.
+- **Einbau:** wie das Winterfest: Marker in [src/layout.rs](src/layout.rs) lesen, `Finale::load` in `meadow::setup`, Wartezeit der Wertung in `hud::dialog_open`.
+
+### 53. Klang des Frühlings
+
+- **Wofür:** Musik und Geräusche der Welt.
+- **Platzhalter:** die Dorfmusik. Das Lamm blökt mit der leiseren Stimme des Schafs, der Schauer beginnt mit dem Geräusch des Siels, Samenflug und Keimen sind stumm.
+- **Liefern:** als 16-Bit-PCM-WAV in `assets/audio/`: `music_fruehling.wav`, `lamb.wav` (helles Blöken), `rain.wav` (ein Schauer von fünf Sekunden), `seeds.wav` (leises Rieseln von zwei Sekunden vor dem Samenflug) und `sprout.wav` (kurzes Ploppen beim Keimen).
+- **Einbau:** `Music` in [src/music.rs](src/music.rs) um den Frühling erweitern, die Geräusche in `Sounds` in [src/main.rs](src/main.rs) laden und in `play` an den markierten Stellen abspielen.
 
 ## Erledigt
 

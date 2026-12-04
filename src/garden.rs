@@ -71,6 +71,24 @@ const SLIDE_SPEED: f32 = 5.2;
 const SNOW_WARNING: f32 = 2.;
 /// This close to a fir, no snow reaches the ground.
 const FIR_SHELTER: f32 = 2.;
+/// A dandelion sows a seed spot this far away.
+const SEED_REACH: f32 = 7.;
+/// The first seeds drift this long before they land.
+const SEED_WARNING: f32 = 2.;
+/// The sheep calls a waiting lamb from this close.
+pub const LAMB_CALL: f32 = 1.8;
+/// Lambs run faster than the sheep, so they catch up with their place beside it.
+const LAMB_SPEED: f32 = 5.8;
+/// A lamb takes its time while it grazes a pen.
+const LAMB_GRAZE_SPEED: f32 = 2.6;
+/// A lamb's mouth is this far ahead of it and mows this far around.
+const LAMB_MUZZLE: f32 = 0.2;
+const LAMB_BITE: f32 = 0.62;
+/// Spacing and number of the points of the sheep's trail that the lambs run along.
+const TRAIL_STEP: f32 = 0.2;
+const TRAIL_POINTS: usize = 64;
+/// From this close to a creep the sheep sends its lambs into the pen.
+pub const CREEP_REACH: f32 = 1.6;
 /// Gulls take off when the goat comes this close to the rim of their spot.
 const GULL_FRIGHT: f32 = 1.;
 /// How fast gulls fly to their next spot, and how long a flight lasts at least.
@@ -246,6 +264,36 @@ pub enum GoatAction {
     Open,
 }
 
+/// What a lamb is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LambState {
+    /// Stands where it is until the sheep comes close.
+    Waiting,
+    /// Runs beside the sheep at this place of the flock, the first at 0.
+    Following(usize),
+    /// Grazes this pen of the level on its own.
+    Grazing(usize),
+}
+
+/// A lamb. It waits for the sheep, then runs beside it and mows along. Nothing is in its way.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lamb {
+    pub pos: Vec2,
+    pub facing: Vec2,
+    pub stride: f32,
+    pub nibble: f32,
+    pub state: LambState,
+    /// The sheep has fetched it at least once.
+    pub found: bool,
+}
+
+/// Where the lamb at `rank` runs: metres behind the sheep and to its side (left is positive).
+fn flock_slot(rank: usize) -> (f32, f32) {
+    let row = (rank / 2) as f32;
+    let side = if rank.is_multiple_of(2) { 1. } else { -1. };
+    (0.9 + 0.55 * row, side * (1.3 + row))
+}
+
 /// A flock of gulls: on a spot of the level, or on its way there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Flock {
@@ -289,6 +337,11 @@ pub struct Garden {
     /// The sluice is open: the koogs are dry.
     pub drained: bool,
     pub gulls: Vec<Flock>,
+    pub lambs: Vec<Lamb>,
+    /// Where the sheep came from, newest point first: the lambs run along it.
+    trail: std::collections::VecDeque<Vec2>,
+    /// Seed spots that have sprouted. Each does so only once.
+    spent: Vec<bool>,
     /// The way the sheep is sliding over ice, until it is off the ice or bumps into something.
     slide: Option<Vec2>,
     /// A cow that couldn't go home moos at the next step.
@@ -318,6 +371,12 @@ pub struct Harvest {
     pub snow: Option<Vec2>,
     /// It just snowed on everything unmown.
     pub snowfall: bool,
+    /// A lamb that just joined the sheep, or the creep the flock just went through.
+    pub lamb: Option<Vec2>,
+    /// A dandelion that just sprouted.
+    pub sown: Option<Vec2>,
+    /// The grass of the lush hollows just shot up.
+    pub grown: bool,
     pub won: bool,
 }
 
@@ -378,7 +437,10 @@ impl Garden {
             cut: 0,
             lawn,
             flowers_eaten: 0,
-            weeds: vec![1.; def.weeds.len()],
+            // Seed spots are empty until a dandelion sows them.
+            weeds: (def.weeds.iter())
+                .map(|w| if w.seed { 0. } else { 1. })
+                .collect(),
             cows: def.cows.iter().map(Cow::new).collect(),
             bales: def.bales.iter().map(|b| b.pos).collect(),
             pushes: 0,
@@ -392,6 +454,18 @@ impl Garden {
                     from: g.spot.pos,
                 })
                 .collect(),
+            lambs: (def.lambs.iter())
+                .map(|&pos| Lamb {
+                    pos,
+                    facing: Vec2::Y,
+                    stride: 0.,
+                    nibble: 0.,
+                    state: LambState::Waiting,
+                    found: false,
+                })
+                .collect(),
+            trail: Default::default(),
+            spent: vec![false; def.weeds.len()],
             pending_moo: None,
             slide: None,
             lane: None,
@@ -466,6 +540,29 @@ impl Garden {
         self.weeds.iter().all(|w| *w <= 0.)
     }
 
+    /// Weeds standing right now. Dandelions come and go.
+    pub fn weeds_standing(&self) -> usize {
+        self.weeds.iter().filter(|w| **w > 0.).count()
+    }
+
+    /// Lambs the sheep has not fetched yet.
+    pub fn lambs_missing(&self) -> usize {
+        self.lambs.iter().filter(|l| !l.found).count()
+    }
+
+    /// Inside a pen, where only lambs get.
+    pub fn in_pen(&self, p: Vec2) -> bool {
+        self.level().pens.iter().any(|pen| pen.area.contains(p))
+    }
+
+    /// Unmown lawn left in a pen of the level.
+    pub fn pen_left(&self, pen: usize) -> usize {
+        let area = self.level().pens[pen].area;
+        let lawn = self.cells.iter().filter(|c| area.contains(c.pos));
+        lawn.filter(|c| c.kind != CellKind::Flower && !c.cut() && !c.snow)
+            .count()
+    }
+
     pub fn percent(&self) -> usize {
         (self.cut * 100).checked_div(self.lawn).unwrap_or(100)
     }
@@ -484,7 +581,7 @@ impl Garden {
 
     /// The job is done: the player may finish now or keep mowing for the clean star.
     pub fn goal_reached(&self) -> bool {
-        self.weeds_cleared() && self.percent() >= self.level().goal
+        self.weeds_cleared() && self.lambs_missing() == 0 && self.percent() >= self.level().goal
     }
 
     /// Ends the garden if the job is done. Returns whether it ended.
@@ -731,6 +828,211 @@ impl Garden {
         }
     }
 
+    /// The first seeds are drifting: soon every dandelion sows a new one.
+    pub fn seeds_soon(&self) -> bool {
+        let level = self.level();
+        let dandelions = level.weeds.iter().zip(&self.weeds);
+        level
+            .seeding
+            .is_some_and(|period| self.time.rem_euclid(period) >= period - SEED_WARNING)
+            && (dandelions.clone()).any(|(w, left)| w.kind == WeedKind::Dandelion && *left > 0.)
+            && (level.weeds.iter().zip(&self.spent)).any(|(w, spent)| w.seed && !spent)
+    }
+
+    /// At the end of every seeding period each standing dandelion sows the nearest free seed
+    /// spot in its reach. A spot sprouts only once, so the meadow never overgrows for good.
+    fn sow(&mut self, dt: f32, harvest: &mut Harvest) {
+        let level = self.level();
+        let Some(period) = level.seeding else {
+            return;
+        };
+        if self.time.rem_euclid(period) >= (self.time - dt).rem_euclid(period) {
+            return;
+        }
+        let standing: Vec<usize> = (0..self.weeds.len())
+            .filter(|&i| level.weeds[i].kind == WeedKind::Dandelion && self.weeds[i] > 0.)
+            .collect();
+        for mother in standing {
+            let from = level.weeds[mother].spot.pos;
+            let far = |i: &usize| level.weeds[*i].spot.pos.distance_squared(from);
+            let spot = (0..self.weeds.len())
+                .filter(|&i| level.weeds[i].seed && !self.spent[i])
+                .filter(|&i| {
+                    let spot = level.weeds[i].spot;
+                    // Nothing sprouts under an animal: the seed waits for the next flight.
+                    spot.pos.distance(from) < SEED_REACH
+                        && (self.animals.iter())
+                            .all(|a| a.pos.distance(spot.pos) > spot.r + BODY_RADIUS)
+                })
+                .min_by(|a, b| far(a).total_cmp(&far(b)));
+            if let Some(i) = spot {
+                self.weeds[i] = 1.;
+                self.spent[i] = true;
+                harvest.sown = Some(level.weeds[i].spot.pos);
+            }
+        }
+    }
+
+    /// A shower is passing. When it stops, the lush hollows have grown.
+    pub fn raining(&self) -> bool {
+        self.level()
+            .rain
+            .is_some_and(|r| self.time.rem_euclid(r.period) >= r.period - r.shower)
+    }
+
+    /// When a shower ends, everything unmown in the lush hollows has shot up: it takes two
+    /// bites again. What is mown stays mown.
+    fn rain(&mut self, dt: f32, harvest: &mut Harvest) {
+        let level = self.level();
+        let Some(rain) = level.rain else {
+            return;
+        };
+        if self.time.rem_euclid(rain.period) >= (self.time - dt).rem_euclid(rain.period) {
+            return;
+        }
+        for cell in &mut self.cells {
+            if cell.kind != CellKind::Flower
+                && cell.bites == 1
+                && level.lush.iter().any(|r| r.contains(cell.pos))
+            {
+                cell.bites = 2;
+                harvest.grown = true;
+            }
+        }
+    }
+
+    /// Nothing solid stands between two points: no wall, hedge, tree, water or pen. Weeds
+    /// don't count, a lamb is called across them.
+    fn clear_between(&self, a: Vec2, b: Vec2) -> bool {
+        let steps = (a.distance(b) / 0.15).ceil().max(1.) as usize;
+        (0..=steps).all(|s| {
+            let p = a.lerp(b, s as f32 / steps as f32);
+            (self.blockers(Kind::Sheep, 0., p, false).iter())
+                .all(|(id, _)| (2000..3000).contains(id))
+        })
+    }
+
+    /// The point `back` metres behind the sheep on the way it came, and the way it went there.
+    fn trail_point(&self, back: f32) -> (Vec2, Vec2) {
+        let sheep = &self.animals[0];
+        let (mut from, mut left, mut dir) = (sheep.pos, back, sheep.facing);
+        for &p in &self.trail {
+            let leg = from.distance(p);
+            if leg > 1e-4 {
+                dir = (from - p) / leg;
+            }
+            if leg >= left {
+                return (from.lerp(p, left / leg.max(1e-4)), dir);
+            }
+            left -= leg;
+            from = p;
+        }
+        // The trail is shorter than that: carry on straight.
+        (from - dir * left, dir)
+    }
+
+    /// Waiting lambs join the sheep when it comes close and run beside it along its trail. At
+    /// a creep the whole flock goes grazing in the pen, and waits there once the pen is mown.
+    fn lead_lambs(&mut self, dt: f32, harvest: &mut Harvest) {
+        if self.lambs.is_empty() {
+            return;
+        }
+        let level = self.level();
+        let sheep = self.animals[0].clone();
+        if (self.trail.front()).is_none_or(|p| p.distance(sheep.pos) >= TRAIL_STEP) {
+            self.trail.push_front(sheep.pos);
+            self.trail.truncate(TRAIL_POINTS);
+        }
+        let following = |l: &Lamb| matches!(l.state, LambState::Following(_));
+        let mut flock = self.lambs.iter().filter(|l| following(l)).count();
+        for i in 0..self.lambs.len() {
+            let lamb = &self.lambs[i];
+            if lamb.state == LambState::Waiting
+                && lamb.pos.distance(sheep.pos) < LAMB_CALL
+                && self.clear_between(sheep.pos, lamb.pos)
+            {
+                harvest.lamb = Some(lamb.pos);
+                self.lambs[i].state = LambState::Following(flock);
+                self.lambs[i].found = true;
+                flock += 1;
+            }
+        }
+        // The sheep at a creep sends the whole flock into the pen.
+        let pen = (0..level.pens.len()).find(|&p| {
+            level.pens[p].creep.distance(sheep.pos) < CREEP_REACH && self.pen_left(p) > 0
+        });
+        if let (Some(pen), true) = (pen, flock > 0) {
+            for lamb in self.lambs.iter_mut().filter(|l| following(l)) {
+                lamb.state = LambState::Grazing(pen);
+            }
+            harvest.lamb = Some(level.pens[pen].creep);
+        }
+        let mut claimed: Vec<usize> = Vec::new();
+        for i in 0..self.lambs.len() {
+            let mut lamb = self.lambs[i].clone();
+            lamb.nibble = (lamb.nibble - dt).max(0.);
+            let mut heading = None;
+            let (target, speed) = match lamb.state {
+                LambState::Waiting => (lamb.pos, 0.),
+                LambState::Following(rank) => {
+                    let (back, side) = flock_slot(rank);
+                    let (at, dir) = self.trail_point(back);
+                    heading = Some(dir);
+                    // Where there is no room beside the sheep, the lamb falls in behind it.
+                    let across = Vec2::new(dir.y, -dir.x) * side;
+                    let spot = [1., 0.6, 0.25, 0.]
+                        .into_iter()
+                        .map(|share| at + across * share)
+                        .find(|&p| self.passable(Kind::Sheep, p))
+                        .unwrap_or(sheep.pos);
+                    (spot, LAMB_SPEED)
+                }
+                LambState::Grazing(pen) => {
+                    let area = level.pens[pen].area;
+                    let far = |c: &usize| self.cells[*c].pos.distance_squared(lamb.pos);
+                    let tuft = (0..self.cells.len())
+                        .filter(|&c| {
+                            let cell = &self.cells[c];
+                            cell.kind != CellKind::Flower
+                                && !cell.cut()
+                                && !cell.snow
+                                && area.contains(cell.pos)
+                                && !claimed.contains(&c)
+                        })
+                        .min_by(|a, b| far(a).total_cmp(&far(b)));
+                    match tuft {
+                        Some(c) => {
+                            claimed.push(c);
+                            (self.cells[c].pos, LAMB_GRAZE_SPEED)
+                        }
+                        // The others are at the last tufts.
+                        None if self.pen_left(pen) > 0 => (lamb.pos, 0.),
+                        None => {
+                            // Done: out to the creep, to wait for the sheep.
+                            let creep = level.pens[pen].creep;
+                            if lamb.pos.distance(creep) < 0.15 {
+                                lamb.state = LambState::Waiting;
+                            }
+                            (creep, LAMB_GRAZE_SPEED * 1.5)
+                        }
+                    }
+                }
+            };
+            let to = target - lamb.pos;
+            let step = to.clamp_length_max(speed * dt);
+            if step.length_squared() > 1e-8 {
+                lamb.pos += step;
+                lamb.stride += step.length() * 9.;
+                // Catching up it looks where it runs, in its place it looks ahead like the sheep.
+                lamb.facing = match heading {
+                    Some(dir) if to.length() < 0.3 => dir,
+                    _ => to.normalize(),
+                };
+            }
+            self.lambs[i] = lamb;
+        }
+    }
+
     /// High water: the creeks are full. It comes at the end of every tide period.
     pub fn high_tide(&self) -> bool {
         self.level()
@@ -898,6 +1200,12 @@ impl Garden {
             let depth = spot.r + BALE_MARGIN - bale.distance(p);
             if depth > 0. {
                 found.push((5000 + i, depth));
+            }
+        }
+        // A pen is fenced all round. Only lambs get in, and nothing stops those anyway.
+        for (i, pen) in level.pens.iter().enumerate() {
+            if pen.area.contains(p) {
+                found.push((8000 + i, pen.area.depth(p)));
             }
         }
         found
@@ -1326,27 +1634,44 @@ impl Garden {
         self.shoo_gulls(dt, &mut harvest);
         self.herd(dt, &mut harvest);
         self.snow(dt, &mut harvest);
+        self.sow(dt, &mut harvest);
+        self.rain(dt, &mut harvest);
+        self.lead_lambs(dt, &mut harvest);
 
-        let sheep = &mut self.animals[0];
-        let muzzle = sheep.pos + sheep.facing * MUZZLE;
+        // Every mouth on the pasture: the sheep's, then those of the lambs that are with it or
+        // in a pen. A mouth is where it bites, how far around, which way it looks and whose it is.
+        let sheep = &self.animals[0];
+        let mut mouths = vec![(sheep.pos + sheep.facing * MUZZLE, BITE, sheep.facing, None)];
+        for (i, lamb) in self.lambs.iter().enumerate() {
+            if lamb.state != LambState::Waiting {
+                let mouth = lamb.pos + lamb.facing * LAMB_MUZZLE;
+                mouths.push((mouth, LAMB_BITE, lamb.facing, Some(i)));
+            }
+        }
         for (index, cell) in self.cells.iter_mut().enumerate() {
             cell.rest = (cell.rest - dt).max(0.);
-            if cell.bites == 0
-                || cell.snow
-                || cell.rest > 0.
-                || cell.pos.distance_squared(muzzle) >= BITE * BITE
-            {
+            if cell.bites == 0 || cell.snow || cell.rest > 0. {
                 continue;
             }
+            // Lambs leave the flowers alone.
+            let Some(&(_, _, facing, lamb)) = mouths.iter().find(|(mouth, reach, _, lamb)| {
+                cell.pos.distance_squared(*mouth) < reach * reach
+                    && !(lamb.is_some() && cell.kind == CellKind::Flower)
+            }) else {
+                continue;
+            };
             cell.bites -= 1;
             cell.rest = TALL_REST;
-            sheep.nibble = 0.25;
+            match lamb {
+                Some(i) => self.lambs[i].nibble = 0.25,
+                None => self.animals[0].nibble = 0.25,
+            }
             if cell.kind == CellKind::Flower {
                 self.flowers_eaten += 1;
                 harvest.flower = Some(index);
             } else {
                 if cell.bites == 0 {
-                    let yaw = sheep.facing.x.atan2(sheep.facing.y);
+                    let yaw = facing.x.atan2(facing.y);
                     cell.cut_heading =
                         ((yaw / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8) as u8;
                     self.cut += 1;
@@ -1596,6 +1921,171 @@ mod tests {
         // The strip that was free from the start stays free.
         assert!(g.cells.iter().any(|c| !c.drift && !c.snow && !c.cut()));
         assert!(!g.cells[under_fir].snow, "under the fir it stays clear");
+    }
+
+    #[test]
+    fn dandelions_sow_the_nearest_free_seed_spot_only_once() {
+        let mut g = garden_named("Die Löwenzahnwiese");
+        let level = g.level();
+        let period = level.seeding.expect("seeds fly here");
+        let mothers = g.weeds_standing();
+        let seedlings = |g: &Garden| -> Vec<usize> {
+            (0..g.weeds.len())
+                .filter(|&i| level.weeds[i].seed && g.weeds[i] > 0.)
+                .collect()
+        };
+        assert!(mothers >= 3 && seedlings(&g).is_empty() && !g.seeds_soon());
+        // Nothing sprouts under an animal: the spot nearest the first dandelion stays empty.
+        let from = level.weeds[0].spot.pos;
+        let far = |i: &usize| level.weeds[*i].spot.pos.distance(from);
+        let nearest = (0..g.weeds.len())
+            .filter(|&i| level.weeds[i].seed)
+            .min_by(|a, b| far(a).total_cmp(&far(b)))
+            .unwrap();
+        g.animals[0].pos = level.weeds[nearest].spot.pos;
+        // Just before the flight the first seeds drift.
+        run(&mut g, period - 1., Vec2::ZERO, Vec2::ZERO);
+        assert!(g.seeds_soon() && seedlings(&g).is_empty());
+        let mut sown = None;
+        for _ in 0..90 {
+            sown = g.tick(DT, Vec2::ZERO, Vec2::ZERO).sown.or(sown);
+        }
+        // Every dandelion has sown one spot in its reach.
+        let first = seedlings(&g);
+        assert!(sown.is_some());
+        assert_eq!(first.len(), mothers);
+        assert!(!first.contains(&nearest));
+        // The goat eats all but the first one. Eaten seedlings don't come back: the next
+        // flight sows a new spot.
+        for left in &mut g.weeds[1..] {
+            *left = 0.;
+        }
+        g.animals[0].pos = Vec2::new(-12., -1.);
+        run(&mut g, period, Vec2::ZERO, Vec2::ZERO);
+        let second = seedlings(&g);
+        assert_eq!(second, vec![nearest]);
+        // With every dandelion eaten nothing sprouts any more.
+        g.weeds.fill(0.);
+        run(&mut g, 3. * period, Vec2::ZERO, Vec2::ZERO);
+        assert!(g.weeds_cleared());
+    }
+
+    #[test]
+    fn lambs_join_the_sheep_mow_beside_it_and_spare_the_flowers() {
+        let mut g = garden_named("Die Lämmerweide");
+        assert_eq!(g.lambs_missing(), 3);
+        // A hedge between them: the lamb doesn't hear the sheep.
+        g.animals[0].pos = Vec2::new(2.2, -4.);
+        g.lambs[2].pos = Vec2::new(3.8, -4.);
+        g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(g.lambs[2].state, LambState::Waiting);
+        // Two lambs wait right beside the sheep, north of the tulip bed.
+        let start = Vec2::new(-12., -4.);
+        g.animals[0].pos = start;
+        g.animals[0].facing = Vec2::X;
+        g.lambs[0].pos = start + Vec2::new(0.6, 0.9);
+        g.lambs[1].pos = start + Vec2::new(0.6, -0.9);
+        let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert!(harvest.lamb.is_some());
+        assert_eq!(g.lambs[0].state, LambState::Following(0));
+        assert_eq!(g.lambs[1].state, LambState::Following(1));
+        assert_eq!(g.lambs_missing(), 1);
+        // The sheep walks east past the bed. The lambs run on both sides and mow the rows it
+        // can't reach itself; the one that brushes the tulips leaves them alone.
+        run(&mut g, 2.2, Vec2::X, Vec2::ZERO);
+        let mown_in_row = |g: &Garden, z: f32| {
+            let row = g.cells.iter().filter(|c| (c.pos.y - z).abs() < 0.1);
+            row.filter(|c| c.cut() && (-10.6..-9.4).contains(&c.pos.x))
+                .count()
+        };
+        assert!(mown_in_row(&g, -5.655) > 0, "nothing mown on the left");
+        assert!(mown_in_row(&g, -3.045) > 0, "nothing mown on the right");
+        assert_eq!(g.flowers_eaten, 0);
+        // The job is not done before the last lamb is fetched.
+        g.weeds.fill(0.);
+        for cell in g.cells.iter_mut().filter(|c| c.kind != CellKind::Flower) {
+            cell.bites = 0;
+        }
+        g.cut = g.lawn;
+        assert!(!g.goal_reached());
+        g.animals[0].pos = g.lambs[2].pos + Vec2::X;
+        g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert!(g.goal_reached() && g.lambs_missing() == 0);
+    }
+
+    #[test]
+    fn after_a_shower_the_lush_grass_takes_two_bites() {
+        let mut g = garden_named("Der Aprilgarten");
+        let level = g.level();
+        let rain = level.rain.expect("it rains here");
+        let sheep = g.animals[0].pos;
+        let lush = |c: &Cell| level.lush.iter().any(|r| r.contains(c.pos));
+        let grass = |c: &Cell| c.kind == CellKind::Grass && c.pos.distance(sheep) > 3.;
+        let damp = g.cells.iter().position(|c| grass(c) && lush(c)).unwrap();
+        let mown = g.cells.iter().rposition(|c| grass(c) && lush(c)).unwrap();
+        let dry = g.cells.iter().position(|c| grass(c) && !lush(c)).unwrap();
+        g.cells[mown].bites = 0;
+        g.cut = 1;
+        assert!(!g.raining());
+        run(
+            &mut g,
+            rain.period - rain.shower + 0.5,
+            Vec2::ZERO,
+            Vec2::ZERO,
+        );
+        assert!(g.raining());
+        assert_eq!(g.cells[damp].bites, 1);
+        let mut grown = false;
+        for _ in 0..(rain.shower / DT) as usize {
+            grown |= g.tick(DT, Vec2::ZERO, Vec2::ZERO).grown;
+        }
+        // The shower is over: what stood in the hollow has shot up, the rest is as it was.
+        assert!(grown && !g.raining());
+        assert_eq!(
+            (g.cells[damp].bites, g.cells[dry].bites, g.cells[mown].bites),
+            (2, 1, 0)
+        );
+        let spot = g.cells[damp].pos;
+        mouth_on(&mut g, spot);
+        g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert!(g.cells[damp].bites == 1 && !g.cells[damp].cut());
+    }
+
+    #[test]
+    fn only_lambs_get_into_the_pen_and_graze_it_on_their_own() {
+        let mut g = garden_named("Der Lämmerpferch");
+        let pen = g.level().pens[0];
+        assert!(g.pen_left(0) > 20);
+        // Neither the sheep nor the jumping goat gets over the fence.
+        g.animals[0].pos = pen.creep;
+        g.animals[1].pos = pen.creep + Vec2::X * 1.6;
+        g.animals[1].jump_left = JUMP_TIME;
+        run(&mut g, 0.7, Vec2::NEG_Y, Vec2::NEG_Y);
+        assert!(!g.in_pen(g.animals[0].pos) && !g.in_pen(g.animals[1].pos));
+        g.animals[1].pos = Vec2::new(14., -2.);
+        // The sheep comes to the creep with two lambs: both go in.
+        g.animals[0].pos = pen.creep + Vec2::Y * 0.4;
+        g.lambs[0].pos = g.animals[0].pos + Vec2::new(0.7, 0.5);
+        g.lambs[1].pos = g.animals[0].pos + Vec2::new(-0.7, 0.5);
+        g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(g.lambs[0].state, LambState::Grazing(0));
+        assert_eq!(g.lambs[1].state, LambState::Grazing(0));
+        // The sheep leaves them to it. Once the pen is mown they wait at the creep.
+        g.animals[0].pos = Vec2::new(-14., 8.);
+        run(&mut g, 45., Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(g.pen_left(0), 0);
+        for lamb in &g.lambs[..2] {
+            assert_eq!(lamb.state, LambState::Waiting);
+            assert!(lamb.pos.distance(pen.creep) < 0.2);
+        }
+        // The sheep fetches them again.
+        g.animals[0].pos = pen.creep + Vec2::Y * 0.6;
+        g.tick(DT, Vec2::ZERO, Vec2::ZERO);
+        assert!(
+            g.lambs[..2]
+                .iter()
+                .all(|l| matches!(l.state, LambState::Following(_)))
+        );
     }
 
     #[test]
@@ -2086,13 +2576,56 @@ mod tests {
             // Bales get pushed out of the way; the bot test shows that they can be.
             g.bales.clear();
             let (_, sheep_reach) = g.flood(Kind::Sheep, g.animals[0].pos, false);
-            for cell in g.cells.iter().filter(|c| c.kind != CellKind::Flower) {
+            // The grass in the pens is the lambs' job.
+            let lawn = g.cells.iter().filter(|c| c.kind != CellKind::Flower);
+            for cell in lawn.filter(|c| !g.in_pen(c.pos)) {
                 let reachable = (0..grid.len()).any(|id| {
                     sheep_reach[id] != usize::MAX
                         && grid.point(id).distance(cell.pos) < MUZZLE + BITE - 0.05
                 });
                 assert!(reachable, "{name}: the sheep can't mow {:?}", cell.pos);
             }
+            // The sheep gets close enough to call every lamb and to send them into every pen.
+            let near = |spot: Vec2, reach: f32| {
+                (0..grid.len()).any(|id| {
+                    sheep_reach[id] != usize::MAX
+                        && grid.point(id).distance(spot) < reach
+                        && g.clear_between(grid.point(id), spot)
+                })
+            };
+            for &lamb in &level.lambs {
+                assert!(
+                    near(lamb, LAMB_CALL - 0.3),
+                    "{name}: no way to the lamb at {lamb:?}"
+                );
+            }
+            for pen in &level.pens {
+                assert!(
+                    !pen.area.contains(pen.creep) && near(pen.creep, CREEP_REACH - 0.4),
+                    "{name}: no way to the creep at {:?}",
+                    pen.creep
+                );
+            }
+            assert!(
+                level.pens.is_empty() || !level.lambs.is_empty(),
+                "{name}: a pen but no lambs"
+            );
+            // A seed spot no dandelion reaches, not even from seedling to seedling, would
+            // never sprout.
+            let mut sown: Vec<Vec2> = (level.weeds.iter())
+                .filter(|w| w.kind == WeedKind::Dandelion && !w.seed)
+                .map(|w| w.spot.pos)
+                .collect();
+            let mut seeds: Vec<Vec2> = (level.weeds.iter())
+                .filter(|w| w.seed)
+                .map(|w| w.spot.pos)
+                .collect();
+            while let Some(i) = (seeds.iter())
+                .position(|seed| sown.iter().any(|from| from.distance(*seed) < SEED_REACH))
+            {
+                sown.push(seeds.swap_remove(i));
+            }
+            assert!(seeds.is_empty(), "{name}: no dandelion sows {seeds:?}");
         }
     }
 
