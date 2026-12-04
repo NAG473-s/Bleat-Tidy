@@ -177,7 +177,14 @@ def prepare_model(group, filename):
 def export_model(group, path):
     # Export a single draw mesh. The named pieces stay editable in the .blend file.
     bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.update()
     separate = bool(group.get("game_parts"))
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    transforms = {
+        obj: obj.evaluated_get(depsgraph).matrix_world.copy()
+        for obj in group.objects
+        if obj.type == "MESH" and not separate
+    }
     copies = []
     for original in group.objects:
         if original.type != "MESH":
@@ -187,8 +194,9 @@ def export_model(group, path):
             continue
         copy = original.copy()
         copy.parent = None
-        copy.matrix_world = original.matrix_world.copy()
+        copy.matrix_world = Matrix.Identity(4)
         copy.data = original.data.copy()
+        copy.data.transform(transforms[original])
         bpy.context.scene.collection.objects.link(copy)
         copy.select_set(True)
         copies.append(copy)
@@ -204,6 +212,16 @@ def export_model(group, path):
     for obj in group.objects:
         if obj.type == "EMPTY":
             obj.select_set(True)
+    animation = {}
+    if clip := group.get("game_animation"):
+        # A single scene clip drives all four independent walkers in Bevy.
+        animation = dict(
+            export_animation_mode="SCENE",
+            export_anim_scene_split_object=False,
+            export_frame_range=True,
+            export_nla_strips_merged_animation_name=clip,
+            export_anim_slide_to_zero=True,
+        )
     bpy.ops.export_scene.gltf(
         filepath=str(path),
         export_format="GLB",
@@ -214,6 +232,7 @@ def export_model(group, path):
         export_extras=True,
         export_cameras=False,
         export_lights=False,
+        **animation,
     )
     if not separate:
         bpy.data.objects.remove(merged, do_unlink=True)

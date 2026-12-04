@@ -6,75 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Die folgenden Aufträge gehören zu Welt 2, der Alm. Hintergrund, Mechaniken und Skizzen stehen in [planung-alm.md](planung-alm.md). Die Alm-Weiden sind größer als die Dorfgärten; ihre Fläche gibt ein `Weide`-Marker an (Würfel, Skalierung = halbe Breite und Tiefe). Neue Markertypen sind dort beschrieben und kommen beim Umsetzen in [src/layout.rs](src/layout.rs).
-
-### 16. Gartenmodelle der Alm
-
-- **Wofür:** die fünf Alm-Gärten 6 bis 10.
-- **Platzhalter jetzt:** noch keiner. Die Gärten entstehen zuerst als einfache Formen aus Marker-Dateien.
-- **Liefern:** `assets/models/alm_wiese.glb` (28 × 16 m), `kuhweg.glb` (32 × 18 m), `heuwiese.glb` (30 × 18 m), `foehnhang.glb` (34 × 18 m) und `gipfelalm.glb` (40 × 24 m), jeweils mit allen Markern.
-- **Inhalt:** Bergwiese mit Kreuzzaun aus Holz, Felsbrocken, Lärchen, Almhütte, Bach mit Steg (Garten 6 und 10), Tränke (Garten 7), Koppeln mit Durchgängen (Garten 8), Felsen als Windschutz (Garten 9), Stall und Kuhglocke am Pfosten (Garten 10). Neue Marker: `Weide`, `Bach` (mit Eigenschaft `springbar`), `Steg`, `Latsche`, `Kuh` mit Wegpunkten als Kind-Objekten, `Heuballen`, `Wind`, `Glocke`, `Stall`.
-- **Gestaltung:** Grüntöne der Alm, etwas kühler und satter als im Dorf, graue Felsen, warmes Holz.
-
-### 17. Bergkulisse
-
-- **Wofür:** den Blick über den Zaun hinaus: Berge, Wald und Himmel um jede Alm-Weide.
-- **Platzhalter jetzt:** die beige Fläche der Dorfgärten.
-- **Liefern:** `assets/models/alm_kulisse.glb`, ein Ring aus Bergen und Waldstücken, der auch um die größte Weide (40 × 24 m) reicht, dazu eine Himmelsfarbe für den Hintergrund.
-- **Gestaltung:** Low-Poly-Gipfel mit Schneekappen in der Ferne, davor Almen und Wald. Darf nicht von der Weide ablenken.
-
-### 18. Kuh
-
-- **Wofür:** die Kühe ab Garten 7 und den Almabtrieb.
-- **Platzhalter jetzt:** keiner.
-- **Liefern:** `assets/models/cow.glb` mit Glocke um den Hals und `cow_festive.glb` mit Blumenkranz für den Almabtrieb. Etwa 2 m lang, Ursprung unter dem Bauch, Blick nach +Z wie Schaf und Ziege.
-- **Gestaltung:** im Low-Poly-Stil von Schaf und Ziege, braun-weiß gefleckt, freundlich.
-
-### 19. Heuballen
-
-- **Wofür:** die schiebbaren Ballen ab Garten 8.
-- **Platzhalter jetzt:** keiner.
-- **Liefern:** `assets/models/hay_bale.glb`, ein runder Ballen mit etwa 1,1 m Durchmesser, liegend, Ursprung am Boden in der Mitte.
-- **Gestaltung:** goldgelb mit sichtbarer Wicklung, gern ein paar lose Halme.
-
-### 20. Enzian
-
-- **Wofür:** die Almblumen in den Beeten, die das Schaf nicht fressen darf.
-- **Platzhalter jetzt:** die Dorfblumen.
-- **Liefern:** zwei oder drei Varianten als `assets/models/gentian_blue.glb`, `gentian_violet.glb` und gern `edelweiss.glb`, Maße wie die Dorfblumen.
-- **Gestaltung:** tiefblaue Kelche, klar vom Gras unterscheidbar.
-
-### 21. Latschen-Gestrüpp
-
-- **Wofür:** das Gestrüpp, das den Steg versperrt und das die Ziege frisst. Es ersetzt auf der Alm die Brombeeren.
-- **Platzhalter jetzt:** die Brombeere.
-- **Liefern:** `assets/models/scrub.glb`, etwa 1 m breit, Ursprung am Boden in der Mitte. Das Spiel lässt es beim Fressen schrumpfen.
-- **Gestaltung:** niedrige, dichte Bergkiefer mit dunkelgrünen Nadelbüscheln.
-
-### 22. Kartenillustration der Alm
-
-- **Wofür:** die zweite Seite der Gartenauswahl.
-- **Platzhalter jetzt:** einfache Formen wie anfangs bei der Dorfkarte.
-- **Liefern:** `assets/ui/map_alm.png`, 1944 × 800 px. Die fünf Medaillons liegen an denselben Stellen wie auf der Dorfkarte (Tabelle bei Auftrag 15), damit die Karte mit dem bekannten Ablauf funktioniert.
-- **Gestaltung:** eine gemalte Almlandschaft, unten die Hütte, oben die Gipfel, der Weg schlängelt sich bergauf.
-
-### 23. Vorschaubilder der Alm-Gärten
-
-- **Wofür:** Medaillons und Infoleiste der Almkarte.
-- **Platzhalter jetzt:** keine.
-- **Liefern:** `assets/ui/garden6.png` bis `garden10.png`, je 520 × 200 px, wie die Dorfgärten. Kann warten, bis die Modelle stehen.
-
-### 24. Almabtrieb
-
-- **Wofür:** das Abschlussbild nach Garten 10, das Gegenstück zum Picknick.
-- **Platzhalter jetzt:** der Jubel mit Konfetti.
-- **Liefern:** eine kleine Szene mit den geschmückten Kühen (Auftrag 18), die im Gänsemarsch durchs Tor ziehen, die Sennerin vorneweg. Gern als Collection mit einzeln beweglichen Figuren wie die Picknickgäste.
-
-### 25. Klang der Alm (kein Zeichenauftrag, aber auch bestellt)
-
-- **Wofür:** Musik und Umgebungsgeräusche auf der Alm.
-- **Platzhalter jetzt:** die Gartenmusik und die vorhandenen Töne.
-- **Liefern:** ein Almstück als `assets/audio/music_alm.wav` (nahtlos loopbar, Zither, Hackbrett oder Akkordeon, ruhig), dazu kurze Töne für Bachrauschen (Schleife), Kuhglocken in der Ferne (Schleife), Muhen, Föhnrauschen, Glockenläuten und das dumpfe Rollen eines Heuballens.
+Derzeit sind alle Zeichenaufträge geliefert. Im Spielmenü stehen die fünf Dorfgärten zur Auswahl. Die Spielregeln und die Freischaltung der Alm sind in der [Weltplanung](planung-alm.md) beschrieben.
 
 ## Erledigt
 
@@ -147,3 +79,51 @@ Die Gartenweise im Sechsachteltakt dauert gut 80 Sekunden. Gezupfte Saiten führ
 ### 15. Gartenkarte
 
 Die illustrierte Dorfkarte misst 1944 × 800 Pixel. Apfelbäume, Kapelle, Laube, Schloss und die Häuser am Dorfteich umgeben die fünf Stationen. Das Spiel setzt die Medaillons, den gepunkteten Weg, die Sterne und das Schaf auf die Karte. [Dorfkarte](assets/ui/map.png) · [Positionen im Spiel](src/map.rs)
+
+### 16. Die fünf Almweiden
+
+Kreuzzäune aus warmem Lärchenholz fassen die fünf Weiden ein. Ein `Weide`-Empty in jeder Blender-Szene gibt mit seiner X- und Z-Skalierung im GLB die halbe Spielfeldgröße an. Kurzer Blauschwingel und höheres, rispentragendes Almgras liegen als eigene Modelle vor, damit sich die Wiese Zelle für Zelle mähen lässt. [Blender-Datei](art/Alm.blend) · [Almgras](assets/models/alm_grass.glb) · [Hohe Gräser](assets/models/alm_grass_tall.glb)
+
+| Weide | Spielfläche | Landschaft und Marker |
+| --- | --- | --- |
+| [6 · Die Almwiese](assets/models/alm_wiese.glb) | 28 × 16 m | Ein Bach mit zwei schmalen Sprungstellen und einem Holzsteg. `Bach` trägt `springbar`, `Steg` markiert die Brücke und `Latsche` ihre beiden Zugänge. |
+| [7 · Der Kuhweg](assets/models/kuhweg.glb) | 32 × 18 m | Zwei Kühe haben Rundwege, die dritte steht an der steinernen Tränke. Die durchnummerierten `Kuhweg`-Wegpunkte sind Kindobjekte ihrer jeweiligen `Kuh`. |
+| [8 · Die Heuwiese](assets/models/heuwiese.glb) | 30 × 18 m | Kreuzholzzäune teilen die hohe Wiese in Koppeln. In drei Durchgängen sitzt je ein `Heuballen`-Marker. |
+| [9 · Der Föhnhang](assets/models/foehnhang.glb) | 34 × 18 m | Vier Felsgruppen bieten Windschatten. Ein Windfähnchen steht über dem mittleren Felsen. Der gedrehte `Wind`-Marker trägt `takt`, `dauer` und `staerke`. |
+| [10 · Die Gipfelalm](assets/models/gipfelalm.glb) | 40 × 24 m | Bach, Steg, drei Kühe, zwei Ballen und Föhn treffen vor dem Stall zusammen. `Glocke` steht am Läutepfosten, `Stall` auf dem freien Boden vor der Stalltür und `Tor` in der Öffnung für den Almabtrieb. |
+
+### 17. Bergkulisse
+
+Hinter den Weiden steigen Lärchenwald, graue Felsgrate und Schneefelder in drei Tiefenstaffeln an. Der Bergkranz lässt die gesamte Gipfelalm frei. Das helle Himmelsblau `#BBD9E0` steht als `sky_srgb` in den Szeneneigenschaften der GLB-Datei. [Blick von der Gipfelalm](art/alm.webp) · [Bergkulisse](assets/models/alm_kulisse.glb)
+
+### 18. Weidekuh und Festkuh
+
+Beide Kühe sind rund 1,86 m lang, stehen mit dem Ursprung unter dem Bauch auf dem Boden und schauen im GLB nach +Z. Sie tragen ein geflecktes Fell, kurze helle Hörner und eine Messingglocke. Die Festkuh trägt dazu einen Kranz aus Enzian, Margeriten und roten Blüten sowie bestickte Bänder. [Weidekuh](assets/models/cow.glb) · [Festkuh](assets/models/cow_festive.glb)
+
+### 19. Heuballen
+
+Der liegende Ballen misst rund 1,1 m im Durchmesser. Die Wicklung ist auf beiden Stirnflächen sichtbar. Zwei Schnüre halten das Heu, einzelne Halme stehen ab. Die Rollachse verläuft entlang der lokalen X-Achse, etwa 0,55 m über dem Bodenursprung. [Heuballen](assets/models/hay_bale.glb)
+
+### 20. Enzian und Edelweiß
+
+Über der grünen Blattrosette stehen blau oder violett gefaltete Enziankelche. Beim Edelweiß umgeben spitze, silbrige Hochblätter die goldene Blütenmitte. Die Stauden sind 34 bis 35 cm hoch. [Blauer Enzian](assets/models/gentian_blue.glb) · [Violetter Enzian](assets/models/gentian_violet.glb) · [Edelweiß](assets/models/edelweiss.glb)
+
+### 21. Latschen-Gestrüpp
+
+Die Bergkiefer wächst knapp einen Meter in die Breite. Aus gebogenen Ästen treiben kurze, dunkelgrüne Nadelbüschel. Der Bodenursprung bleibt beim Schrumpfen an Ort und Stelle. [Latschenkiefer](assets/models/scrub.glb)
+
+### 22. Almkarte
+
+Von der Sennhütte am Bach führt ein Weg durch die Heuwiesen zur Kapelle unter den Gipfeln. Die Illustration misst 1944 × 800 Pixel. Die fünf Stationsflächen sind für die Medaillons an den Positionen der Dorfkarte freigehalten. [Kartenillustration](assets/ui/map_alm.png)
+
+### 23. Fünf Vorschaubilder
+
+Die Aufnahmen zeigen Steg, Tränke, Heudurchgang, Windfahne und Gipfelstall an ihren tatsächlichen Positionen in den exportierten Modellen. Jedes Bild misst 520 × 200 Pixel. Das jeweilige Motiv sitzt im mittleren Quadrat für das runde Medaillon. [Almwiese](assets/ui/garden6.png) · [Kuhweg](assets/ui/garden7.png) · [Heuwiese](assets/ui/garden8.png) · [Föhnhang](assets/ui/garden9.png) · [Gipfelalm](assets/ui/garden10.png)
+
+### 24. Almabtrieb
+
+Eine Sennerin mit Wanderstab führt drei geschmückte Kühe in zehn Sekunden durchs bekränzte Tor. In der Blender-Szene **Almabtrieb** startet die Leertaste die Wiedergabe. Die vier Figuren haben eigene Wurzelobjekte. Der GLB-Clip `Almabtrieb` bewegt Beine, Köpfe, Glocken und Schwänze gemeinsam. Der gemeinsame Szenenursprung liegt in der Tormitte und passt auf den `Tor`-Marker der Gipfelalm. Für die spätere Wiedergabe in Bevy 0.20 gehören `Scene0` und `Animation0` mit dem Feature `gltf_animation` zusammen. [Animation ansehen](art/almabtrieb.webp) · [Animiertes GLB](assets/models/almabtrieb.glb) · [Blender-Datei](art/Alm.blend)
+
+### 25. Klang der Alm
+
+Ein ruhiger Walzer für Zither, Hackbrett und Akkordeon kehrt nach knapp 76 Sekunden zum ersten Takt zurück. Auch Bachrauschen, ferne Kuhglocken und Föhn sind als Schleifen angelegt. Muhen, Läuten am Pfosten und das Rollen des Heuballens sind einzelne Geräusche. Alle sieben Dateien liegen als 16-Bit-PCM-WAV vor. [Almwalzer](assets/audio/music_alm.wav) · [Bach](assets/audio/stream.wav) · [Ferne Kuhglocken](assets/audio/cowbells.wav) · [Muhen](assets/audio/moo.wav) · [Föhn](assets/audio/foehn.wav) · [Glockenpfosten](assets/audio/bell.wav) · [Heuballen](assets/audio/hay_roll.wav) · [Partitur und Klangerzeugung](art/make_alm_audio.py)

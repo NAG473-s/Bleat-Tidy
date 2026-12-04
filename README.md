@@ -79,6 +79,8 @@ Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Re
 
 Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in der ersten Blender-Datei. Die zweite enthält die vier weiteren Gärten, die Wiesenpflanzen vom Klee bis zu den Stoppeln, den Distelbusch, den Sprenger mit seinen Wasserbögen und den Hintergrund. In der dritten Datei liegen Picknickdecke und Gäste. Über das Szenenmenü oben rechts lässt sich jedes neue Modell einzeln öffnen. [Obstwiese.blend](art/Obstwiese.blend) · [Gaerten.blend](art/Gaerten.blend) · [Picknick.blend](art/Picknick.blend)
 
+Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Die Alm ist als Grafik- und Tonpaket fertig. Die Gartenauswahl im Spiel enthält derzeit die fünf Dorfgärten. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
+
 Die Blender-Skripte erzeugen jeweils die Quelldatei und die zugehörigen GLB-Exporte neu. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 
 Zu jeder Gartenkulisse gehören auch die unsichtbaren Spielmarkierungen, etwa `Schaf` und `Ziege` für die Startpunkte, `Luecke` für einen Mauerdurchgang sowie `Sprenger` für ein Wasserfeld und `Picknick` für die Decke. Blende in Blender die Overlays ein, um die Markierungen zu bearbeiten. Position, Skalierung und benutzerdefinierte Eigenschaften werden zusammen mit dem Garten als GLB exportiert. Diese Befehle übernehmen Änderungen aus den gespeicherten Blender-Dateien.
@@ -87,6 +89,7 @@ Zu jeder Gartenkulisse gehören auch die unsichtbaren Spielmarkierungen, etwa `S
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/export_models.py
 blender --background art/Gaerten.blend --python-exit-code 1 --python art/export_models.py
 blender --background art/Picknick.blend --python-exit-code 1 --python art/export_models.py
+blender --background art/Alm.blend --python-exit-code 1 --python art/export_models.py
 ```
 
 Für einen vollständigen Neuaufbau aus den Skripten und den ursprünglichen Markervorlagen gelten diese Befehle. Dabei werden die Blender-Dateien neu geschrieben. [Markervorlagen](assets/gardens)
@@ -95,13 +98,16 @@ Für einen vollständigen Neuaufbau aus den Skripten und den ursprünglichen Mar
 blender --background --python-exit-code 1 --python art/build_garden.py
 blender --background --python-exit-code 1 --python art/build_gardens.py
 blender --background --python-exit-code 1 --python art/build_picnic.py
+blender --background --python-exit-code 1 --python art/build_alm.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
 ```
+
+`blender --background --python-exit-code 1 --python art/render_alm.py` nimmt die fünf Alm-Medaillons aus den exportierten Spielmodellen neu auf. `python art/test_alm.py` prüft ihre Weidemaße, Kuhwege, Bodenursprünge und den Tor-Durchgang der vier Figuren.
 
 Das Hauptmenü zeigt eine illustrierte Obstwiese und einen eigenen Schriftzug mit beiden Tieren. In Blender lässt er sich mit F12 neu rendern. Die fünf Medaillons auf der Dorfkarte zeigen Ausschnitte aus der Spielkamera. [Logo-Quelldatei](art/logo.blend) · [Menügrafiken](assets/ui)
 
 Öffne zum Bearbeiten des Windows-Spielsymbols `art/icon.blend`, rendere mit F12 und speichere das Renderbild als `art/icon.png`. Mit Pillow erzeugt `python art/make_icon.py art/icon.png` die sieben Größen für `art/icon.ico`. Der nächste Windows-Build bettet sie in die EXE ein. [Blender-Datei](art/icon.blend) · [Original-PNG](art/icon.png) · [Zeichenaufträge](zeichnen.md)
 
-Mit NumPy und SciPy erzeugt `python art/make_music.py` beide Musikfassungen neu.
+Mit NumPy und SciPy erzeugt `python art/make_music.py` beide Musikfassungen neu. `python art/make_alm_audio.py` erzeugt den Almwalzer und die sechs Almgeräusche.
 
 Die Spiellogik lässt sich mit `cargo test --locked` prüfen. Die Lizenzen für DM Serif Text und Barlow liegen neben den Schriftdateien in [assets/fonts](assets/fonts).
