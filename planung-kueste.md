@@ -17,7 +17,7 @@ Jeder Garten bringt **eine** neue Mechanik und mischt sie mit bekannten. Der let
 - **Gleiche Regeln wie auf der Alm:** kein Scheitern, drei Sterne, größere Weiden mit mitlaufender Kamera, Ziel-Zeiten vom Zeit-Bot, danach echte Läufe.
 - **Freischaltung:** Garten 11 öffnet sich nach der Gipfelalm.
 - **Flache Spiellogik:** Deiche und Warften gibt es nur im Bild.
-- **Alles aus Blender:** Bis die Modelle geliefert sind, spielen die Gärten mit Platzhaltern aus einfachen Formen und Markerdateien in `assets/gardens/` (erzeugt von `art/kueste_markers.py`). Die Aufträge stehen in [zeichnen.md](zeichnen.md), Nummer 30 bis 37.
+- **Alles aus Blender:** Die fünf Gartenmodelle übernehmen die Marker ihrer Vorlagen in `assets/gardens/`. Die bearbeitbaren Szenen liegen in [Kueste.blend](art/Kueste.blend).
 - **Online:** Der Gastgeber rechnet. Möwen und das Siel gehen in den Snapshot, Protokollversion 5. Die Gezeiten hängen nur an der Spielzeit.
 
 ## Neue Mechaniken
@@ -64,7 +64,7 @@ Tipps: Schaf „Der Koog steht unter Wasser. Mäh erst drumherum.“ Ziege „Ö
 
 ## Garten 15: Die Hallig
 
-Die große Hallig, mitten in ihr die Warft mit dem Haus. Priele mit Ebbe und Flut, Möwen, ein gefluteter Koog mit Siel und Seetang im Spülsaum. Wer schnell sein will, öffnet das Siel früh und scheucht die Möwen, während das Schaf bei Ebbe die Priele quert. Zum Abschluss läuft ein Krabbenkutter aus (Auftrag 36), bis dahin gibt es das Picknick.
+Die große Hallig, mitten in ihr die Warft mit dem Haus. Priele mit Ebbe und Flut, Möwen, ein gefluteter Koog mit Siel und Seetang im Spülsaum. Wer schnell sein will, öffnet das Siel früh und scheucht die Möwen, während das Schaf bei Ebbe die Priele quert. Zum Abschluss läuft am Kai ein Krabbenkutter mit vier Möwen aus. [Abfahrt im Spiel](art/kutter.webp)
 
 Tipps: Schaf „Quer die Priele bei Ebbe und mäh, wo keine Möwen sitzen.“ Ziege „Öffne das Siel, friss den Seetang, scheuch die Möwen.“
 
@@ -90,4 +90,4 @@ Die Ziege frisst zuerst den Seetang, öffnet dann das Siel, schiebt Ballen und l
 1. Welt `Küste` mit Kartenseite, Himmel und Platzhaltern. Markerdateien der fünf Gärten. *Erledigt.*
 2. Seetang, Gezeiten, Möwen, Siel mit Tests. Snapshot-Version 5. *Erledigt.*
 3. Bot, Zielzeiten, Bilder. *Erledigt: Strand 1:50, Salzwiese 1:55, Seedeich 2:10, Koog 2:30, Hallig 3:10. Echte Läufe stehen noch aus.*
-4. Nach Lieferung: Modelle, Pflanzen, Möwen, Kulisse, Karte, Klang einbauen und die Platzhalter entfernen.
+4. Küstenmodelle, Pflanzen, Möwen, Siel, Kulisse, Karte, Kutter und Klang sind ins Spiel eingebaut. [Gelieferte Aufträge](zeichnen.md)

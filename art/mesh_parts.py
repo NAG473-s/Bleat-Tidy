@@ -156,10 +156,10 @@ def water_patch(group, name, centre, half_size, slope=0):
     obj.scale = (*half_size, 1)
 
 
-def prepare_model(group, filename):
+def prepare_model(group, filename, layout=None):
     """Seed a freshly generated collection from the original marker-only layouts."""
     group["game_model"] = filename
-    layout = LAYOUT_TEMPLATES.get(filename)
+    layout = layout or LAYOUT_TEMPLATES.get(filename)
     if layout is None:
         return
     path = Path(__file__).resolve().parents[1] / "assets" / "gardens" / (layout + ".gltf")
@@ -170,7 +170,7 @@ def prepare_model(group, filename):
         kind = node["name"].split(".")[0]
         if kind in {"Schaf", "Ziege"}:
             marker.empty_display_type = "ARROWS"
-        elif kind in {"Block", "Mauer", "Luecke", "Kies", "HohesGras"}:
+        elif kind in {"Block", "Mauer", "Luecke", "Kies", "HohesGras", "Weide", "Priel", "Koog"}:
             marker.empty_display_type = "CUBE"
         else:
             marker.empty_display_type = "CIRCLE"

@@ -38,6 +38,7 @@
 //! | `Seetang`   | seaweed, stops the sheep     | radius                         | `reichweite`, `kauzeit`        |
 //! | `Moewe`     | where gulls can sit          | radius                         | `besetzt` (a flock sits there) |
 //! | `Siel`      | sluice: drains the koogs     |                                |                                |
+//! | `Kai`       | shrimp trawler at the finish | centre at the wharf           |                                |
 //! | `Koog`      | flooded until the sluice opens | half width and depth (cube)  |                                |
 //!
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points, the
@@ -76,6 +77,7 @@ pub struct Layout {
     pub bell: Option<Vec2>,
     pub stall: Option<Vec2>,
     pub gate: Option<Vec2>,
+    pub quay: Option<Vec2>,
     pub tide: Option<Tide>,
     pub gulls: Vec<GullSpot>,
     pub sluice: Option<Vec2>,
@@ -105,6 +107,7 @@ impl Default for Layout {
             bell: None,
             stall: None,
             gate: None,
+            quay: None,
             tide: None,
             gulls: Vec::new(),
             sluice: None,
@@ -331,6 +334,7 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
             "glocke" => layout.bell = Some(pos),
             "stall" => layout.stall = Some(pos),
             "tor" => layout.gate = Some(pos),
+            "kai" => layout.quay = Some(pos),
             "sprenger" => layout.sprinklers.push(Sprinkler {
                 spot: circle,
                 period: property(extras, "takt", 6.).max(0.5),
@@ -492,6 +496,7 @@ pub fn to_gltf(layout: &Layout) -> String {
         ("Glocke", layout.bell),
         ("Stall", layout.stall),
         ("Tor", layout.gate),
+        ("Kai", layout.quay),
         ("Siel", layout.sluice),
     ] {
         if let Some(pos) = spot {

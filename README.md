@@ -59,6 +59,8 @@ Jenseits der Kreuzzäune wachsen Lärchen und einzelne Grasbüschel zwischen den
 
 Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am Picknickkorb. Im Garten begleitet eine gezupfte Melodie mit Streichern und Glockenspiel das Mähen, auf der Alm ein Walzer, unter dem der Bach rauscht. In den Menüs und in der Pause hörst du eine leisere Fassung. In den Einstellungen regelst du Musik und Effekte getrennt. **Ton** oben rechts schaltet beides stumm. [Gartenmusik](assets/audio/music.wav) · [Menüfassung](assets/audio/music_menu.wav)
 
+An der Küste zeigt bei Ebbe feuchter Schlick den Verlauf der Priele. Bei Flut schimmern Wellen darüber. Die Ziege scheucht Silbermöwen auf und hebt das Sieltor, damit das Schaf den Koog mähen kann. Nach der Hallig legt am Kai ein Krabbenkutter mit Möwen im Gefolge ab. [Ebbe, Möwen und Siel im Spiel](art/kueste.webp) · [Den Kutter ansehen](art/kutter.webp)
+
 ## Gärten und Sterne
 
 | Garten | Neu darin |
@@ -81,7 +83,7 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
-Die Gartenauswahl hat drei Seiten: Dorf, Alm und Küste. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png)
+Die Gartenauswahl führt ins Dorf, auf die Alm und an die Küste. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png)
 
 Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt ein Grasbüschel mit goldenen Spitzen am Bildrand zum nächsten. Ein Klick darauf wählt das Schaf. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 
@@ -103,7 +105,7 @@ Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in
 
 Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Alle fünf Almweiden sind als Garten 6 bis 10 spielbar. Den Almabtrieb spielt das Spiel nach der Gipfelalm als Animation ab.
 
-Die Küste (Garten 11 bis 15) ist spielbar, aber noch aus einfachen Formen gebaut, bis ihre Modelle, Pflanzen, Möwen und Klänge geliefert sind. Ihre Marker erzeugt `python art/kueste_markers.py` nach `assets/gardens`. [Weltplanung Küste](planung-kueste.md)
+In der fünften Blender-Datei liegen die Küstengärten, ihre Pflanzen, die beiden Möwenposen, das Hubtor und der animierte Krabbenkutter. Die ursprünglichen Spielmarkierungen aus `assets/gardens` sind in die Gartenmodelle übernommen. In der Szene **Der Kutter legt ab** startet die Leertaste die Abfahrt. [Kueste.blend](art/Kueste.blend) · [Küstenplanung](planung-kueste.md)
 
 [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
 
@@ -116,6 +118,7 @@ blender --background art/Obstwiese.blend --python-exit-code 1 --python art/expor
 blender --background art/Gaerten.blend --python-exit-code 1 --python art/export_models.py
 blender --background art/Picknick.blend --python-exit-code 1 --python art/export_models.py
 blender --background art/Alm.blend --python-exit-code 1 --python art/export_models.py
+blender --background art/Kueste.blend --python-exit-code 1 --python art/export_models.py
 ```
 
 Für einen vollständigen Neuaufbau aus den Skripten und den ursprünglichen Markervorlagen gelten diese Befehle. Dabei werden die Blender-Dateien neu geschrieben. [Markervorlagen](assets/gardens)
@@ -125,6 +128,7 @@ blender --background --python-exit-code 1 --python art/build_garden.py
 blender --background --python-exit-code 1 --python art/build_gardens.py
 blender --background --python-exit-code 1 --python art/build_picnic.py
 blender --background --python-exit-code 1 --python art/build_alm.py
+blender --background --python-exit-code 1 --python art/build_coast.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
 blender --background --python-exit-code 1 --python art/render_grass_icon.py
 ```
@@ -133,10 +137,12 @@ Der `Block` einer Almhütte umfasst auch die überstehenden Dachbalken. Mit der 
 
 `blender --background --python-exit-code 1 --python art/render_alm.py` nimmt die fünf Alm-Medaillons aus den exportierten Spielmodellen neu auf. `python art/test_alm.py` prüft Weidemaße, Dachkanten, den Abstand der Kuhwege, Trittsteine, Tierposen, Bodenursprünge und den Tor-Durchgang der vier Figuren.
 
+`blender --background --python-exit-code 1 --python art/render_coast.py` rendert die fünf Küstenmedaillons. `python art/test_coast.py` prüft die Marker gegen ihre Vorlagen, die beiden Möwenposen, die Modellursprünge und die Abfahrt am Kai.
+
 Das Hauptmenü zeigt eine illustrierte Obstwiese und einen eigenen Schriftzug mit beiden Tieren. In Blender lässt er sich mit F12 neu rendern. Die fünf Medaillons auf der Dorfkarte zeigen Ausschnitte aus der Spielkamera. [Logo-Quelldatei](art/logo.blend) · [Menügrafiken](assets/ui)
 
 Öffne zum Bearbeiten des Windows-Spielsymbols `art/icon.blend`, rendere mit F12 und speichere das Renderbild als `art/icon.png`. Mit Pillow erzeugt `python art/make_icon.py art/icon.png` die sieben Größen für `art/icon.ico`. Der nächste Windows-Build bettet sie in die EXE ein. [Blender-Datei](art/icon.blend) · [Original-PNG](art/icon.png) · [Zeichenaufträge](zeichnen.md)
 
-Mit NumPy und SciPy erzeugt `python art/make_music.py` beide Musikfassungen neu. `python art/make_alm_audio.py` erzeugt den Almwalzer und die sechs Almgeräusche.
+Mit NumPy und SciPy erzeugt `python art/make_music.py` beide Musikfassungen neu. `python art/make_alm_audio.py` erzeugt den Almwalzer und die sechs Almgeräusche. Mit `python art/make_coast_audio.py` entstehen die Küstenweise und die vier Küstengeräusche.
 
 Die Spiellogik lässt sich mit `cargo test --locked` prüfen. Die Lizenzen für DM Serif Text und Barlow liegen neben den Schriftdateien in [assets/fonts](assets/fonts).

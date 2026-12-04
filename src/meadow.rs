@@ -41,9 +41,42 @@ pub struct BalePiece {
 }
 /// Water that comes and goes: a creek with the tide, or a koog until the sluice opens.
 #[derive(Component)]
-pub enum Water {
+pub struct Water {
+    body: Rect,
+    kind: WaterKind,
+    wet: Option<Rect>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WaterKind {
     Creek,
     Koog,
+}
+
+impl Water {
+    fn extent(&self, fill: f32, outlet: Option<Vec2>) -> Rect {
+        let mut wet = self.body;
+        match self.kind {
+            WaterKind::Creek => {
+                let width = 0.16 + 0.84 * smooth(fill);
+                if wet.half.x < wet.half.y {
+                    wet.half.x *= width;
+                } else {
+                    wet.half.y *= width;
+                }
+            }
+            WaterKind::Koog => {
+                // Retreat towards the closest point on the flooded meadow to the sluice.
+                let drain = outlet
+                    .unwrap_or(wet.pos)
+                    .clamp(wet.pos - wet.half, wet.pos + wet.half);
+                let scale = fill.sqrt();
+                wet.pos = drain.lerp(wet.pos, scale);
+                wet.half *= scale;
+            }
+        }
+        wet
+    }
 }
 /// One gull of a flock, by the flock's index in `Garden::gulls` and its place in the flock.
 #[derive(Component)]
@@ -54,6 +87,27 @@ pub struct Gull {
 /// The Almabtrieb: the festive cows walking out through the gate.
 #[derive(Component)]
 pub struct Procession;
+
+#[derive(Component)]
+pub struct SluiceGate;
+
+struct Finale {
+    scene: Handle<WorldAsset>,
+    graph: Handle<AnimationGraph>,
+    clip: AnimationNodeIndex,
+}
+
+impl Finale {
+    fn load(path: &'static str, assets: &AssetServer, graphs: &mut Assets<AnimationGraph>) -> Self {
+        let (graph, clip) =
+            AnimationGraph::from_clip(assets.load(GltfAssetLabel::Animation(0).from_asset(path)));
+        Self {
+            scene: assets.load(GltfAssetLabel::Scene(0).from_asset(path)),
+            graph: graphs.add(graph),
+            clip,
+        }
+    }
+}
 /// The mown stripe under a lawn cell: light or dark, like the lanes of a lawnmower.
 #[derive(Component)]
 pub struct Stripe {
@@ -85,8 +139,10 @@ pub const PICNIC_SEATS: [(Kind, Vec2); 2] = [
     (Kind::Goat, Vec2::new(1.04, -0.78)),
 ];
 
-/// The stars wait this long after a garden is finished.
+/// Time for the animals to cheer before the stars appear.
 pub const CHEER_SECONDS: f32 = 4.3;
+/// Duration of the Hallig departure clip, from the quay to open water.
+pub const DEPARTURE_SECONDS: f32 = 10.;
 #[derive(Component)]
 pub struct WeedPiece {
     index: usize,
@@ -140,6 +196,7 @@ pub struct Kit {
     pigment: Handle<StandardMaterial>,
     village: Flora,
     alm: Flora,
+    coast: Flora,
     stubble: Handle<Mesh>,
     undergrowth: Handle<Mesh>,
     ground_paint: Handle<StandardMaterial>,
@@ -154,9 +211,10 @@ pub struct Kit {
     scrub: Handle<Mesh>,
     cow: Handle<Mesh>,
     bale: Handle<Mesh>,
-    parade: Handle<WorldAsset>,
-    parade_graph: Handle<AnimationGraph>,
-    parade_clip: AnimationNodeIndex,
+    parade: Finale,
+    departure: Finale,
+    sluice_gate: Handle<Mesh>,
+    wrack: Handle<Mesh>,
     cube: Handle<Mesh>,
     cylinder: Handle<Mesh>,
     sphere: Handle<Mesh>,
@@ -169,7 +227,7 @@ pub struct Kit {
     crown: Handle<StandardMaterial>,
     gravel: Handle<StandardMaterial>,
     gnome: Handle<StandardMaterial>,
-    gull: Handle<StandardMaterial>,
+    gulls: [Handle<Mesh>; 2],
     thistle: Handle<Mesh>,
     sprinkler: Handle<Mesh>,
     water: Handle<StandardMaterial>,
@@ -181,8 +239,8 @@ pub struct Kit {
 impl Kit {
     fn flora(&self, world: World) -> &Flora {
         match world {
-            // The coast borrows the village plants until its own arrive (zeichnen.md).
-            World::Village | World::Kueste => &self.village,
+            World::Village => &self.village,
+            World::Kueste => &self.coast,
             World::Alm => &self.alm,
         }
     }
@@ -204,8 +262,6 @@ pub fn setup(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
-    let (parade_graph, parade_clip) =
-        AnimationGraph::from_clip(assets.load(GltfAssetLabel::Animation(0).from_asset(ALMABTRIEB)));
     commands.insert_resource(ClearColor(sky(World::Village)));
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb_u8(242, 246, 245),
@@ -250,12 +306,17 @@ pub fn setup(
         MeshMaterial3d(pigment.clone()),
         Transform::from_xyz(0., -1.10, 0.),
     ));
-    commands.spawn((
-        Backdrop(World::Alm),
-        Mesh3d(assets.load("models/alm_kulisse.glb#Mesh0/Primitive0")),
-        MeshMaterial3d(pigment.clone()),
-        Visibility::Hidden,
-    ));
+    for (world, path) in [
+        (World::Alm, "models/alm_kulisse.glb#Mesh0/Primitive0"),
+        (World::Kueste, "models/kueste_kulisse.glb#Mesh0/Primitive0"),
+    ] {
+        commands.spawn((
+            Backdrop(world),
+            Mesh3d(assets.load(path)),
+            MeshMaterial3d(pigment.clone()),
+            Visibility::Hidden,
+        ));
+    }
     let ring = meshes.add(Torus::new(0.78, 0.825));
     // The ground-wash mesh has feathered vertex alpha, including when a shadow falls on water.
     let shade: Handle<Mesh> = assets.load("models/undergrowth.glb#Mesh0/Primitive0");
@@ -321,6 +382,12 @@ pub fn setup(
             blossoms: ["flower_pink", "flower_yellow", "flower_white"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
         },
+        coast: Flora {
+            grass: std::array::from_fn(|_| assets.load("models/coast_grass.glb#Mesh0/Primitive0")),
+            tall: assets.load("models/coast_grass_tall.glb#Mesh0/Primitive0"),
+            blossoms: ["marram", "sea_lavender", "sea_aster"]
+                .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+        },
         alm: Flora {
             grass: ["alm_grass", "alm_matgrass", "alm_mantle"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
@@ -353,9 +420,10 @@ pub fn setup(
         scrub: assets.load("models/scrub.glb#Mesh0/Primitive0"),
         cow: assets.load("models/cow.glb#Mesh0/Primitive0"),
         bale: assets.load("models/hay_bale.glb#Mesh0/Primitive0"),
-        parade: assets.load(GltfAssetLabel::Scene(0).from_asset(ALMABTRIEB)),
-        parade_graph: graphs.add(parade_graph),
-        parade_clip,
+        parade: Finale::load("models/almabtrieb.glb", &assets, &mut graphs),
+        departure: Finale::load("models/kutter.glb", &assets, &mut graphs),
+        sluice_gate: assets.load("models/sluice_gate.glb#Mesh0/Primitive0"),
+        wrack: assets.load("models/seaweed.glb#Mesh0/Primitive0"),
         cube: meshes.add(Cuboid::new(1., 1., 1.)),
         cylinder: meshes.add(Cylinder::new(0.5, 1.)),
         sphere: meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),
@@ -368,7 +436,7 @@ pub fn setup(
         crown: materials.add(matte(0x87ad62)),
         gravel: materials.add(matte(0xd9cfb4)),
         gnome: materials.add(matte(0xc4553a)),
-        gull: materials.add(matte(0xf4f1ea)),
+        gulls: std::array::from_fn(|i| assets.load(format!("models/gull.glb#Mesh{i}/Primitive0"))),
         thistle: assets.load("models/thistle.glb#Mesh0/Primitive0"),
         sprinkler: assets.load("models/sprinkler.glb#Mesh0/Primitive0"),
         stream: materials.add(matte(0x7fb3d5)),
@@ -398,6 +466,8 @@ pub fn setup(
         finish: assets.load("audio/finish.wav"),
         bleat: assets.load("audio/bleat.wav"),
         moo: assets.load("audio/moo.wav"),
+        gulls: assets.load("audio/gulls.wav"),
+        sluice: assets.load("audio/sluice.wav"),
         roll: assets.load("audio/hay_roll.wav"),
         bell: assets.load("audio/bell.wav"),
     });
@@ -433,16 +503,16 @@ fn disc(kit: &Kit, paint: &Handle<StandardMaterial>, c: Circle, y: f32) -> impl 
     )
 }
 
-/// Rebuilds the scene whenever another garden is loaded, also on the guest of an online game.
-/// The colour around the garden: village haze, or the Alm sky (`sky_srgb` of the Alm models).
+/// The village haze and the sky colours of the mountain and coastal backdrops.
 fn sky(world: World) -> Color {
     match world {
         World::Village => Color::srgb_u8(180, 191, 160),
         World::Alm => Color::srgb_u8(0xbb, 0xd9, 0xe0),
-        World::Kueste => Color::srgb_u8(0xcf, 0xe0, 0xdc),
+        World::Kueste => Color::srgb_u8(0xc1, 0xdc, 0xe0),
     }
 }
 
+/// Rebuild the scene after a garden change, including on an online guest.
 #[allow(clippy::too_many_arguments)]
 pub fn build_level(
     mut commands: Commands,
@@ -465,12 +535,7 @@ pub fn build_level(
     let level = garden.level();
     commands.insert_resource(ClearColor(sky(level.world)));
     for (backdrop, mut visible) in &mut backdrops {
-        // The coast stands on the linen tabletop until its own scenery arrives (zeichnen.md).
-        let world = match level.world {
-            World::Kueste => World::Village,
-            world => world,
-        };
-        visible.set_if_neq(if backdrop.0 == world {
+        visible.set_if_neq(if backdrop.0 == level.world {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -483,31 +548,49 @@ pub fn build_level(
         &mut water_materials,
     );
     let flora = kit.flora(level.world);
-    // Coast water over any look: creeks fill with the tide, koogs drain at the sluice.
-    for wall in level.walls.iter().filter(|w| w.tidal) {
+    if level.tide.is_some() || !level.koogs.is_empty() {
+        let surface = meshes.add(crate::water::tidal_mesh());
+        let paint = water_materials.add(crate::water::WaterLight::default());
+        let creeks = level
+            .walls
+            .iter()
+            .filter(|w| w.tidal)
+            .map(|w| (WaterKind::Creek, w.body, 0.07));
+        let koogs = level.koogs.iter().map(|&r| (WaterKind::Koog, r, 0.08));
+        for (kind, area, height) in creeks.chain(koogs) {
+            commands.spawn((
+                LevelPiece,
+                Water {
+                    kind,
+                    body: area,
+                    wet: Some(area),
+                },
+                NotShadowCaster,
+                Mesh3d(surface.clone()),
+                MeshMaterial3d(paint.clone()),
+                Transform::from_xyz(area.pos.x, height / 2., area.pos.y).with_scale(Vec3::new(
+                    area.half.x * 2.,
+                    height,
+                    area.half.y * 2.,
+                )),
+            ));
+        }
+    }
+    if let Some(pos) = level.sluice {
         commands.spawn((
-            Water::Creek,
-            NotShadowCaster,
-            slab(&kit, &kit.stream, wall.body, 0.07),
+            SluiceGate,
+            piece(
+                &kit.sluice_gate,
+                &kit.pigment,
+                Transform::from_xyz(pos.x, 0., pos.y),
+            ),
         ));
     }
-    for &koog in &level.koogs {
-        commands.spawn((
-            Water::Koog,
-            NotShadowCaster,
-            slab(&kit, &kit.stream, koog, 0.08),
-        ));
-    }
-    // Plain white birds stand in for the gulls until their model arrives (zeichnen.md).
     for flock in 0..garden.gulls.len() {
         for bird in 0..GULLS_PER_FLOCK {
             commands.spawn((
                 Gull { flock, bird },
-                piece(
-                    &kit.sphere,
-                    &kit.gull,
-                    Transform::from_scale(Vec3::new(0.34, 0.2, 0.46)),
-                ),
+                piece(&kit.gulls[0], &kit.pigment, Transform::IDENTITY),
             ));
         }
     }
@@ -571,8 +654,7 @@ pub fn build_level(
             WeedKind::Bramble => (&kit.bramble, 1.),
             WeedKind::Scrub => (&kit.scrub, 1.),
             WeedKind::Thistle => (&kit.thistle, weed.spot.r),
-            // A flat, dark pine patch stands in for seaweed until its model arrives.
-            WeedKind::Seaweed => (&kit.scrub, weed.spot.r / 0.48),
+            WeedKind::Seaweed => (&kit.wrack, weed.spot.r / 0.5),
         };
         let at = Transform::from_xyz(weed.spot.pos.x, 0.02, weed.spot.pos.y)
             .with_rotation(Quat::from_rotation_y(i as f32 * 2.3));
@@ -587,14 +669,15 @@ pub fn build_level(
         let seed = (seed ^ (seed >> 16)).wrapping_mul(0x85eb_ca6b);
         let variety = ((seed >> 12) as usize) % flora.grass.len();
         let angle = (seed & 0xffff) as f32 * (std::f32::consts::TAU / 65536.);
+        // The beach protects marram; the marsh protects sea lavender and the dike sea asters.
+        let flower = match (level.world, garden.level) {
+            (World::Kueste, 10..=12) => garden.level - 10,
+            _ => i % flora.blossoms.len(),
+        };
         let (mesh, paint, height) = match cell.kind {
             CellKind::Tall => (&flora.tall, &kit.grass_paint, 0.028),
             CellKind::Grass => (&flora.grass[variety], &kit.grass_paint, 0.028),
-            CellKind::Flower => (
-                &flora.blossoms[i % flora.blossoms.len()],
-                &kit.pigment,
-                0.072,
-            ),
+            CellKind::Flower => (&flora.blossoms[flower], &kit.pigment, 0.072),
         };
         let (root, size) = if cell.kind == CellKind::Flower {
             (cell.pos, 1.)
@@ -761,20 +844,6 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
             commands.spawn(slab(kit, &kit.wood, gap.grown(0.1), 0.12));
         }
     }
-    // The sluice: a wooden gate in the dike.
-    if let Some(sluice) = level.sluice {
-        for (offset, half, height) in [
-            (Vec2::new(-0.55, 0.), Vec2::new(0.1, 0.1), 1.3),
-            (Vec2::new(0.55, 0.), Vec2::new(0.1, 0.1), 1.3),
-            (Vec2::ZERO, Vec2::new(0.5, 0.08), 0.9),
-        ] {
-            let rect = Rect {
-                pos: sluice + offset,
-                half,
-            };
-            commands.spawn(slab(kit, &kit.wood, rect, height));
-        }
-    }
     for &tree in &level.trees {
         let at = Transform::from_xyz(tree.pos.x, 0., tree.pos.y);
         if tree.r >= 1. {
@@ -893,13 +962,19 @@ pub fn animate(
     time: Res<Time>,
     kit: Res<Kit>,
     celebration: Res<Celebration>,
+    water: Query<&Water>,
     mut parts: Query<(
         &mut Transform,
         &mut Visibility,
         &mut Mesh3d,
-        AnyOf<(&Tuft, &WeedPiece, &WetZone, &Marker, &Shadow)>,
+        AnyOf<(&Tuft, &WeedPiece, &WetZone, &Marker, &Shadow, &Stripe)>,
     )>,
 ) {
+    let flooded: Vec<Rect> = water
+        .iter()
+        .filter(|w| w.kind == WaterKind::Koog)
+        .filter_map(|w| w.wet)
+        .collect();
     let hooves = [Kind::Sheep, Kind::Goat].map(|kind| {
         let animal = &garden.animals[kind.index()];
         let (pos, _, _) = celebration.crew_pose(kind, animal);
@@ -929,6 +1004,7 @@ pub fn animate(
             Visibility::Hidden
         }
     };
+    let submerged = |position| flooded.iter().any(|r| r.contains(position));
     for (mut t, mut v, mut mesh, parts) in &mut parts {
         match parts {
             (Some(tuft), ..) => {
@@ -941,7 +1017,9 @@ pub fn animate(
                         .picnic
                         .is_some_and(|p| (cell.pos - p).abs().cmple(Vec2::new(1.0, 0.8)).all());
                 v.set_if_neq(shown(
-                    !(under_blanket || cell.kind == CellKind::Flower && cell.cut()),
+                    !(under_blanket
+                        || submerged(cell.pos)
+                        || cell.kind == CellKind::Flower && cell.cut()),
                 ));
                 if cell.kind != CellKind::Flower {
                     let stage = if cell.cut() {
@@ -1008,7 +1086,7 @@ pub fn animate(
                     t.scale = Vec3::new(r * grow, 0.04, r * grow);
                 }
             }
-            (.., Some(marker), _) => {
+            (_, _, _, Some(marker), _, _) => {
                 let p = garden.animals[marker.0.index()].pos;
                 t.translation.x = p.x;
                 t.translation.z = p.y;
@@ -1016,7 +1094,7 @@ pub fn animate(
                     !garden.finished && (garden.coop || garden.active == marker.0),
                 ));
             }
-            (.., Some(shadow)) => {
+            (_, _, _, _, Some(shadow), _) => {
                 let a = &garden.animals[shadow.0.index()];
                 let (pos, facing, _) = celebration.crew_pose(shadow.0, a);
                 t.translation.x = pos.x;
@@ -1024,6 +1102,12 @@ pub fn animate(
                 t.rotation = Quat::from_rotation_y(facing.x.atan2(facing.y));
                 let size = 1. - 0.28 * a.height();
                 t.scale = Vec3::new(size, 1., size * 1.24);
+            }
+            (.., Some(stripe)) => {
+                if let Some(cell) = garden.cells.get(stripe.index) {
+                    // Soft ground cover uses alpha and must stay below the visible waterline.
+                    v.set_if_neq(shown(!submerged(cell.pos)));
+                }
             }
             _ => {}
         }
@@ -1092,13 +1176,18 @@ pub fn celebrate(
         (true, None) => {
             celebration.since = Some(0.);
             celebration.walks = [Vec::new(), Vec::new()];
-            // The last Alm garden ends with the festive cows walking out through the gate.
-            if let Some(gate) = garden.level().gate {
+            // Both finales start at the anchor supplied by their garden model.
+            let level = garden.level();
+            let finale = level
+                .quay
+                .map(|p| (p, &kit.departure))
+                .or_else(|| level.gate.map(|p| (p, &kit.parade)));
+            if let Some((anchor, film)) = finale {
                 commands.spawn((
                     LevelPiece,
                     Procession,
-                    WorldAssetRoot(kit.parade.clone()),
-                    Transform::from_xyz(gate.x, 0., gate.y),
+                    WorldAssetRoot(film.scene.clone()),
+                    Transform::from_xyz(anchor.x, 0., anchor.y),
                 ));
             }
             if let Some(picnic) = garden.level().picnic {
@@ -1132,7 +1221,7 @@ pub fn celebrate(
         (true, Some(since)) => celebration.since = Some(since + time.delta_secs()),
         (false, Some(_)) => {
             celebration.since = None;
-            // Started over: the Almabtrieb goes back home.
+            // Starting over clears the previous finish scene.
             for entity in &processions {
                 commands.entity(entity).despawn();
             }
@@ -1141,7 +1230,6 @@ pub fn celebrate(
     }
 }
 
-const ALMABTRIEB: &str = "models/almabtrieb.glb";
 /// Height of a bale's roll axis above the ground.
 const BALE_AXLE: f32 = 0.55;
 
@@ -1181,17 +1269,23 @@ pub fn roll_bales(
     }
 }
 
-/// Starts the Almabtrieb's walk once its scene has spawned.
+/// Play the graph belonging to the finish scene when its animated objects appear.
 pub fn start_procession(
     mut commands: Commands,
     kit: Res<Kit>,
+    garden: Res<Garden>,
     mut players: Query<(Entity, &mut AnimationPlayer), Added<AnimationPlayer>>,
 ) {
+    let film = if garden.level().quay.is_some() {
+        &kit.departure
+    } else {
+        &kit.parade
+    };
     for (entity, mut player) in &mut players {
         commands
             .entity(entity)
-            .insert(AnimationGraphHandle(kit.parade_graph.clone()));
-        player.play(kit.parade_clip);
+            .insert(AnimationGraphHandle(film.graph.clone()));
+        player.play(film.clip);
     }
 }
 
@@ -1216,35 +1310,52 @@ fn creek_water(garden: &Garden) -> f32 {
 /// Creeks rise and fall with the tide; a koog runs dry once the sluice is open.
 pub fn move_water(
     garden: Res<Garden>,
-    time: Res<Time>,
-    mut water: Query<(&Water, &mut Transform, &mut Visibility)>,
+    celebration: Res<Celebration>,
+    mut opened: Local<Option<(usize, f32)>>,
+    mut water: Query<(&mut Water, &mut Transform, &mut Visibility), Without<SluiceGate>>,
+    mut gates: Query<&mut Transform, With<SluiceGate>>,
 ) {
+    let now = garden.time + celebration.since.unwrap_or(0.);
+    if !garden.drained || opened.is_some_and(|(level, at)| level != garden.level || at > now) {
+        *opened = None;
+    }
+    let remaining = if garden.drained {
+        let (_, start) = opened.get_or_insert((garden.level, now));
+        (1. - (now - *start) / 2.).clamp(0., 1.)
+    } else {
+        1.
+    };
     let creek = creek_water(&garden);
-    let dt = time.delta_secs().min(0.06);
-    for (kind, mut t, mut visible) in &mut water {
-        let fill = match kind {
-            Water::Creek => creek,
-            Water::Koog if garden.drained => (t.scale.y / 0.08 - dt / 2.).max(0.),
-            Water::Koog => 1.,
+    for (mut sheet, mut transform, mut visible) in &mut water {
+        let (fill, depth) = match sheet.kind {
+            WaterKind::Creek => (creek, 0.07),
+            WaterKind::Koog => (remaining, 0.08),
         };
-        let height = match kind {
-            Water::Creek => 0.07,
-            Water::Koog => 0.08,
-        } * fill;
-        t.scale.y = height.max(0.001);
-        t.translation.y = height / 2.;
-        visible.set_if_neq(if fill > 0.02 {
+        let wet = sheet.extent(fill, garden.level().sluice);
+        let height = 0.012 + fill * depth;
+        transform.translation = Vec3::new(wet.pos.x, height / 2., wet.pos.y);
+        transform.scale =
+            Vec3::new(2. * wet.half.x, height, 2. * wet.half.y).max(Vec3::splat(0.001));
+        sheet.wet = (fill > 0.02).then_some(wet);
+        visible.set_if_neq(if sheet.wet.is_some() {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
     }
+    for mut gate in &mut gates {
+        gate.translation.y = (1. - remaining) * 1.12;
+    }
 }
 
 /// Gulls sit in a loose ring on their spot, bobbing, and fly in an arc to the next one.
-pub fn fly_gulls(garden: Res<Garden>, time: Res<Time>, mut gulls: Query<(&Gull, &mut Transform)>) {
+pub fn fly_gulls(
+    garden: Res<Garden>,
+    kit: Res<Kit>,
+    mut gulls: Query<(&Gull, &mut Transform, &mut Mesh3d)>,
+) {
     let spots = &garden.level().gulls;
-    for (gull, mut t) in &mut gulls {
+    for (gull, mut t, mut mesh) in &mut gulls {
         let Some(flock) = garden.gulls.get(gull.flock) else {
             continue;
         };
@@ -1258,15 +1369,22 @@ pub fn fly_gulls(garden: Res<Garden>, time: Res<Time>, mut gulls: Query<(&Gull, 
         let angle = gull.bird as f32 * 2.4 + gull.flock as f32;
         let ring = Vec2::from_angle(angle) * (0.45 + 0.3 * (gull.bird % 2) as f32);
         let pos = flock.from.lerp(to, smooth(progress)) + ring;
-        let flap = (time.elapsed_secs() * 4. + angle).sin();
+        let flying = flock.flight > 0.;
+        mesh.set_if_neq(Mesh3d(kit.gulls[usize::from(flying)].clone()));
+        let flap = (garden.time * 7. + angle).sin();
         let lift = (std::f32::consts::PI * progress).sin() * 2.5;
-        t.translation = Vec3::new(pos.x, 0.14 + lift + 0.02 * flap, pos.y);
+        t.translation = Vec3::new(
+            pos.x,
+            0.028 + lift + if flying { 0.04 * flap } else { 0. },
+            pos.y,
+        );
         let heading = if flock.flight > 0. {
             (to - flock.from).normalize_or(Vec2::Y)
         } else {
             Vec2::from_angle(angle + 1.2)
         };
-        t.rotation = Quat::from_rotation_y(heading.x.atan2(heading.y));
+        t.rotation = Quat::from_rotation_y(heading.x.atan2(heading.y))
+            * Quat::from_rotation_z(if flying { flap * 0.14 } else { 0. });
     }
 }
 
@@ -1484,7 +1602,7 @@ pub fn follow_camera(
     rig.zoom += (zoom - rig.zoom) * catch_up;
 }
 
-/// Places the camera from the rig and, once a garden is finished, glides it to the picnic.
+/// Frame the animals during play, then glide to the picnic, parade or departing boat.
 pub fn picnic_camera(
     garden: Res<Garden>,
     screen: Res<State<crate::menu::Screen>>,
@@ -1495,9 +1613,14 @@ pub fn picnic_camera(
     let (transform, projection) = &mut *camera;
     let normal = camera_view(rig.focus);
     let since = celebration.since.unwrap_or(0.);
-    // The picnic, or the gate the Almabtrieb walks through.
     let level = garden.level();
-    let spot = (level.picnic).or(level.gate.map(|g| g + Vec2::new(1.65, -3.)));
+    let sailing = smooth((since - 0.15) / DEPARTURE_SECONDS);
+    let wharf = level
+        .quay
+        .map(|q| q + Vec2::new(1.1 + 6.3 * sailing, 1.8 + 4.4 * sailing * sailing));
+    let spot = wharf
+        .or(level.picnic)
+        .or(level.gate.map(|g| g + Vec2::new(1.65, -3.)));
     let blend =
         if *screen.get() == crate::menu::Screen::Playing && garden.finished && spot.is_some() {
             smooth((since - 0.45) / 2.55)
@@ -1650,6 +1773,25 @@ mod tests {
 
     const VIEW: Vec2 = Vec2::new(28.4, 21.6);
     const ALM: Vec2 = Vec2::new(20., 12.);
+
+    #[test]
+    fn draining_meadow_retreats_towards_the_sluice() {
+        let body = Rect {
+            pos: Vec2::new(5., 0.),
+            half: Vec2::new(7., 6.),
+        };
+        let water = Water {
+            body,
+            kind: WaterKind::Koog,
+            wet: Some(body),
+        };
+        let sluice = Some(Vec2::new(-8., -3.));
+        assert_eq!(water.extent(1., sluice), body);
+        let quarter = water.extent(0.25, sluice);
+        assert_eq!(quarter.half, body.half * 0.5);
+        assert_eq!(quarter.pos, Vec2::new(1.5, -1.5));
+        assert_eq!(water.extent(0., sluice).pos, Vec2::new(-2., -3.));
+    }
 
     #[test]
     fn village_gardens_keep_the_camera_still() {

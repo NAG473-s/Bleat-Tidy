@@ -1,8 +1,8 @@
-"""Write the marker-only placeholder layouts of the coast gardens 11 to 15 to assets/gardens.
+"""Write the original marker layouts of the coast gardens 11 to 15 to assets/gardens.
 
 Each garden is a list of markers as Blender would export them: named empties with position,
-scale and custom properties (see src/layout.rs). The game draws these gardens from plain shapes
-until the Blender models are delivered (zeichnen.md, orders 30 to 37). Positions are in metres,
+scale and custom properties (see src/layout.rs). The Blender generator copies these gameplay
+markers into the coastal scenery. Positions are in metres,
 x to the right and z towards the camera, like in the game.
 
     python art/kueste_markers.py

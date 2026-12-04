@@ -88,11 +88,11 @@ fn main() {
                 meadow::build_level,
                 meadow::celebrate,
                 meadow::stripes,
+                meadow::move_water,
                 meadow::animate,
                 (meadow::move_animals, meadow::move_cows),
                 meadow::roll_bales,
                 meadow::start_procession,
-                meadow::move_water,
                 meadow::fly_gulls,
                 meadow::light_leftovers,
                 meadow::follow_camera,
@@ -185,6 +185,8 @@ struct Sounds {
     finish: Handle<AudioSource>,
     bleat: Handle<AudioSource>,
     moo: Handle<AudioSource>,
+    gulls: Handle<AudioSource>,
+    sluice: Handle<AudioSource>,
     roll: Handle<AudioSource>,
     bell: Handle<AudioSource>,
 }
@@ -458,8 +460,10 @@ fn play(
     // Bale pushes and bell rings come from the button (or the host's snapshot): count them.
     let counts = (garden.level, garden.pushes, garden.rings, garden.drained);
     if counts.0 == heard.0 && garden.sound {
-        // The sluice rumbles like a rolling bale until it has its own sound (zeichnen.md).
-        if counts.1 > heard.1 || (counts.3 && !heard.3) {
+        if counts.3 && !heard.3 {
+            sound(&mut commands, &sounds.sluice, 0.49 * progress.volume);
+        }
+        if counts.1 > heard.1 {
             sound(&mut commands, &sounds.roll, 0.45 * progress.volume);
         }
         if counts.2 > heard.2 {
@@ -523,6 +527,9 @@ fn play(
             sound(&mut commands, &sounds.berries, 0.32 * progress.volume);
         }
     }
+    if harvested.gulls.is_some() && garden.sound {
+        sound(&mut commands, &sounds.gulls, 0.31 * progress.volume);
+    }
     if harvested.moo.is_some() && garden.sound {
         sound(&mut commands, &sounds.moo, 0.34 * progress.volume);
     }
@@ -555,6 +562,7 @@ fn step(garden: &mut Garden, order: &mut WalkOrder, manual: [Vec2; 2], dt: f32) 
         harvested.flower = bite.flower.or(harvested.flower);
         harvested.weed = bite.weed.or(harvested.weed);
         harvested.moo = bite.moo.or(harvested.moo);
+        harvested.gulls = bite.gulls.or(harvested.gulls);
         harvested.won |= bite.won;
         if !order.points.is_empty()
             && input[active] != Vec2::ZERO

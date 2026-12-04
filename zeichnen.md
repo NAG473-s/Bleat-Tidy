@@ -6,57 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Die Aufträge 1 bis 29 sind geliefert. Alle fünfzehn Gärten sind spielbar. Die Küste bekommt mit den Aufträgen 30 bis 37 ihre eigenen Modelle, Kartenbilder und Klänge. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md)
-
-### 30. Gartenmodelle der Küste
-
-- **Wofür:** die fünf Küstengärten 11 bis 15 (Welt 3, siehe [planung-kueste.md](planung-kueste.md)).
-- **Platzhalter jetzt:** Wiese, Zaun und Hindernisse aus einfachen Formen. Die Marker liegen als Vorlagen in `assets/gardens/strand.gltf`, `salzwiese.gltf`, `seedeich.gltf`, `koog.gltf` und `hallig.gltf`, erzeugt von [art/kueste_markers.py](art/kueste_markers.py).
-- **Liefern:** `assets/models/strand.glb` (28 × 16 m), `salzwiese.glb` (32 × 18 m), `seedeich.glb` (32 × 18 m), `koog.glb` (34 × 20 m) und `hallig.glb` (40 × 24 m), jeweils mit allen Markern der Vorlage. Neue Marker: `Gezeiten` (`takt`, `flut`), `Priel` (Quader, `springbar`), `Seetang` (Radius, `reichweite`, `kauzeit`), `Moewe` (Radius, `besetzt`), `Siel` und `Koog` (Quader).
-- **Inhalt:** Dünen mit Strandkorb und Treibholz (11), Salzwiese mit Schlickprielen (12), grüner Seedeich mit Schafgattern und Deichkrone (13), eingedeichter Koog mit Sielhaus und Sieltor (14), Hallig mit Warft und Haus in der Mitte (15). Die Priele sind im Modell trockener Schlick, das Spiel legt das Wasser bei Flut darüber. Der Koog ist im Modell trockene Wiese, das Spiel flutet ihn bis zum Öffnen des Siels.
-- **Einbau:** In [src/level.rs](src/level.rs) bei den Gärten 11 bis 15 `Look::Model` und den neuen Pfad eintragen.
-
-### 31. Küstenkulisse
-
-- **Wofür:** den Blick über den Zaun: Meer, Watt, Dünen, ein Leuchtturm in der Ferne.
-- **Platzhalter jetzt:** die Leinen-Tischplatte der Dorfgärten unter einem hellen Seehimmel.
-- **Liefern:** `assets/models/kueste_kulisse.glb`, ein Ring wie die Bergkulisse, der die größte Weide (40 × 24 m) freilässt, dazu die Himmelsfarbe als `sky_srgb`.
-
-### 32. Möwen
-
-- **Wofür:** die Möwenschwärme im Seedeich und auf der Hallig.
-- **Platzhalter jetzt:** je fünf weiße Ellipsoide, die im Bogen fliegen.
-- **Liefern:** `assets/models/gull.glb` mit zwei Meshes, sitzend (`Mesh0`) und fliegend mit ausgebreiteten Flügeln (`Mesh1`). Etwa 0,5 m lang, Ursprung unter dem Körper, Blick nach +Z. Das Spiel setzt fünf pro Schwarm in einen Kreis.
-
-### 33. Küstenpflanzen
-
-- **Wofür:** Gras, Unkraut und Blumen der Küste.
-- **Platzhalter jetzt:** Dorfgras und Dorfblumen, für den Seetang die Latschenkiefer.
-- **Liefern:** `coast_grass.glb` (kurzes Salzwiesengras) und `coast_grass_tall.glb` wie die Almgräser, `seaweed.glb` (Seetang im Spülsaum, flach, etwa 1 m breit, schrumpft beim Fressen), dazu drei Blumen als `marram.glb` (Strandhafer), `sea_lavender.glb` (Strandflieder) und `sea_aster.glb` (Strandaster), Maße wie die Dorfblumen.
-
-### 34. Siel
-
-- **Wofür:** die Schleuse, die die Ziege im Koog und auf der Hallig öffnet.
-- **Platzhalter jetzt:** zwei Holzpfosten mit einem Brett.
-- **Liefern:** das Sielhaus gehört ins Gartenmodell. Das bewegliche Sieltor kommt einzeln als `assets/models/sluice_gate.glb`, Ursprung an der Unterkante, damit das Spiel es beim Öffnen hochziehen kann.
-
-### 35. Kartenillustration und Vorschaubilder der Küste
-
-- **Wofür:** die dritte Seite der Gartenauswahl.
-- **Platzhalter jetzt:** eine sandfarbene Fläche und schlichte Scheiben als Medaillons.
-- **Liefern:** `assets/ui/map_kueste.png`, 1944 × 800 px, mit den fünf Stationen an denselben Stellen wie auf Dorf- und Almkarte (vom Strand über Salzwiese, Deich und Koog zur Hallig), dazu `garden11.png` bis `garden15.png`, je 520 × 200 px.
-
-### 36. Krabbenkutter
-
-- **Wofür:** das Abschlussbild nach der Hallig, wie der Almabtrieb nach der Gipfelalm.
-- **Platzhalter jetzt:** das Picknick.
-- **Liefern:** `assets/models/kutter.glb` als animierte Szene wie `almabtrieb.glb`: Der Kutter legt an der Warft ab und fährt mit Möwen im Gefolge hinaus. Dazu ein `Kai`-Marker in `hallig.glb`, an dem die Szene steht.
-
-### 37. Klang der Küste
-
-- **Wofür:** Musik und Geräusche der Küste.
-- **Platzhalter jetzt:** die Gartenmusik des Dorfs, Bachrauschen in den Prielen, das Rollen des Heuballens für das Siel, Möwen sind stumm.
-- **Liefern:** `music_kueste.wav` (nahtlos, ruhig, Akkordeon und Gitarre, ein Hauch Shanty), `waves.wav` (Brandung als Schleife), `gulls.wav` (kurzes Kreischen beim Auffliegen), `tide.wav` (Gluckern der auflaufenden Flut) und `sluice.wav` (Knarren des Sieltors mit ablaufendem Wasser).
+Die Aufträge 1 bis 37 sind geliefert. Alle fünfzehn Gärten sind spielbar. Auf der Gipfelalm endet das Mähen mit dem Almabtrieb, auf der Hallig mit der Abfahrt des Krabbenkutters. [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md)
 
 ## Erledigt
 
@@ -195,3 +145,35 @@ Auf Almwiese und Gipfelalm liegen an den beiden schmalen Furten je zwei helle Gn
 Auf allen fünf Almweiden umfasst der `Block` der Sennhütte die äußersten Dachbalken. Er misst 3,66 × 2,82 m und trägt in Blender die Eigenschaft `dach`. Bevy berücksichtigt dort beim Laufen, Schieben und bei Föhnböen auch Kopf und Rumpf der Tiere. So kann die Ziege seitlich an den Schindeln entlanggehen. [Vergleich aus dem Spiel](art/dachkante.webp) · [Blender-Datei](art/Alm.blend)
 
 Auf dem Kuhweg steht der vierte Wegpunkt der zweiten Kuh jetzt bei X = 8,90 m und Z = 0,70 m. Der kürzeste Abstand der Kuhwege zur Dachkante beträgt auf dieser Weide 1,23 m, auf der Gipfelalm 1,64 m. Gemessen ist die ganze Runde einschließlich der Strecken zwischen den Stationen. [Almwiese](assets/models/alm_wiese.glb) · [Kuhweg](assets/models/kuhweg.glb) · [Heuwiese](assets/models/heuwiese.glb) · [Föhnhang](assets/models/foehnhang.glb) · [Gipfelalm](assets/models/gipfelalm.glb)
+
+### 30. Die fünf Küstengärten
+
+Im Strandkorb am Spülsaum wechseln sich rostrote und cremefarbene Stoffbahnen ab. Auf der Salzwiese zeigen dunklere Schlickrinnen und eine Pegellatte den Priel an. Der Seedeich trägt Schafgatter und einen Weg auf der Krone. Im Koog steht das Sielhaus am Deich, auf der Hallig ein friesisches Backsteinhaus auf der Warft. Die fünf GLBs enthalten die Startpunkte, Hindernisse und Gezeitenmarker ihrer Vorlagen. [Strand · 28 × 16 m](assets/models/strand.glb) · [Salzwiese · 32 × 18 m](assets/models/salzwiese.glb) · [Seedeich · 32 × 18 m](assets/models/seedeich.glb) · [Koog · 34 × 20 m](assets/models/koog.glb) · [Hallig · 40 × 24 m](assets/models/hallig.glb) · [Blender-Datei](art/Kueste.blend)
+
+### 31. Küstenkulisse
+
+Hinter den Weidezäunen geht das Watt über flache Sandbänke in die Nordsee über. Über den Dünen steht ein rot-weiß gestreifter Leuchtturm mit Laterne. Die Kulisse lässt die 40 × 24 m der Hallig frei. Der Seehimmel hat den Farbwert `#C1DCE0`. [Küstenkulisse](assets/models/kueste_kulisse.glb)
+
+### 32. Silbermöwen
+
+Die rund 50 cm lange Silbermöwe hat einen gelben Schnabel, einen grauen Mantel und dunkle Flügelspitzen. Am Landeplatz stehen jeweils fünf Vögel auf ihren Füßen. Scheucht die Ziege sie auf, wechselt das Spiel zum zweiten Mesh mit gut einem Meter Spannweite. [Sitzende und fliegende Möwe](assets/models/gull.glb)
+
+### 33. Küstenpflanzen
+
+Auf der Salzwiese wachsen kurze bläulich grüne Halme und fleischige Blättchen. Die hohe Variante trägt strohfarbene Ähren. Im Spülsaum liegen flache, gegabelte Blasentangbüschel mit olivfarbenen Luftblasen. Strandhafer, violetter Strandflieder und die hellen Blüten der Strandaster sind als geschützte Pflanzen zu erkennen. [Kurzes Gras](assets/models/coast_grass.glb) · [Hohes Gras](assets/models/coast_grass_tall.glb) · [Blasentang](assets/models/seaweed.glb) · [Strandhafer](assets/models/marram.glb) · [Strandflieder](assets/models/sea_lavender.glb) · [Strandaster](assets/models/sea_aster.glb)
+
+### 34. Das Siel
+
+Zwischen den gemauerten Widerlagern hängt ein Hubtor aus fünf Eichenbohlen mit Eisenbeschlägen. Die Ziege öffnet es am Sielpfosten. In zwei Sekunden hebt sich das Tor, das Wasser zieht sich zum Siel zurück und gibt das Gras im Koog frei. [Ebbe, Möwen und Siel im Spiel](art/kueste.webp) · [Bewegliches Sieltor](assets/models/sluice_gate.glb) · [Koog](assets/models/koog.glb)
+
+### 35. Küstenkarte und Medaillons
+
+Die gemalte Küstenkarte führt vom Strandkorb durch die Salzwiesen über den Deich zum Siel und zur Hallig. Sie misst 1944 × 800 Pixel. Die fünf Medaillons zeigen Ausschnitte der Spielmodelle mit je 520 × 200 Pixeln. [Küstenkarte](assets/ui/map_kueste.png) · [Strand](assets/ui/garden11.png) · [Salzwiese](assets/ui/garden12.png) · [Seedeich](assets/ui/garden13.png) · [Koog](assets/ui/garden14.png) · [Hallig](assets/ui/garden15.png)
+
+### 36. Der Kutter legt ab
+
+Nach dem letzten Mähen schwenkt die Kamera zum Anleger der Hallig. Ein blau-roter Krabbenkutter mit Netztrommel und seitlichen Auslegern verlässt den Kai. Vier Möwen folgen ihm über das Kielwasser. Der zehn Sekunden lange Blender-Clip beginnt am `Kai`-Marker des Gartenmodells. [Abfahrt im Spiel ansehen](art/kutter.webp) · [Animierter Kutter](assets/models/kutter.glb) · [Blender-Datei](art/Kueste.blend)
+
+### 37. Klang der Küste
+
+Ein Akkordeon spielt eine ruhige Melodie im Wechsel mit einer gezupften Gitarre. Hinter dem Deich rauscht die Brandung. Steigt die Flut, gluckert es in den Prielen. Beim Auffliegen kreischen die Möwen kurz, beim Öffnen knarrt das Sieltor. Die Aufnahmen liegen als 16-Bit-PCM-WAV vor. [Küstenweise](assets/audio/music_kueste.wav) · [Brandung](assets/audio/waves.wav) · [Möwen](assets/audio/gulls.wav) · [Flut](assets/audio/tide.wav) · [Siel](assets/audio/sluice.wav) · [Partitur und Klangerzeugung](art/make_coast_audio.py)

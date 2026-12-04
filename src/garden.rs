@@ -1834,8 +1834,8 @@ mod tests {
             // Finished means weeds eaten and bales rolled aside.
             garden.weeds.fill(0.);
             garden.bales.clear();
-            // The last Alm garden ends with the Almabtrieb at its gate instead.
-            if level.picnic.is_none() && level.gate.is_some() {
+            // The last Alm and coastal gardens have their own finish scenes.
+            if level.picnic.is_none() && (level.gate.is_some() || level.quay.is_some()) {
                 continue;
             }
             let picnic = level

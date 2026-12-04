@@ -1,7 +1,7 @@
 use crate::{
     garden::{CLEAN_PERCENT, CellKind, Garden, GoatAction, Kind},
     level::{HALF, WeedKind, levels},
-    meadow::{CHEER_SECONDS, Celebration},
+    meadow::{CHEER_SECONDS, Celebration, DEPARTURE_SECONDS},
     menu::Screen,
     online::{Mode, Online},
     progress::Progress,
@@ -810,7 +810,12 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
 
 /// The pause dialog opens at once, the finish dialog after the animals have cheered.
 fn dialog_open(g: &Garden, screen: &State<Screen>, celebration: &Celebration) -> bool {
-    let cheered = celebration.since.is_some_and(|s| s >= CHEER_SECONDS);
+    let delay = if g.level().quay.is_some() {
+        DEPARTURE_SECONDS
+    } else {
+        CHEER_SECONDS
+    };
+    let cheered = celebration.since.is_some_and(|s| s >= delay);
     *screen.get() == Screen::Playing && (g.paused || (g.finished && cheered))
 }
 

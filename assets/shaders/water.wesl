@@ -2,7 +2,7 @@ import bevy_pbr::render::forward_io::VertexOutput;
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> seconds: f32;
 
-// Only the reflected light is drawn. The vertex-painted bed and banks supply the water colour.
+// Glints over the village and mountain water, and translucent tidal water over coastal silt.
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let p = in.uv * 2.0 - 1.0;
@@ -27,6 +27,17 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let light = .81 + .19 * sin(p.x*3.4 - p.y*2.7 + seed*6.28);
     let dimple = (1.0 - smoothstep(.04,.20,radius)) * (.19 + .15*cos(age*6.283));
     let circles = rim * sin(age * 3.14159) * light + dimple;
+
+    if in.uv_b.x > 1.5 {
+        // Shallow grey-green water over the silt. Narrow wavelets move across the deeper centre.
+        let xz = in.world_position.xz;
+        let edge = smoothstep(.69, 1.0, max(abs(p.x), abs(p.y)));
+        let swell = xz.y * 1.26 + .20 * sin(xz.x * 1.9 - seconds * .49) - seconds * .45;
+        let crest = 1.0 - smoothstep(.025,.081,abs(fract(swell)-.52));
+        let broken = smoothstep(.15,.83,sin(xz.x*3.1 + floor(swell)*1.6));
+        let depths = mix(vec3<f32>(.22,.42,.40), vec3<f32>(.41,.51,.42),edge);
+        return vec4<f32>(depths + vec3<f32>(.19,.24,.21)*crest*broken,.91-edge*.12);
+    }
 
     let alpha = mix(glint * .79, circles * .87, in.uv_b.x);
     return vec4<f32>(.61, .86, .80, alpha);

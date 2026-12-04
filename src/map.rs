@@ -606,6 +606,8 @@ mod tests {
         let all: Vec<usize> = World::ALL.iter().flat_map(|w| w.gardens()).collect();
         assert_eq!(all, (0..levels().len()).collect::<Vec<_>>());
         for world in World::ALL {
+            assert!(illustration(world).0.is_some());
+            assert!(world.gardens().iter().all(|&i| preview(i).is_some()));
             let count = world.gardens().len();
             assert!((1..=SPOTS.len()).contains(&count), "{world:?}: {count}");
             assert!(world.gardens().iter().all(|&i| World::of(i) == world));
@@ -614,8 +616,5 @@ mod tests {
         assert_eq!(World::Village.beside(true), World::Alm);
         assert_eq!(World::Alm.beside(true), World::Kueste);
         assert_eq!(World::Kueste.beside(true), World::Kueste);
-        // The village pictures are delivered.
-        assert!(illustration(World::Village).0.is_some());
-        assert!((0..5).all(|i| preview(i).is_some()));
     }
 }

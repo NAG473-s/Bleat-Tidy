@@ -18,6 +18,7 @@ pub enum Music {
     Garden,
     Menu,
     Alm,
+    Coast,
 }
 
 /// A sound of the surroundings, looping while a garden that has it is played.
@@ -29,6 +30,8 @@ pub enum Ambience {
     Cowbells,
     /// Gardens with föhn: a soft wind that swells with every gust.
     Foehn,
+    Surf,
+    Tide,
 }
 
 impl Ambience {
@@ -36,6 +39,15 @@ impl Ambience {
     fn volume(self, garden: &Garden) -> f32 {
         match self {
             Ambience::Stream => 0.32,
+            Ambience::Surf => 0.30,
+            Ambience::Tide => garden.level().tide.map_or(0., |tide| {
+                let since = (garden.time + tide.high + 1.).rem_euclid(tide.period);
+                if since < 3.5 {
+                    0.38 * (std::f32::consts::PI * since / 3.5).sin()
+                } else {
+                    0.
+                }
+            }),
             Ambience::Cowbells => 0.26,
             Ambience::Foehn => match garden.gust() {
                 Gust::Calm => 0.07,
@@ -51,6 +63,7 @@ pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
         (Music::Garden, "audio/music.wav"),
         (Music::Menu, "audio/music_menu.wav"),
         (Music::Alm, "audio/music_alm.wav"),
+        (Music::Coast, "audio/music_kueste.wav"),
     ];
     let silent = PlaybackSettings::LOOP
         .paused()
@@ -62,6 +75,8 @@ pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
         (Ambience::Stream, "audio/stream.wav"),
         (Ambience::Cowbells, "audio/cowbells.wav"),
         (Ambience::Foehn, "audio/foehn.wav"),
+        (Ambience::Surf, "audio/waves.wav"),
+        (Ambience::Tide, "audio/tide.wav"),
     ] {
         commands.spawn((ambience, AudioPlayer::new(assets.load(path)), silent));
     }
@@ -92,7 +107,7 @@ pub fn follow_settings(
     mut surroundings: Query<(&Ambience, &mut AudioSink), Without<Music>>,
 ) {
     // The files decode asynchronously. Start the arrangements' playheads on the same frame.
-    if sinks.iter().count() != 3 {
+    if sinks.iter().count() != 4 {
         return;
     }
     let playing = *screen.get() == Screen::Playing;
@@ -101,8 +116,7 @@ pub fn follow_settings(
         (false, _) => Music::Menu,
         (true, World::Village) => Music::Garden,
         (true, World::Alm) => Music::Alm,
-        // Until the coast has its own tune (zeichnen.md), the village one plays there.
-        (true, World::Kueste) => Music::Garden,
+        (true, World::Kueste) => Music::Coast,
     };
     // The sound switch mutes at once; everything else fades.
     let mix = if garden.sound {
@@ -120,7 +134,9 @@ pub fn follow_settings(
     }
     for (ambience, mut sink) in &mut surroundings {
         let here = match ambience {
-            Ambience::Stream => level.walls.iter().any(|w| w.water),
+            Ambience::Stream => level.walls.iter().any(|w| w.water && !w.tidal),
+            Ambience::Surf => level.world == World::Kueste,
+            Ambience::Tide => level.tide.is_some(),
             Ambience::Cowbells => {
                 level.cows.iter().len() > garden.cows.iter().filter(|c| c.stabled).count()
             }
