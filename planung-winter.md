@@ -16,7 +16,7 @@ Jeder Garten bringt **eine** neue Mechanik und mischt sie mit bekannten. Der let
 
 - **Gleiche Regeln wie auf Alm und Küste:** kein Scheitern, drei Sterne, große Weiden mit mitlaufender Kamera, Zielzeiten vom Zeit-Bot, danach echte Läufe.
 - **Freischaltung:** Garten 16 öffnet sich nach der Hallig.
-- **Alles aus Blender:** Bis die Modelle geliefert sind, spielen die Gärten mit Platzhaltern aus einfachen Formen und Markerdateien in `assets/gardens/` (erzeugt von `art/winter_markers.py`). Die Aufträge stehen in [zeichnen.md](zeichnen.md), Nummer 38 bis 44.
+- Die fünf Gartenmodelle enthalten ihre Spielmarker. Alle Wintermodelle und der Abschlussfilm lassen sich in der gemeinsamen Blender-Datei bearbeiten. [Blender-Datei](art/Winter.blend) · [Aufträge 38 bis 44](zeichnen.md)
 - **Online:** Der Gastgeber rechnet. Die Schneedecke geht je Zelle in den Snapshot, Protokollversion 7. Der Schneefall hängt nur an der Spielzeit.
 
 ## Neue Mechaniken
@@ -44,7 +44,7 @@ Schneemauern teilen den Hang in drei Teile. In den Durchgängen stecken große S
 
 ## Garten 20: Der Winterhof
 
-Der große Hof zum Jahresende: Schnee, ein zugefrorener Teich, ein Zaun mit einer Schneekugel im Durchgang und Schneefall. Zum Abschluss gibt es das Winterfest am Stall (Auftrag 43), bis dahin das Picknick. Tipps: Schaf „Mäh hinter der Ziege her und meide das Eis.“ Ziege „Roll die Schneekugel weg und scharr frei, bevor es wieder schneit.“
+Der große Hof zum Jahresende: Schnee, ein zugefrorener Teich, ein Zaun mit einer Schneekugel im Durchgang und Schneefall. Zum Abschluss laufen Schaf und Ziege zum Winterfest am Stall. Tipps: Schaf „Mäh hinter der Ziege her und meide das Eis.“ Ziege „Roll die Schneekugel weg und scharr frei, bevor es wieder schneit.“
 
 ## Marker
 
@@ -54,6 +54,7 @@ Der große Hof zum Jahresende: Schnee, ein zugefrorener Teich, ein Zaun mit eine
 | `Eis` | Eisfläche ohne Gras, das Schaf rutscht | halbe Breite und Tiefe | |
 | `Schneefall` | Takt des Schneefalls, einmal je Garten | | `takt` (s) |
 | `Schneekugel` | Kugel, die die Ziege rollt, wie `Heuballen` | Radius | |
+| `Fest` | Treffpunkt für den Abschlussfilm vor dem Stall | | |
 
 Christrosen sind `Blumen`, Tannen sind `Baum`. Die Welt bestimmt ihr Aussehen.
 
@@ -66,4 +67,4 @@ Nach ihren übrigen Aufgaben (Ballen, Glocke, Siel, Unkraut) scharrt die Ziege z
 1. Welt `Winter` mit Kartenseite, Himmel und Platzhaltern. Markerdateien der fünf Gärten. *Erledigt.*
 2. Schneedecke, Eis, Schneefall, Schneekugeln mit Tests. Snapshot-Version 7. *Erledigt. Dazugekommen: Eine rollende Schneekugel nimmt den Schnee unter sich mit.*
 3. Bot, Zielzeiten, Bilder. *Erledigt: Winterweide 2:35, Dorfteich 2:55, Tannenhof 3:40, Rodelhang 3:20, Winterhof 4:40. Echte Läufe stehen noch aus.*
-4. Nach Lieferung: Modelle, Pflanzen, Kulisse, Karte, Winterfest und Klang einbauen und die Platzhalter entfernen.
+4. Die fünf Gartenmodelle, Reifgras und Winterblumen, die Dorfkulisse, die Winterkarte, das Winterfest und der Winterklang sind eingebaut. [Winterkarte](assets/ui/map_winter.png) · [Winterfest](art/winterfest.webp)

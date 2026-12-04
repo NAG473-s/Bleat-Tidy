@@ -607,11 +607,8 @@ mod tests {
         let all: Vec<usize> = World::ALL.iter().flat_map(|w| w.gardens()).collect();
         assert_eq!(all, (0..levels().len()).collect::<Vec<_>>());
         for world in World::ALL {
-            // The winter's pictures are still on order (zeichnen.md).
-            if world != World::Winter {
-                assert!(illustration(world).0.is_some());
-                assert!(world.gardens().iter().all(|&i| preview(i).is_some()));
-            }
+            assert!(illustration(world).0.is_some());
+            assert!(world.gardens().iter().all(|&i| preview(i).is_some()));
             let count = world.gardens().len();
             assert!((1..=SPOTS.len()).contains(&count), "{world:?}: {count}");
             assert!(world.gardens().iter().all(|&i| World::of(i) == world));

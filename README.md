@@ -63,7 +63,7 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 
 An der Küste zeigt bei Ebbe feuchter Schlick den Verlauf der Priele. Bei Flut schimmern Wellen darüber. Die Ziege scheucht Silbermöwen auf und hebt das Sieltor, damit das Schaf den Koog mähen kann. Nach der Hallig legt am Kai ein Krabbenkutter mit Möwen im Gefolge ab. [Ebbe, Möwen und Siel im Spiel](art/kueste.webp) · [Den Kutter ansehen](art/kutter.webp)
 
-Im Winter (Garten 16 bis 20) liegt Schnee über dem Gras. Wo die Ziege läuft, scharrt sie ihn weg, und das Schaf mäht hinter ihr her. Oben steht, wie viel Prozent der Wiese noch unter Schnee liegen. Der Winter ist spielbar, aber noch aus einfachen Formen gebaut, bis seine Modelle, Pflanzen und Klänge geliefert sind. Seine Marker erzeugt `python art/winter_markers.py` nach `assets/gardens`. [Weltplanung Winter](planung-winter.md)
+Im Winter (Garten 16 bis 20) liegt Schnee über dem Gras. Wo die Ziege läuft, scharrt sie ihn weg, und das Schaf mäht hinter ihr her. Oben steht, wie viel Prozent der Wiese noch unter Schnee liegen. Im freigescharrten Streifen erkennst du die geteilten Hufabdrücke der Ziege zwischen den bereiften Halmen. Auf dem blauen Eis verraten Risse und gefrorene Luftblasen, wo das Schaf ins Rutschen gerät. Nach dem Winterhof versammeln sich beide am geschmückten Stall, während die Laternen angehen. [Wintergärten im Spiel](art/winter.webp) · [Winterfest](art/winterfest.webp) · [Weltplanung Winter](planung-winter.md)
 
 ## Gärten und Sterne
 
@@ -92,7 +92,7 @@ Im Winter (Garten 16 bis 20) liegt Schnee über dem Gras. Wo die Ziege läuft, s
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
-Die Gartenauswahl führt ins Dorf, auf die Alm, an die Küste und in den Winter. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png)
+Die Gartenauswahl führt ins Dorf, auf die Alm, an die Küste und in den Winter. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png) · [Winterkarte](assets/ui/map_winter.png)
 
 Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt ein Grasbüschel mit goldenen Spitzen am Bildrand zum nächsten. Ein Klick darauf wählt das Schaf. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
 

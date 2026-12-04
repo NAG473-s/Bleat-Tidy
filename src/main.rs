@@ -17,6 +17,7 @@ mod net;
 mod online;
 mod progress;
 mod prompts;
+mod snow;
 mod water;
 
 use bevy::{
@@ -73,9 +74,13 @@ fn main() {
         .add_plugins((
             DirectionalNavigationPlugin,
             MaterialPlugin::<water::WaterLight>::default(),
+            MaterialPlugin::<snow::SnowMaterial>::default(),
         ))
         .add_observer(hud::on_activate)
-        .add_systems(Startup, (meadow::setup, hud::setup, music::start))
+        .add_systems(
+            Startup,
+            (meadow::setup, snow::setup, hud::setup, music::start),
+        )
         .add_systems(
             Update,
             (
@@ -99,7 +104,7 @@ fn main() {
                     meadow::roll_bales,
                     meadow::start_procession,
                     meadow::fly_gulls,
-                    meadow::cover_snow,
+                    snow::cover,
                     meadow::snow_flurry,
                 ),
                 meadow::light_leftovers,
@@ -119,6 +124,9 @@ fn main() {
             Update,
             (
                 meadow::clippings,
+                (meadow::attach_candles, meadow::evening)
+                    .chain()
+                    .after(meadow::celebrate),
                 water::animate.after(meadow::build_level),
                 hud::scale,
                 progress::record_finish,
@@ -196,6 +204,9 @@ struct Sounds {
     gulls: Handle<AudioSource>,
     sluice: Handle<AudioSource>,
     roll: Handle<AudioSource>,
+    snowball: Handle<AudioSource>,
+    scrape: Handle<AudioSource>,
+    snowfall: Handle<AudioSource>,
     bell: Handle<AudioSource>,
 }
 
@@ -462,6 +473,8 @@ fn play(
     mut commands: Commands,
     mut next_rustle: Local<f32>,
     mut heard: Local<(usize, u32, u32, bool)>,
+    mut next_scrape: Local<f32>,
+    mut snowfall_heard: Local<Option<(usize, u32)>>,
 ) {
     use KeyCode::*;
     let (sounds, art) = feedback;
@@ -472,7 +485,12 @@ fn play(
             sound(&mut commands, &sounds.sluice, 0.49 * progress.volume);
         }
         if counts.1 > heard.1 {
-            sound(&mut commands, &sounds.roll, 0.45 * progress.volume);
+            let roll = if garden.level().world == level::World::Winter {
+                &sounds.snowball
+            } else {
+                &sounds.roll
+            };
+            sound(&mut commands, roll, 0.45 * progress.volume);
         }
         if counts.2 > heard.2 {
             sound(&mut commands, &sounds.bell, 0.4 * progress.volume);
@@ -531,7 +549,24 @@ fn play(
             *next_rustle = 0.17;
         }
     }
+    *next_scrape -= dt;
+    if let Some(period) = garden.level().snowfall {
+        let cycle = (garden.time / period).floor() as u32;
+        let heard = (garden.level, cycle + u32::from(garden.snow_soon()));
+        if garden.snow_soon() || harvested.snowfall {
+            if *snowfall_heard != Some(heard) && garden.sound {
+                sound(&mut commands, &sounds.snowfall, 0.34 * progress.volume);
+            }
+            *snowfall_heard = Some(heard);
+        } else if garden.time < period * 0.5 {
+            *snowfall_heard = None;
+        }
+    }
     if let Some(pos) = harvested.snow {
+        if garden.sound && *next_scrape <= 0. {
+            sound(&mut commands, &sounds.scrape, 0.33 * progress.volume);
+            *next_scrape = 0.23;
+        }
         meadow::scatter(
             &mut commands,
             &art,

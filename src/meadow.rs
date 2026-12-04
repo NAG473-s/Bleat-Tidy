@@ -38,12 +38,9 @@ pub struct BalePiece {
     /// Turn of the roll axis, and how far it has rolled.
     yaw: f32,
     roll: f32,
-    /// A snowball: a plain ball stands in until its model arrives (zeichnen.md).
+    /// Winter bales rotate around the centre of their packed snow.
     ball: bool,
 }
-/// The snow over a lawn cell, by the cell's index.
-#[derive(Component)]
-pub struct SnowPiece(usize);
 /// Water that comes and goes: a creek with the tide, or a koog until the sluice opens.
 #[derive(Component)]
 pub struct Water {
@@ -148,6 +145,8 @@ pub const PICNIC_SEATS: [(Kind, Vec2); 2] = [
 pub const CHEER_SECONDS: f32 = 4.3;
 /// Duration of the Hallig departure clip, from the quay to open water.
 pub const DEPARTURE_SECONDS: f32 = 10.;
+/// The last lamp lights before the guests settle.
+pub const FEAST_SECONDS: f32 = 9.;
 #[derive(Component)]
 pub struct WeedPiece {
     index: usize,
@@ -207,6 +206,7 @@ pub struct Kit {
     village: Flora,
     alm: Flora,
     coast: Flora,
+    winter: Flora,
     undergrowth: Handle<Mesh>,
     ground_paint: Handle<StandardMaterial>,
     cut_ground: Handle<Mesh>,
@@ -222,6 +222,7 @@ pub struct Kit {
     bale: Handle<Mesh>,
     parade: Finale,
     departure: Finale,
+    feast: Finale,
     sluice_gate: Handle<Mesh>,
     wrack: Handle<Mesh>,
     cube: Handle<Mesh>,
@@ -236,8 +237,7 @@ pub struct Kit {
     crown: Handle<StandardMaterial>,
     gravel: Handle<StandardMaterial>,
     gnome: Handle<StandardMaterial>,
-    snow: Handle<StandardMaterial>,
-    ice: Handle<StandardMaterial>,
+    snowball: Handle<Mesh>,
     gulls: [Handle<Mesh>; 2],
     thistle: Handle<Mesh>,
     sprinkler: Handle<Mesh>,
@@ -250,8 +250,8 @@ pub struct Kit {
 impl Kit {
     fn flora(&self, world: World) -> &Flora {
         match world {
-            // The winter borrows the village plants until its own arrive (zeichnen.md).
-            World::Village | World::Winter => &self.village,
+            World::Winter => &self.winter,
+            World::Village => &self.village,
             World::Kueste => &self.coast,
             World::Alm => &self.alm,
         }
@@ -321,6 +321,7 @@ pub fn setup(
     for (world, path) in [
         (World::Alm, "models/alm_kulisse.glb#Mesh0/Primitive0"),
         (World::Kueste, "models/kueste_kulisse.glb#Mesh0/Primitive0"),
+        (World::Winter, "models/winter_kulisse.glb#Mesh0/Primitive0"),
     ] {
         commands.spawn((
             Backdrop(world),
@@ -405,6 +406,15 @@ pub fn setup(
             blossoms: ["marram", "sea_lavender", "sea_aster"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
         },
+        winter: Flora {
+            stubble: assets.load("models/winter_stubble.glb#Mesh0/Primitive0"),
+            grass: std::array::from_fn(|i| {
+                assets.load(format!("models/winter_grass.glb#Mesh{i}/Primitive0"))
+            }),
+            tall: assets.load("models/winter_grass_tall.glb#Mesh0/Primitive0"),
+            blossoms: ["christmas_rose", "snowdrop", "winter_heath"]
+                .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+        },
         alm: Flora {
             stubble: assets.load("models/alm_stubble.glb#Mesh0/Primitive0"),
             grass: ["alm_grass", "alm_matgrass", "alm_mantle"]
@@ -439,6 +449,7 @@ pub fn setup(
         bale: assets.load("models/hay_bale.glb#Mesh0/Primitive0"),
         parade: Finale::load("models/almabtrieb.glb", &assets, &mut graphs),
         departure: Finale::load("models/kutter.glb", &assets, &mut graphs),
+        feast: Finale::load("models/winterfest.glb", &assets, &mut graphs),
         sluice_gate: assets.load("models/sluice_gate.glb#Mesh0/Primitive0"),
         wrack: assets.load("models/seaweed.glb#Mesh0/Primitive0"),
         cube: meshes.add(Cuboid::new(1., 1., 1.)),
@@ -453,8 +464,7 @@ pub fn setup(
         crown: materials.add(matte(0x87ad62)),
         gravel: materials.add(matte(0xd9cfb4)),
         gnome: materials.add(matte(0xc4553a)),
-        snow: materials.add(matte(0xf1f5f8)),
-        ice: materials.add(matte(0xc6e0ed)),
+        snowball: assets.load("models/snowball.glb#Mesh0/Primitive0"),
         gulls: std::array::from_fn(|i| assets.load(format!("models/gull.glb#Mesh{i}/Primitive0"))),
         thistle: assets.load("models/thistle.glb#Mesh0/Primitive0"),
         sprinkler: assets.load("models/sprinkler.glb#Mesh0/Primitive0"),
@@ -488,6 +498,9 @@ pub fn setup(
         gulls: assets.load("audio/gulls.wav"),
         sluice: assets.load("audio/sluice.wav"),
         roll: assets.load("audio/hay_roll.wav"),
+        snowball: assets.load("audio/snowball.wav"),
+        scrape: assets.load("audio/snow_scrape.wav"),
+        snowfall: assets.load("audio/snowfall.wav"),
         bell: assets.load("audio/bell.wav"),
     });
 }
@@ -541,8 +554,9 @@ pub fn build_level(
     kit: Res<Kit>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut water_materials: ResMut<Assets<crate::water::WaterLight>>,
+    snow: Res<crate::snow::SnowArt>,
     old: Query<Entity, With<LevelPiece>>,
-    mut backdrops: Query<(&Backdrop, &mut Visibility)>,
+    mut backdrops: Query<(&Backdrop, &mut Visibility, &mut Transform)>,
     mut built: Local<Option<usize>>,
 ) {
     if *built == Some(garden.level) {
@@ -554,13 +568,12 @@ pub fn build_level(
     }
     let level = garden.level();
     commands.insert_resource(ClearColor(sky(level.world)));
-    for (backdrop, mut visible) in &mut backdrops {
-        // The winter stands on the linen tabletop until its own scenery arrives (zeichnen.md).
-        let world = match level.world {
-            World::Winter => World::Village,
-            world => world,
-        };
-        visible.set_if_neq(if backdrop.0 == world {
+    for (backdrop, mut visible, mut at) in &mut backdrops {
+        if backdrop.0 == World::Winter && level.world == World::Winter {
+            // The ring was built around the 40 × 24 m farm. Bring it to smaller gardens' fences.
+            at.scale = Vec3::new(level.half.x / 20., 1., level.half.y / 12.);
+        }
+        visible.set_if_neq(if backdrop.0 == level.world {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -659,7 +672,10 @@ pub fn build_level(
             ball,
         };
         if ball {
-            commands.spawn((bale, piece(&kit.sphere, &kit.snow, ball_pose(pos, yaw, 0.))));
+            commands.spawn((
+                bale,
+                piece(&kit.snowball, &kit.pigment, ball_pose(pos, yaw, 0.)),
+            ));
         } else {
             commands.spawn((
                 bale,
@@ -667,30 +683,7 @@ pub fn build_level(
             ));
         }
     }
-    // Winter: a white tile over every lawn cell, shown while snow lies on it, and the ice.
-    if !level.snow.is_empty() || level.snowfall.is_some() {
-        for (i, cell) in garden.cells.iter().enumerate() {
-            if cell.kind == CellKind::Flower {
-                continue;
-            }
-            let at = Transform::from_xyz(cell.pos.x, 0.09, cell.pos.y)
-                .with_scale(Vec3::new(0.88, 0.18, 0.88));
-            let seen = if cell.snow {
-                Visibility::Inherited
-            } else {
-                Visibility::Hidden
-            };
-            commands.spawn((
-                SnowPiece(i),
-                NotShadowCaster,
-                seen,
-                piece(&kit.cube, &kit.snow, at),
-            ));
-        }
-    }
-    for &ice in &level.ice {
-        commands.spawn((NotShadowCaster, slab(&kit, &kit.ice, ice, 0.05)));
-    }
+    crate::snow::spawn(&mut commands, &garden, &snow);
     for (i, cow) in garden.cows.iter().enumerate() {
         let at = Transform::from_xyz(cow.pos.x, 0.02, cow.pos.y)
             .with_rotation(Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y)));
@@ -744,6 +737,7 @@ pub fn build_level(
         // The beach protects marram; the marsh protects sea lavender and the dike sea asters.
         let flower = match (level.world, garden.level) {
             (World::Kueste, 10..=12) => garden.level - 10,
+            (World::Winter, 15..=16) => 0,
             _ => i % flora.blossoms.len(),
         };
         let (mesh, paint, height) = match cell.kind {
@@ -1018,7 +1012,11 @@ pub fn move_animals(
             (0.32 + traveling) * (since * 7.).sin().abs() * 0.075
         });
         let height = animal.height();
-        at.translation = Vec3::new(pos.x, 0.049 + height + 0.042 * step.abs() + cheer, pos.y);
+        at.translation = Vec3::new(
+            pos.x,
+            0.049 + crate::snow::height(&garden, pos) + height + 0.042 * step.abs() + cheer,
+            pos.y,
+        );
         if garden.paused && !garden.finished {
             continue;
         }
@@ -1239,8 +1237,7 @@ pub fn animate(
             }
             (_, _, Some(marker), _, _) => {
                 let p = garden.animals[marker.0.index()].pos;
-                t.translation.x = p.x;
-                t.translation.z = p.y;
+                t.translation = Vec3::new(p.x, 0.060 + crate::snow::height(&garden, p), p.y);
                 v.set_if_neq(shown(
                     !garden.finished && (garden.coop || garden.active == marker.0),
                 ));
@@ -1248,8 +1245,7 @@ pub fn animate(
             (_, _, _, Some(shadow), _) => {
                 let a = &garden.animals[shadow.0.index()];
                 let (pos, facing, _) = celebration.crew_pose(shadow.0, a);
-                t.translation.x = pos.x;
-                t.translation.z = pos.y;
+                t.translation = Vec3::new(pos.x, 0.046 + crate::snow::height(&garden, pos), pos.y);
                 t.rotation = Quat::from_rotation_y(facing.x.atan2(facing.y));
                 let size = 1. - 0.28 * a.height();
                 t.scale = Vec3::new(size, 1., size * 1.24);
@@ -1321,12 +1317,13 @@ pub fn celebrate(
         (true, None) => {
             celebration.since = Some(0.);
             celebration.walks = [Vec::new(), Vec::new()];
-            // Both finales start at the anchor supplied by their garden model.
+            // Play at the anchor supplied by the garden model.
             let level = garden.level();
             let finale = level
                 .quay
                 .map(|p| (p, &kit.departure))
-                .or_else(|| level.gate.map(|p| (p, &kit.parade)));
+                .or_else(|| level.gate.map(|p| (p, &kit.parade)))
+                .or_else(|| level.feast.map(|p| (p, &kit.feast)));
             if let Some((anchor, film)) = finale {
                 commands.spawn((
                     LevelPiece,
@@ -1335,7 +1332,7 @@ pub fn celebrate(
                     Transform::from_xyz(anchor.x, 0., anchor.y),
                 ));
             }
-            if let Some(picnic) = garden.level().picnic {
+            if let Some(picnic) = level.feast.or(level.picnic) {
                 for (kind, seat) in PICNIC_SEATS {
                     let mut path = garden.route_to(kind, picnic + seat);
                     path.push(garden.animals[kind.index()].pos);
@@ -1390,19 +1387,6 @@ fn bale_pose(pos: Vec2, yaw: f32, roll: f32) -> Transform {
 fn ball_pose(pos: Vec2, yaw: f32, roll: f32) -> Transform {
     Transform::from_xyz(pos.x, BALE_AXLE, pos.y)
         .with_rotation(Quat::from_rotation_y(yaw) * Quat::from_rotation_x(roll))
-        .with_scale(Vec3::splat(BALE_AXLE * 2.))
-}
-
-/// The snow tiles follow the rules: gone where the goat scraped, back after a snowfall.
-pub fn cover_snow(garden: Res<Garden>, mut tiles: Query<(&SnowPiece, &mut Visibility)>) {
-    for (tile, mut visible) in &mut tiles {
-        let snowed = garden.cells.get(tile.0).is_some_and(|c| c.snow);
-        visible.set_if_neq(if snowed {
-            Visibility::Inherited
-        } else {
-            Visibility::Hidden
-        });
-    }
 }
 
 /// The first flakes before a snowfall: they drift down all over the pasture.
@@ -1412,26 +1396,32 @@ pub fn snow_flurry(
     art: Res<Effects>,
     time: Res<Time>,
     mut count: Local<u32>,
+    mut remainder: Local<f32>,
 ) {
     if garden.paused || garden.finished || !garden.snow_soon() {
         return;
     }
     let half = garden.level().half;
-    for _ in 0..(time.delta_secs() * 240.).ceil() as u32 {
+    *remainder += time.delta_secs().min(0.25) * 92.;
+    let flakes = remainder.floor() as u32;
+    *remainder -= flakes as f32;
+    for _ in 0..flakes {
         *count = count.wrapping_add(1);
         // A cheap scatter that needs no random numbers.
         let spread = |salt: f32| (*count as f32 * salt).sin() * 43758.547;
         let (x, z) = (spread(12.9898).fract(), spread(78.233).fract());
         commands.spawn((
             Clipping {
-                velocity: Vec3::new(0.35, 2.2, 0.15),
-                gravity: 4.6,
-                life: 1.9,
+                velocity: Vec3::new(0.45 + 0.32 * z, -1.32 - 0.36 * x.abs(), 0.16 * x),
+                gravity: 0.18,
+                life: 2.4,
             },
             NotShadowCaster,
             Mesh3d(art.chip.clone()),
             MeshMaterial3d(art.snow.clone()),
-            Transform::from_xyz(x * half.x, 6.5, z * half.y).with_scale(Vec3::splat(0.8)),
+            LevelPiece,
+            Transform::from_xyz(x * half.x, 3.4 + 0.55 * z, z * half.y)
+                .with_scale(Vec3::new(0.61, 0.26, 0.66) * (1. + 0.37 * x)),
         ));
     }
 }
@@ -1476,7 +1466,9 @@ pub fn start_procession(
     garden: Res<Garden>,
     mut players: Query<(Entity, &mut AnimationPlayer), Added<AnimationPlayer>>,
 ) {
-    let film = if garden.level().quay.is_some() {
+    let film = if garden.level().feast.is_some() {
+        &kit.feast
+    } else if garden.level().quay.is_some() {
         &kit.departure
     } else {
         &kit.parade
@@ -1819,6 +1811,7 @@ pub fn picnic_camera(
         .quay
         .map(|q| q + Vec2::new(1.1 + 6.3 * sailing, 1.8 + 4.4 * sailing * sailing));
     let spot = wharf
+        .or(level.feast)
         .or(level.picnic)
         .or(level.gate.map(|g| g + Vec2::new(1.65, -3.)));
     let blend =
@@ -1828,12 +1821,18 @@ pub fn picnic_camera(
             0.
         };
     let p = spot.unwrap_or_default();
-    let close_scale = if level.picnic.is_some() {
+    let close_scale = if level.feast.is_some() {
+        0.34
+    } else if level.picnic.is_some() {
         PICNIC_SCALE
     } else {
         0.5
     };
-    let target = Vec3::new(p.x - 1.65, 0.42, p.y - 0.2);
+    let target = if level.feast.is_some() {
+        Vec3::new(p.x, 1.26, p.y - 0.45)
+    } else {
+        Vec3::new(p.x - 1.65, 0.42, p.y - 0.2)
+    };
     let close =
         Transform::from_translation(target + Vec3::new(1.3, 5.3, 7.8)).looking_at(target, Vec3::Y);
     let view = Transform::from_translation(normal.translation.lerp(close.translation, blend))
@@ -1981,6 +1980,81 @@ pub fn clippings(
         t.rotate_z(6. * dt);
         if c.life < 0.13 {
             t.scale *= c.life / (c.life + dt).min(0.13);
+        }
+    }
+}
+
+/// The animated glTF candle cores carry the ignition timing, including their first flicker.
+#[derive(Component)]
+pub struct Candle;
+
+pub fn attach_candles(mut commands: Commands, new_names: Query<(Entity, &Name), Added<Name>>) {
+    for (entity, name) in &new_names {
+        if name.starts_with("Lantern ") && name.ends_with("| light") {
+            commands.entity(entity).insert((
+                Candle,
+                PointLight {
+                    color: Color::srgb_u8(255, 188, 105),
+                    intensity: 0.,
+                    range: 5.2,
+                    ..default()
+                },
+            ));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn evening(
+    garden: Res<Garden>,
+    celebration: Res<Celebration>,
+    screen: Res<State<crate::menu::Screen>>,
+    mut ambient: ResMut<GlobalAmbientLight>,
+    mut sun: Single<&mut DirectionalLight>,
+    mut candles: Query<(&Transform, &mut PointLight), With<Candle>>,
+    mut previous: Local<f32>,
+    paint: (Res<Kit>, ResMut<Assets<StandardMaterial>>),
+) {
+    for (core, mut light) in &mut candles {
+        let power = core.scale.x * 5800.;
+        if light.intensity != power {
+            light.intensity = power;
+        }
+    }
+    let in_yard = garden.finished
+        && garden.level().feast.is_some()
+        && *screen.get() == crate::menu::Screen::Playing;
+    let dusk = if in_yard {
+        smooth(celebration.since.unwrap_or(0.) / 3.6)
+    } else {
+        0.
+    };
+    if dusk == *previous {
+        return;
+    }
+    *previous = dusk;
+    let sky = Srgba::rgb_u8(242, 246, 245).mix(&Srgba::rgb_u8(182, 204, 245), dusk);
+    let sunlight = Srgba::rgb_u8(255, 248, 231).mix(&Srgba::rgb_u8(208, 206, 233), dusk);
+    ambient.color = sky.into();
+    ambient.brightness = 325. - 42. * dusk;
+    sun.color = sunlight.into();
+    sun.illuminance = 3450. - 2240. * dusk;
+    let (kit, mut materials) = paint;
+    // The blades and the thin ground washes are unlit during play. Bring them into dusk too.
+    let shade = Srgba::WHITE.mix(&Srgba::rgb(0.65, 0.69, 0.77), dusk);
+    for (handle, day) in [
+        (&kit.grass_paint, Srgba::WHITE),
+        (&kit.ground_paint, Srgba::WHITE),
+        (&kit.stripe_light, Srgba::new(0.93, 0.92, 0.59, 0.33)),
+        (&kit.stripe_dark, Srgba::new(0.24, 0.42, 0.24, 0.25)),
+    ] {
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.base_color = Color::srgba(
+                day.red * shade.red,
+                day.green * shade.green,
+                day.blue * shade.blue,
+                day.alpha,
+            );
         }
     }
 }

@@ -40,6 +40,7 @@
 //! | `Siel`      | sluice: drains the koogs     |                                |                                |
 //! | `Kai`       | shrimp trawler at the finish | centre at the wharf           |                                |
 //! | `Koog`      | flooded until the sluice opens | half width and depth (cube)  |                                |
+//! | `Fest`       | winter gathering at the stable |                              |                                |
 //! | `Schnee`    | snow lies here at the start  | half width and depth (cube)    |                                |
 //! | `Eis`       | ice, the sheep slides on it  | half width and depth (cube)    |                                |
 //! | `Schneefall` | snowfall, once a garden     |                                | `takt` (s)                     |
@@ -82,6 +83,7 @@ pub struct Layout {
     pub stall: Option<Vec2>,
     pub gate: Option<Vec2>,
     pub quay: Option<Vec2>,
+    pub feast: Option<Vec2>,
     pub tide: Option<Tide>,
     pub gulls: Vec<GullSpot>,
     pub sluice: Option<Vec2>,
@@ -115,6 +117,7 @@ impl Default for Layout {
             stall: None,
             gate: None,
             quay: None,
+            feast: None,
             tide: None,
             gulls: Vec::new(),
             sluice: None,
@@ -348,6 +351,7 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
             "stall" => layout.stall = Some(pos),
             "tor" => layout.gate = Some(pos),
             "kai" => layout.quay = Some(pos),
+            "fest" => layout.feast = Some(pos),
             "sprenger" => layout.sprinklers.push(Sprinkler {
                 spot: circle,
                 period: property(extras, "takt", 6.).max(0.5),
@@ -526,6 +530,7 @@ pub fn to_gltf(layout: &Layout) -> String {
         ("Stall", layout.stall),
         ("Tor", layout.gate),
         ("Kai", layout.quay),
+        ("Fest", layout.feast),
         ("Siel", layout.sluice),
     ] {
         if let Some(pos) = spot {
@@ -679,6 +684,7 @@ mod tests {
             bell: Some(Vec2::new(6., 3.)),
             stall: Some(Vec2::new(7., -4.)),
             gate: Some(Vec2::new(0., 5.47)),
+            feast: Some(Vec2::new(5., 3.)),
             cows: vec![
                 CowPath {
                     start: Vec2::new(-4., -3.),

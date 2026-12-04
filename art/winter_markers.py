@@ -1,8 +1,8 @@
-"""Write the marker-only placeholder layouts of the winter gardens 16 to 20 to assets/gardens.
+"""Write the original marker templates of the winter gardens 16 to 20 to assets/gardens.
 
 Like art/kueste_markers.py: each garden is a list of markers as Blender would export them (see
-src/layout.rs). The game draws these gardens from plain shapes until the Blender models are
-delivered (zeichnen.md, orders 38 to 44). Positions are in metres, x to the right and z towards
+src/layout.rs). The winter Blender collections import these templates before export.
+Positions are in metres, x to the right and z towards
 the camera, like in the game.
 
     python art/winter_markers.py

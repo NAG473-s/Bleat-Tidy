@@ -1,7 +1,7 @@
 use crate::{
     garden::{CLEAN_PERCENT, CellKind, Garden, GoatAction, Kind},
     level::{HALF, WeedKind, levels},
-    meadow::{CHEER_SECONDS, Celebration, DEPARTURE_SECONDS},
+    meadow::{CHEER_SECONDS, Celebration, DEPARTURE_SECONDS, FEAST_SECONDS},
     menu::Screen,
     online::{Mode, Online},
     progress::Progress,
@@ -824,7 +824,9 @@ fn snowy(level: &crate::level::Level) -> bool {
 
 /// The pause dialog opens at once, the finish dialog after the animals have cheered.
 fn dialog_open(g: &Garden, screen: &State<Screen>, celebration: &Celebration) -> bool {
-    let delay = if g.level().quay.is_some() {
+    let delay = if g.level().feast.is_some() {
+        FEAST_SECONDS
+    } else if g.level().quay.is_some() {
         DEPARTURE_SECONDS
     } else {
         CHEER_SECONDS

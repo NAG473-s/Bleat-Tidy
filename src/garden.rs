@@ -193,7 +193,7 @@ pub struct Cell {
     /// Under snow: the sheep can't get at it until the goat has scraped it free.
     pub snow: bool,
     /// In a snow area of the level: a snowfall covers it again.
-    drift: bool,
+    pub drift: bool,
     rest: f32,
 }
 
@@ -354,8 +354,13 @@ impl Garden {
                 };
                 let mut cell = Cell::new(p, kind);
                 // Flowerbeds stand clear of the snow.
+                let sheltered = def.snowfall.is_some()
+                    && def
+                        .trees
+                        .iter()
+                        .any(|tree| tree.pos.distance(p) < FIR_SHELTER);
                 cell.drift = kind != CellKind::Flower && def.snow.iter().any(|r| r.contains(p));
-                cell.snow = cell.drift;
+                cell.snow = cell.drift && !sheltered;
                 cells.push(cell);
             }
         }
@@ -701,9 +706,13 @@ impl Garden {
             && self.time.rem_euclid(period) < (self.time - dt).rem_euclid(period)
         {
             for cell in &mut self.cells {
-                let sheltered =
-                    (level.trees.iter()).any(|t| t.pos.distance(cell.pos) < FIR_SHELTER);
-                if cell.drift && !cell.cut() && !sheltered {
+                if cell.drift
+                    && !cell.cut()
+                    && level
+                        .trees
+                        .iter()
+                        .all(|tree| tree.pos.distance(cell.pos) >= FIR_SHELTER)
+                {
                     cell.snow = true;
                 }
             }
@@ -1362,7 +1371,7 @@ impl Garden {
 }
 
 /// Spacing of the lawn cells.
-const CELL: f32 = 0.87;
+pub const CELL: f32 = 0.87;
 /// Spacing of the walkable points the route search runs on.
 const STEP: f32 = 0.42;
 
@@ -1564,9 +1573,10 @@ mod tests {
         let scraped = g.cells.iter().position(|c| c.snow && open(c)).unwrap();
         let mown = g.cells.iter().rposition(|c| c.snow && open(c)).unwrap();
         let under_fir = (g.cells.iter())
-            .position(|c| c.snow && c.pos.distance(fir) < 1.5)
+            .position(|c| c.drift && c.pos.distance(fir) < 1.5)
             .unwrap();
-        for i in [scraped, mown, under_fir] {
+        assert!(!g.cells[under_fir].snow);
+        for i in [scraped, mown] {
             g.cells[i].snow = false;
         }
         g.cells[mown].bites = 0;
@@ -2092,13 +2102,11 @@ mod tests {
             // Finished means weeds eaten and bales rolled aside.
             garden.weeds.fill(0.);
             garden.bales.clear();
-            // The last Alm and coastal gardens have their own finish scenes.
+            // The cow parade and the trawler do not use picnic seats.
             if level.picnic.is_none() && (level.gate.is_some() || level.quay.is_some()) {
                 continue;
             }
-            let picnic = level
-                .picnic
-                .expect("each shipped garden has a picnic marker");
+            let picnic = level.feast.or(level.picnic).expect("a gathering place");
             for (kind, seat) in crate::meadow::PICNIC_SEATS {
                 let seat = picnic + seat;
                 assert!(garden.passable(kind, seat), "{}: {kind:?} seat", level.name);

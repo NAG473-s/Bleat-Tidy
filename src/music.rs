@@ -19,6 +19,7 @@ pub enum Music {
     Menu,
     Alm,
     Coast,
+    Winter,
 }
 
 /// A sound of the surroundings, looping while a garden that has it is played.
@@ -32,6 +33,7 @@ pub enum Ambience {
     Foehn,
     Surf,
     Tide,
+    Ice,
 }
 
 impl Ambience {
@@ -39,6 +41,7 @@ impl Ambience {
     fn volume(self, garden: &Garden) -> f32 {
         match self {
             Ambience::Stream => 0.32,
+            Ambience::Ice => 0.30 * (garden.animals[0].speed / 4.).clamp(0., 1.),
             Ambience::Surf => 0.30,
             Ambience::Tide => garden.level().tide.map_or(0., |tide| {
                 let since = (garden.time + tide.high + 1.).rem_euclid(tide.period);
@@ -64,6 +67,7 @@ pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
         (Music::Menu, "audio/music_menu.wav"),
         (Music::Alm, "audio/music_alm.wav"),
         (Music::Coast, "audio/music_kueste.wav"),
+        (Music::Winter, "audio/music_winter.wav"),
     ];
     let silent = PlaybackSettings::LOOP
         .paused()
@@ -77,6 +81,7 @@ pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
         (Ambience::Foehn, "audio/foehn.wav"),
         (Ambience::Surf, "audio/waves.wav"),
         (Ambience::Tide, "audio/tide.wav"),
+        (Ambience::Ice, "audio/ice_slide.wav"),
     ] {
         commands.spawn((ambience, AudioPlayer::new(assets.load(path)), silent));
     }
@@ -107,7 +112,7 @@ pub fn follow_settings(
     mut surroundings: Query<(&Ambience, &mut AudioSink), Without<Music>>,
 ) {
     // The files decode asynchronously. Start the arrangements' playheads on the same frame.
-    if sinks.iter().count() != 4 {
+    if sinks.iter().count() != 5 {
         return;
     }
     let playing = *screen.get() == Screen::Playing;
@@ -117,8 +122,7 @@ pub fn follow_settings(
         (true, World::Village) => Music::Garden,
         (true, World::Alm) => Music::Alm,
         (true, World::Kueste) => Music::Coast,
-        // Until the winter has its own tune (zeichnen.md), the village one plays there.
-        (true, World::Winter) => Music::Garden,
+        (true, World::Winter) => Music::Winter,
     };
     // The sound switch mutes at once; everything else fades.
     let mix = if garden.sound {
@@ -138,6 +142,9 @@ pub fn follow_settings(
         let here = match ambience {
             Ambience::Stream => level.walls.iter().any(|w| w.water && !w.tidal),
             Ambience::Surf => level.world == World::Kueste,
+            Ambience::Ice => {
+                !garden.paused && !garden.finished && garden.on_ice(garden.animals[0].pos)
+            }
             Ambience::Tide => level.tide.is_some(),
             Ambience::Cowbells => {
                 level.cows.iter().len() > garden.cows.iter().filter(|c| c.stabled).count()
