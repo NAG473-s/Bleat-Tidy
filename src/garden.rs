@@ -307,7 +307,8 @@ impl Default for Garden {
 #[derive(Default)]
 pub struct Harvest {
     pub grass: Option<Vec2>,
-    pub flower: Option<Vec2>,
+    /// Index of the damaged plant, so both peers show its own petals or seeds.
+    pub flower: Option<usize>,
     pub weed: Option<(Vec2, WeedKind)>,
     /// A cow that just took fright.
     pub moo: Option<Vec2>,
@@ -1287,14 +1288,14 @@ impl Garden {
             } else {
                 cow.stuck = 0.;
             }
-            for cell in &mut self.cells {
+            for (index, cell) in self.cells.iter_mut().enumerate() {
                 if cell.kind == CellKind::Flower
                     && !cell.cut()
                     && cell.pos.distance_squared(cow.pos) < TRAMPLE * TRAMPLE
                 {
                     cell.bites = 0;
                     self.flowers_eaten += 1;
-                    harvest.flower = Some(cell.pos);
+                    harvest.flower = Some(index);
                 }
             }
             self.cows[i] = cow;
@@ -1328,7 +1329,7 @@ impl Garden {
 
         let sheep = &mut self.animals[0];
         let muzzle = sheep.pos + sheep.facing * MUZZLE;
-        for cell in &mut self.cells {
+        for (index, cell) in self.cells.iter_mut().enumerate() {
             cell.rest = (cell.rest - dt).max(0.);
             if cell.bites == 0
                 || cell.snow
@@ -1342,7 +1343,7 @@ impl Garden {
             sheep.nibble = 0.25;
             if cell.kind == CellKind::Flower {
                 self.flowers_eaten += 1;
-                harvest.flower = Some(cell.pos);
+                harvest.flower = Some(index);
             } else {
                 if cell.bites == 0 {
                     let yaw = sheep.facing.x.atan2(sheep.facing.y);
@@ -2131,7 +2132,7 @@ mod tests {
         let spot = g.cells[flower].pos;
         mouth_on(&mut g, spot);
         let harvest = g.tick(DT, Vec2::ZERO, Vec2::ZERO);
-        assert_eq!(harvest.flower, Some(spot));
+        assert_eq!(harvest.flower, Some(flower));
         assert_eq!((g.flowers_eaten, g.cut), (1, 0));
         g.cut = g.lawn;
         assert!(!g.stars().clean);

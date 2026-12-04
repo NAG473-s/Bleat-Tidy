@@ -2,6 +2,7 @@
 #![windows_subsystem = "windows"]
 
 mod bot;
+mod daylight;
 mod garden;
 mod hud;
 #[cfg(windows)]
@@ -18,6 +19,7 @@ mod online;
 mod progress;
 mod prompts;
 mod snow;
+mod visitors;
 mod water;
 
 use bevy::{
@@ -73,6 +75,7 @@ fn main() {
         })
         .add_plugins((
             DirectionalNavigationPlugin,
+            MaterialPlugin::<daylight::GrassMaterial>::default(),
             MaterialPlugin::<water::WaterLight>::default(),
             MaterialPlugin::<snow::SnowMaterial>::default(),
         ))
@@ -105,6 +108,7 @@ fn main() {
                     meadow::start_procession,
                     meadow::fly_gulls,
                     snow::cover,
+                    visitors::animate,
                     meadow::snow_flurry,
                 ),
                 meadow::light_leftovers,
@@ -124,7 +128,7 @@ fn main() {
             Update,
             (
                 meadow::clippings,
-                (meadow::attach_candles, meadow::evening)
+                (meadow::attach_candles, daylight::illuminate)
                     .chain()
                     .after(meadow::celebrate),
                 water::animate.after(meadow::build_level),
@@ -574,12 +578,13 @@ fn play(
             meadow::Chip::Snow,
         );
     }
-    if let Some(pos) = harvested.flower {
+    if let Some(index) = harvested.flower {
+        let pos = garden.cells[index].pos;
         meadow::scatter(
             &mut commands,
             &art,
             Vec3::new(pos.x, 0., pos.y),
-            meadow::Chip::Petal,
+            meadow::Chip::Blossom(meadow::blossom_index(&garden, index)),
         );
     }
     if harvested.weed.is_some() && garden.sound {

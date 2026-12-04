@@ -186,10 +186,10 @@ impl Snapshot {
         garden.drained = self.drained;
         (garden.pushes, garden.rings) = (self.pushes, self.rings);
         garden.animals = self.animals.clone();
-        for (cell, pose) in garden.cells.iter_mut().zip(&self.cells) {
+        for (index, (cell, pose)) in garden.cells.iter_mut().zip(&self.cells).enumerate() {
             if pose.bites < cell.bites {
                 match cell.kind {
-                    CellKind::Flower => harvest.flower = Some(cell.pos),
+                    CellKind::Flower => harvest.flower = Some(index),
                     _ => harvest.grass = Some(cell.pos),
                 }
             }
@@ -675,7 +675,7 @@ mod tests {
         let mut guest = Garden::default();
         let harvest = Snapshot::capture(&host, 1).apply(&mut guest);
         assert_eq!(guest.flowers_eaten, 1);
-        assert_eq!(harvest.flower, Some(host.cells[flower].pos));
+        assert_eq!(harvest.flower, Some(flower));
     }
 
     #[test]

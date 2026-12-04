@@ -206,3 +206,9 @@ Nach dem letzten Mähen laufen Schaf und Ziege zum `Fest`-Marker vor dem Stall. 
 ### 44. Klang des Winters
 
 Ein Glockenspiel spielt die Gartenmelodie in d-Moll über gezupften Saiten. Auf dem Eis begleitet ein Schleiflaut das rutschende Schaf. Die Ziege scharrt hörbar durch die Schneekruste. Vor dem nächsten Schneefall hört man zwei Sekunden lang Wind und Rieseln. Beim Rollen knirscht die Schneekugel. [Winterweise](assets/audio/music_winter.wav) · [Scharren](assets/audio/snow_scrape.wav) · [Eisrutschen](assets/audio/ice_slide.wav) · [Schneefall](assets/audio/snowfall.wav) · [Schneekugel](assets/audio/snowball.wav) · [Partitur und Klangerzeugung](art/make_winter_audio.py)
+
+## Grafische Weiterarbeit an den Weiden
+
+Gras, Stoppeln und Mähbahnen nehmen den Schatten von Zäunen, Bäumen und Tieren an. Die vier Welten haben eigene Sonnenstände und Himmelsfarben. Am Winterhof geht das Tageslicht beim Fest in die Dämmerung über. [Vergleich aus derselben Spielkamera](art/weidelicht.webp)
+
+Tagpfauenauge, Apollo, Hauhechel-Bläuling und Rotkehlchen haben je zwei bewegliche Flügelposen. Sie besuchen lebende Pflanzen der geschützten Beete. Für jede der zwölf Pflanzenarten gibt es eine abgeknickte Blattrosette. Beim Mähen lösen sich je nach Art Blütenblätter, Ährchen oder kleine Blütenzweige. Die Blender-Datei enthält die Besucher und eine zweite Szene mit den Pflanzenresten. [Nahaufnahmen im Spiel](art/bluetenbesucher.webp) · [Blender-Datei](art/Blumenbeete.blend) · [Besucher](assets/models/blossom_visitors.glb) · [Blattrosetten](assets/models/flower_rosettes.glb) · [Blüten und Ährchen](assets/models/flower_clippings.glb)

@@ -1,5 +1,6 @@
 use crate::{
     Sounds,
+    daylight::{self, GrassMaterial},
     garden::{BALE_STEP, CellKind, Garden, Gust, JUMP_HEIGHT, Kind, LEFTOVER_PERCENT, Spray},
     level::{Circle, Look, Rect, WeedKind, World},
 };
@@ -26,6 +27,7 @@ pub struct Tuft {
     index: usize,
     /// The turn it was planted with; the wind sways it around that.
     yaw: f32,
+    /// A grass variant within its region, or the species index of a protected flower.
     variety: usize,
     /// Out of the föhn, behind a rock or a hut.
     lee: bool,
@@ -56,6 +58,14 @@ enum WaterKind {
 }
 
 impl Water {
+    pub fn flooded_meadow(&self) -> Option<Rect> {
+        if self.kind == WaterKind::Koog {
+            self.wet
+        } else {
+            None
+        }
+    }
+
     fn extent(&self, fill: f32, outlet: Option<Vec2>) -> Rect {
         let mut wet = self.body;
         match self.kind {
@@ -176,7 +186,7 @@ pub enum Chip {
     Grass,
     Snow,
     Weed(WeedKind),
-    Petal,
+    Blossom(usize),
 }
 
 #[derive(Resource)]
@@ -186,7 +196,7 @@ pub struct Effects {
     browse: [Handle<Mesh>; 4],
     pigment: Handle<StandardMaterial>,
     green: Handle<StandardMaterial>,
-    pink: Handle<StandardMaterial>,
+    blossom_clippings: [Handle<Mesh>; 12],
     snow: Handle<StandardMaterial>,
     confetti: Vec<Handle<StandardMaterial>>,
 }
@@ -207,15 +217,16 @@ pub struct Kit {
     alm: Flora,
     coast: Flora,
     winter: Flora,
+    rosettes: [Handle<Mesh>; 12],
     undergrowth: Handle<Mesh>,
     ground_paint: Handle<StandardMaterial>,
     cut_ground: Handle<Mesh>,
     picnic: Handle<Mesh>,
     guests: [Handle<Mesh>; 3],
     jets: Handle<Mesh>,
-    grass_paint: Handle<StandardMaterial>,
+    grass_paint: Handle<GrassMaterial>,
     /// The last tufts, glowing golden so they are found.
-    glow_paint: Handle<StandardMaterial>,
+    glow_paint: Handle<GrassMaterial>,
     bramble: Handle<Mesh>,
     scrub: Handle<Mesh>,
     cow: Handle<Mesh>,
@@ -273,18 +284,12 @@ pub fn setup(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut grass_materials: ResMut<Assets<GrassMaterial>>,
 ) {
     commands.insert_resource(ClearColor(sky(World::Village)));
-    commands.insert_resource(GlobalAmbientLight {
-        color: Color::srgb_u8(242, 246, 245),
-        brightness: 325.,
-        ..default()
-    });
     commands.insert_resource(DirectionalLightShadowMap { size: 2048 });
     commands.spawn((
         DirectionalLight {
-            illuminance: 3450.,
-            color: Color::srgb_u8(255, 248, 231),
             shadow_maps_enabled: true,
             ..default()
         },
@@ -294,7 +299,7 @@ pub fn setup(
             ..default()
         }
         .build(),
-        Transform::from_xyz(-11., 18., 6.).looking_at(Vec3::ZERO, Vec3::Y),
+        Transform::default(),
     ));
     commands.spawn((
         Camera3d::default(),
@@ -383,7 +388,9 @@ pub fn setup(
         }),
         pigment: pigment.clone(),
         green: materials.add(matte(0xc5d67a)),
-        pink: materials.add(matte(0xe79bb3)),
+        blossom_clippings: std::array::from_fn(|i| {
+            assets.load(format!("models/flower_clippings.glb#Mesh{i}/Primitive0"))
+        }),
         snow: materials.add(matte(0xf6f8fa)),
         confetti: [0xc26140, 0xf2d26b, 0xe79bb3, 0xfaf5e6, 0x62c5b4, 0xc5d67a]
             .map(|c| materials.add(matte(c)))
@@ -423,26 +430,22 @@ pub fn setup(
             blossoms: ["gentian_blue", "gentian_violet", "edelweiss"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
         },
+        rosettes: std::array::from_fn(|i| {
+            assets.load(format!("models/flower_rosettes.glb#Mesh{i}/Primitive0"))
+        }),
         undergrowth: shade,
         ground_paint: materials.add(StandardMaterial {
             alpha_mode: AlphaMode::Blend,
-            unlit: true,
+            perceptual_roughness: 1.,
+            reflectance: 0.,
             ..default()
         }),
         cut_ground: assets.load("models/grazed_turf.glb#Mesh0/Primitive0"),
         picnic: assets.load("models/picnic.glb#Mesh0/Primitive0"),
         guests: [0, 1, 2].map(|i| assets.load(format!("models/guests.glb#Mesh{i}/Primitive0"))),
         jets: assets.load("models/spray.glb#Mesh0/Primitive0"),
-        grass_paint: materials.add(StandardMaterial {
-            unlit: true,
-            cull_mode: None,
-            ..default()
-        }),
-        glow_paint: materials.add(StandardMaterial {
-            unlit: true,
-            cull_mode: None,
-            ..default()
-        }),
+        grass_paint: grass_materials.add(daylight::grass(false)),
+        glow_paint: grass_materials.add(daylight::grass(true)),
         bramble: assets.load("models/bramble.glb#Mesh0/Primitive0"),
         scrub: assets.load("models/scrub.glb#Mesh0/Primitive0"),
         cow: assets.load("models/cow.glb#Mesh0/Primitive0"),
@@ -479,13 +482,15 @@ pub fn setup(
         stripe_light: materials.add(StandardMaterial {
             base_color: Color::srgba(0.93, 0.92, 0.59, 0.33),
             alpha_mode: AlphaMode::Blend,
-            unlit: true,
+            perceptual_roughness: 1.,
+            reflectance: 0.,
             ..default()
         }),
         stripe_dark: materials.add(StandardMaterial {
             base_color: Color::srgba(0.24, 0.42, 0.24, 0.25),
             alpha_mode: AlphaMode::Blend,
-            unlit: true,
+            perceptual_roughness: 1.,
+            reflectance: 0.,
             ..default()
         }),
     });
@@ -545,6 +550,19 @@ fn sky(world: World) -> Color {
     }
 }
 
+/// The same species supplies the living bloom, bent leaves and fragments when grazed.
+pub fn blossom_index(garden: &Garden, cell: usize) -> usize {
+    match (garden.level().world, garden.level) {
+        (World::Village, _) => cell % 3,
+        (World::Alm, _) => 3 + cell % 3,
+        // The beach protects marram, the marsh sea lavender and the dike sea asters.
+        (World::Kueste, 10..=12) => 6 + (garden.level - 10),
+        (World::Kueste, _) => 6 + cell % 3,
+        (World::Winter, 15..=16) => 9,
+        (World::Winter, _) => 9 + cell % 3,
+    }
+}
+
 /// Rebuild the scene after a garden change, including on an online guest.
 #[allow(clippy::too_many_arguments)]
 pub fn build_level(
@@ -585,6 +603,7 @@ pub fn build_level(
         &mut meshes,
         &mut water_materials,
     );
+    crate::visitors::spawn(&mut commands, &garden, &assets, &kit.pigment);
     let flora = kit.flora(level.world);
     if level.tide.is_some() || !level.koogs.is_empty() {
         let surface = meshes.add(crate::water::tidal_mesh());
@@ -732,18 +751,15 @@ pub fn build_level(
         // A reproducible planting pattern on both peers, with continuous orientation.
         let seed = (i as u32 + garden.level as u32 * 283 + 1).wrapping_mul(0x9e37_79b9);
         let seed = (seed ^ (seed >> 16)).wrapping_mul(0x85eb_ca6b);
-        let variety = ((seed >> 12) as usize) % flora.grass.len();
         let angle = (seed & 0xffff) as f32 * (std::f32::consts::TAU / 65536.);
-        // The beach protects marram; the marsh protects sea lavender and the dike sea asters.
-        let flower = match (level.world, garden.level) {
-            (World::Kueste, 10..=12) => garden.level - 10,
-            (World::Winter, 15..=16) => 0,
-            _ => i % flora.blossoms.len(),
-        };
-        let (mesh, paint, height) = match cell.kind {
-            CellKind::Tall => (&flora.tall, &kit.grass_paint, 0.028),
-            CellKind::Grass => (&flora.grass[variety], &kit.grass_paint, 0.028),
-            CellKind::Flower => (&flora.blossoms[flower], &kit.pigment, 0.072),
+        let grass = ((seed >> 12) as usize) % flora.grass.len();
+        let (mesh, variety, height) = match cell.kind {
+            CellKind::Tall => (&flora.tall, grass, 0.028),
+            CellKind::Grass => (&flora.grass[grass], grass, 0.028),
+            CellKind::Flower => {
+                let species = blossom_index(&garden, i);
+                (&flora.blossoms[species % 3], species, 0.072)
+            }
         };
         let (root, size) = if cell.kind == CellKind::Flower {
             (cell.pos, 1.)
@@ -753,7 +769,7 @@ pub fn build_level(
         let at = Transform::from_xyz(root.x, height, root.y)
             .with_rotation(Quat::from_rotation_y(angle))
             .with_scale(Vec3::splat(size));
-        commands.spawn((
+        let mut tuft = commands.spawn((
             Tuft {
                 index: i,
                 yaw: angle,
@@ -763,9 +779,14 @@ pub fn build_level(
                     .is_some_and(|w| garden.sheltered(cell.pos, w.dir)),
             },
             NotShadowCaster,
-            piece(mesh, paint, at),
+            LevelPiece,
+            Mesh3d(mesh.clone()),
+            at,
         ));
-        if cell.kind != CellKind::Flower {
+        if cell.kind == CellKind::Flower {
+            tuft.insert(MeshMaterial3d(kit.pigment.clone()));
+        } else {
+            tuft.insert(MeshMaterial3d(kit.grass_paint.clone()));
             let ground = at.with_translation(Vec3::new(root.x, 0.034, root.y));
             commands.spawn((
                 Stripe {
@@ -1119,11 +1140,7 @@ pub fn animate(
         AnyOf<(&Tuft, &WetZone, &Marker, &Shadow, &Stripe)>,
     )>,
 ) {
-    let flooded: Vec<Rect> = water
-        .iter()
-        .filter(|w| w.kind == WaterKind::Koog)
-        .filter_map(|w| w.wet)
-        .collect();
+    let flooded: Vec<Rect> = water.iter().filter_map(Water::flooded_meadow).collect();
     let hooves = [Kind::Sheep, Kind::Goat].map(|kind| {
         let animal = &garden.animals[kind.index()];
         let (pos, _, _) = celebration.crew_pose(kind, animal);
@@ -1165,27 +1182,25 @@ pub fn animate(
                         .level()
                         .picnic
                         .is_some_and(|p| (cell.pos - p).abs().cmple(Vec2::new(1.0, 0.8)).all());
-                v.set_if_neq(shown(
-                    !(under_blanket
-                        || submerged(cell.pos)
-                        || cell.snow
-                        || cell.kind == CellKind::Flower && cell.cut()),
-                ));
-                if cell.kind != CellKind::Flower {
-                    let stage = if cell.cut() {
-                        &flora.stubble
-                    } else if cell.bites == 2 {
-                        &flora.tall
-                    } else {
-                        &flora.grass[tuft.variety]
-                    };
-                    if mesh.0 != *stage {
-                        mesh.0 = stage.clone();
-                    }
+                v.set_if_neq(shown(!(under_blanket || submerged(cell.pos) || cell.snow)));
+                let stage = match (cell.kind, cell.bites) {
+                    (CellKind::Flower, 0) => &kit.rosettes[tuft.variety],
+                    (CellKind::Flower, _) => &flora.blossoms[tuft.variety % 3],
+                    (_, 0) => &flora.stubble,
+                    (_, 2) => &flora.tall,
+                    _ => &flora.grass[tuft.variety],
+                };
+                if mesh.0 != *stage {
+                    mesh.0 = stage.clone();
                 }
                 if cell.cut() {
-                    // The clipped blades lie in the direction the sheep last grazed here.
-                    t.rotation = Quat::from_rotation_y(cell.cut_yaw() + 0.22 * tuft.yaw.sin());
+                    let yaw = if cell.kind == CellKind::Flower {
+                        tuft.yaw
+                    } else {
+                        // The clipped blades lie in the direction the sheep last grazed here.
+                        cell.cut_yaw() + 0.22 * tuft.yaw.sin()
+                    };
+                    t.rotation = Quat::from_rotation_y(yaw);
                     continue;
                 }
                 let reach = match (cell.kind, cell.bites) {
@@ -1586,17 +1601,14 @@ pub fn light_leftovers(
     garden: Res<Garden>,
     time: Res<Time>,
     kit: Res<Kit>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut tufts: Query<(&Tuft, &mut MeshMaterial3d<StandardMaterial>)>,
+    mut materials: ResMut<Assets<GrassMaterial>>,
+    mut tufts: Query<(&Tuft, &mut MeshMaterial3d<GrassMaterial>)>,
 ) {
     let glowing = !garden.finished && garden.percent() >= LEFTOVER_PERCENT;
     for (tuft, mut paint) in &mut tufts {
         let Some(cell) = garden.cells.get(tuft.index) else {
             continue;
         };
-        if cell.kind == CellKind::Flower {
-            continue;
-        }
         let wanted = if glowing && !cell.cut() {
             &kit.glow_paint
         } else {
@@ -1609,7 +1621,7 @@ pub fn light_leftovers(
     if glowing && let Some(mut glow) = materials.get_mut(&kit.glow_paint) {
         // The vertex colours are multiplied: lift red, keep green, drop blue for gold.
         let k = 0.8 + 0.2 * (time.elapsed_secs() * 3.).sin();
-        glow.base_color = Color::linear_rgb(1. + 1.8 * k, 1. + 0.9 * k, 1. - 0.85 * k);
+        glow.base.base_color = Color::linear_rgb(1. + 1.8 * k, 1. + 0.9 * k, 1. - 0.85 * k);
     }
 }
 
@@ -1931,9 +1943,10 @@ pub fn scatter(commands: &mut Commands, art: &Effects, base: Vec3, chip: Chip) {
             };
             (&art.browse[index], &art.pigment, Vec3::ONE)
         }
-        Chip::Petal => (&art.chip, &art.pink, Vec3::new(0.9, 0.26, 1.24)),
+        Chip::Blossom(i) => (&art.blossom_clippings[i], &art.pigment, Vec3::ONE),
     };
     let (count, height, gravity, life) = match chip {
+        Chip::Blossom(_) => (4, 0.39, 3.8, 0.68),
         Chip::Weed(WeedKind::Bramble) => (3, 0.61, 6., 0.58),
         Chip::Weed(WeedKind::Thistle) => (4, 0.66, 1.6, 0.90),
         Chip::Weed(WeedKind::Scrub) => (3, 0.32, 3.8, 0.51),
@@ -2000,61 +2013,6 @@ pub fn attach_candles(mut commands: Commands, new_names: Query<(Entity, &Name), 
                     ..default()
                 },
             ));
-        }
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub fn evening(
-    garden: Res<Garden>,
-    celebration: Res<Celebration>,
-    screen: Res<State<crate::menu::Screen>>,
-    mut ambient: ResMut<GlobalAmbientLight>,
-    mut sun: Single<&mut DirectionalLight>,
-    mut candles: Query<(&Transform, &mut PointLight), With<Candle>>,
-    mut previous: Local<f32>,
-    paint: (Res<Kit>, ResMut<Assets<StandardMaterial>>),
-) {
-    for (core, mut light) in &mut candles {
-        let power = core.scale.x * 5800.;
-        if light.intensity != power {
-            light.intensity = power;
-        }
-    }
-    let in_yard = garden.finished
-        && garden.level().feast.is_some()
-        && *screen.get() == crate::menu::Screen::Playing;
-    let dusk = if in_yard {
-        smooth(celebration.since.unwrap_or(0.) / 3.6)
-    } else {
-        0.
-    };
-    if dusk == *previous {
-        return;
-    }
-    *previous = dusk;
-    let sky = Srgba::rgb_u8(242, 246, 245).mix(&Srgba::rgb_u8(182, 204, 245), dusk);
-    let sunlight = Srgba::rgb_u8(255, 248, 231).mix(&Srgba::rgb_u8(208, 206, 233), dusk);
-    ambient.color = sky.into();
-    ambient.brightness = 325. - 42. * dusk;
-    sun.color = sunlight.into();
-    sun.illuminance = 3450. - 2240. * dusk;
-    let (kit, mut materials) = paint;
-    // The blades and the thin ground washes are unlit during play. Bring them into dusk too.
-    let shade = Srgba::WHITE.mix(&Srgba::rgb(0.65, 0.69, 0.77), dusk);
-    for (handle, day) in [
-        (&kit.grass_paint, Srgba::WHITE),
-        (&kit.ground_paint, Srgba::WHITE),
-        (&kit.stripe_light, Srgba::new(0.93, 0.92, 0.59, 0.33)),
-        (&kit.stripe_dark, Srgba::new(0.24, 0.42, 0.24, 0.25)),
-    ] {
-        if let Some(mut material) = materials.get_mut(handle) {
-            material.base_color = Color::srgba(
-                day.red * shade.red,
-                day.green * shade.green,
-                day.blue * shade.blue,
-                day.alpha,
-            );
         }
     }
 }
