@@ -225,6 +225,8 @@ Kreuzzäune aus warmem Lärchenholz fassen die fünf Weiden ein. Ein `Weide`-Emp
 | [9 · Der Föhnhang](assets/models/foehnhang.glb) | 34 × 18 m | Vier Felsgruppen bieten Windschatten. Ein Windfähnchen steht über dem mittleren Felsen. Der gedrehte `Wind`-Marker trägt `takt`, `dauer` und `staerke`. |
 | [10 · Die Gipfelalm](assets/models/gipfelalm.glb) | 40 × 24 m | Bach, Steg, drei Kühe, zwei Ballen und Föhn treffen vor dem Stall zusammen. `Glocke` steht am Läutepfosten, `Stall` auf dem freien Boden vor der Stalltür und `Tor` in der Öffnung für den Almabtrieb. |
 
+**Beim nächsten Export der Gipfelalm:** Der westliche `Block` des Hofzauns vor dem Stall endet 5 cm vor dem `Bach`-Marker (im Spiel bei X = 1,33 m statt 1,28 m). Er soll am Bach anliegen. Bis dahin schließt das Spiel den Spalt selbst (`close_slits` in [src/layout.rs](src/layout.rs)).
+
 ### 17. Bergkulisse
 
 Hinter den Weiden steigen Lärchenwald, graue Felsgrate und Schneefelder in drei Tiefenstaffeln an. Der Bergkranz lässt die gesamte Gipfelalm frei. Das helle Himmelsblau `#BBD9E0` steht als `sky_srgb` in den Szeneneigenschaften der GLB-Datei. [Blick von der Gipfelalm](art/alm.webp) · [Bergkulisse](assets/models/alm_kulisse.glb)

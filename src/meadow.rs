@@ -1811,7 +1811,12 @@ pub fn move_water(
     } else {
         1.
     };
-    let creek = creek_water(&garden);
+    // A finished garden has no high water (`Garden::high_tide`): the creeks drain in a second.
+    let creek = if garden.finished {
+        creek_water(&garden) * (1. - smooth(celebration.since.unwrap_or(0.)))
+    } else {
+        creek_water(&garden)
+    };
     for (mut sheet, mut transform, mut visible) in &mut water {
         let (fill, depth) = match sheet.kind {
             WaterKind::Creek => (creek, 0.07),

@@ -134,6 +134,8 @@ pub struct PointerArrow(Pointee);
 const POINTER: f32 = 56.;
 /// Height of the bars above and below the garden, with their gap to the window edge.
 const BAR_SPACE: f32 = 83.;
+/// Seconds before a snowfall from which the top bar counts down to it.
+const SNOW_COUNTDOWN: u32 = 9;
 
 #[derive(Resource)]
 pub struct StarIcons {
@@ -303,7 +305,8 @@ fn crew(p: &mut ChildSpawnerCommands, assets: &AssetServer, fonts: &Typefaces, k
 }
 
 fn edge_pointer(commands: &mut Commands, assets: &AssetServer, to: Pointee) {
-    // The grass is the sheep's job, so its pointer selects the sheep.
+    // The grass is the sheep's job, so its pointer selects the sheep. Grass that still lies
+    // under snow selects the goat instead, see `edge_pointers`.
     let (action, picture) = match to {
         Pointee::Animal(Kind::Sheep) => (Action::Sheep, "portraits/sheep.png"),
         Pointee::Animal(Kind::Goat) => (Action::Goat, "portraits/goat.png"),
@@ -688,26 +691,16 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
         Label::Level => format!("{}  ·  {}", g.level + 1, level.name),
         Label::Grass => format!("Wiese  {pc} / {} %", level.goal),
         Label::Weeds => {
-            let has = |kind| level.weeds.iter().any(|w| w.kind == kind);
-            let kinds = [
-                WeedKind::Bramble,
-                WeedKind::Scrub,
-                WeedKind::Thistle,
-                WeedKind::Seaweed,
-                WeedKind::Dandelion,
-            ];
-            let name = match kinds.map(has) {
-                [true, false, false, false, false] => "Brombeeren",
-                [false, true, false, false, false] => "Latschen",
-                [false, false, true, false, false] => "Disteln",
-                [false, false, false, true, false] => "Seetang",
-                [false, false, false, false, true] => "Pusteblumen",
-                _ => "Unkraut",
-            };
+            let name = weed_name(level);
             if level.weeds.is_empty() && snowy(level) {
                 // The winter has no weeds: this place tells how much still lies under snow.
+                // Shortly before it snows, the countdown takes its place (one digit, so the top
+                // bar still fits the default window with the invite button).
                 let covered = (g.snow_left() * 100).div_ceil(g.lawn.max(1));
-                format!("Schnee  {covered} %")
+                match g.next_snowfall().map(|s| s.ceil() as u32) {
+                    Some(s) if s <= SNOW_COUNTDOWN => format!("Schneefall in {s} s"),
+                    _ => format!("Schnee  {covered} %"),
+                }
             } else if level.weeds.iter().any(|w| w.seed) {
                 // Dandelions sow themselves: what counts is how many stand right now.
                 format!("{name}  {}", g.weeds_standing())
@@ -744,22 +737,74 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
                 .into();
             }
             if g.goal_reached() && !g.finished {
-                return format!("Geschafft! Enter beendet, {CLEAN_PERCENT} % geben einen Stern.");
+                let key = match inputs.device {
+                    Device::Gamepad => "Y",
+                    Device::Keyboard => "Enter",
+                };
+                // The clean star needs no eaten flower and CLEAN_PERCENT: promise it only while
+                // it can still be earned.
+                return if g.flowers_eaten == 0 && pc >= CLEAN_PERCENT {
+                    format!("Geschafft und sauber! {key} beendet den Garten.")
+                } else if g.flowers_eaten > 0 {
+                    format!("Geschafft! {key} beendet den Garten.")
+                } else {
+                    format!("Geschafft! {key} beendet, {CLEAN_PERCENT} % geben einen Stern.")
+                };
             }
-            // Weeds to eat, cows to keep off the flowers, bales to roll.
+            // Enough grass, yet the goal waits (see `goal_reached`): a lamb not fetched yet, or
+            // else a weed still standing.
+            if !g.finished && pc >= level.goal {
+                return match g.lambs_missing() {
+                    0 => format!(
+                        "Fast fertig! Die Ziege muss noch {} fressen.",
+                        weed_name(level)
+                    ),
+                    1 => "Fast fertig! Ein Lamm fehlt noch. Hol es ab.".into(),
+                    n => format!("Fast fertig! Noch {n} Lämmer fehlen. Hol sie ab."),
+                };
+            }
+            // The goat has work while weeds stand, cows or bales are around (in a bell garden
+            // only until every cow is in the stall), the sluice is shut, gulls sit on grass, snow
+            // is left, cherries hang or thorny seams are untrimmed. On a seesaw or at a gate it
+            // helps the whole time.
+            let herding = level.bell.is_none() || g.cows.iter().any(|c| !c.stabled);
             let goat_busy = !g.weeds_cleared()
-                || !level.cows.is_empty()
-                || !level.bales.is_empty()
+                || (herding && (!level.cows.is_empty() || !level.bales.is_empty()))
+                || (level.sluice.is_some() && !g.drained)
+                || g.gulls_bound_for_grass()
                 || g.snow_left() > 0
                 || (g.cherries.iter()).any(|c| c.state == crate::garden::CherryState::Hanging)
                 || g.cells.iter().any(|c| c.thorny && !c.cut())
-                // On a seesaw or at a gate the goat helps the whole time.
                 || !level.seesaws.is_empty()
                 || !level.swing_gates.is_empty();
+            // Der Koog once its sluice is open: the water is gone, its grass and seaweed may not be.
+            let dry_koog = level.sluice.is_some() && g.drained && level.tide.is_none();
+            let in_koog = |p: Vec2| level.koogs.iter().any(|k| k.contains(p));
+            let koog_grass =
+                (g.cells.iter()).any(|c| c.kind != CellKind::Flower && !c.cut() && in_koog(c.pos));
+            let koog_weed = (level.weeds.iter().zip(&g.weeds))
+                .any(|(w, &left)| left > 0. && in_koog(w.spot.pos));
+            let sheep_tip = match (dry_koog, koog_grass) {
+                (true, true) => "Der Koog ist trocken. Jetzt mäh ihn.",
+                (true, false) => "Der Koog ist gemäht. Mäh den Rest der Wiese.",
+                _ => level.sheep_tip,
+            };
+            let goat_tip = match (dry_koog, koog_weed) {
+                (true, true) => "Das Siel ist offen. Friss den Seetang im Koog.",
+                (true, false) => "Das Siel ist offen. Friss den übrigen Seetang.",
+                _ => level.goat_tip,
+            };
             if g.coop {
-                level.sheep_tip
-            } else if g.active == Kind::Goat && goat_busy {
-                level.goat_tip
+                // Two players at one screen: the tips take turns and say whose they are.
+                let goat_turn = goat_busy && (g.time / 8.) as u32 % 2 == 1;
+                return if goat_turn {
+                    format!("Ziege: {goat_tip}")
+                } else {
+                    format!("Schaf: {sheep_tip}")
+                };
+            }
+            if g.active == Kind::Goat && goat_busy {
+                goat_tip
             } else if g.active == Kind::Goat && level.weeds.is_empty() {
                 "Die Ziege hat hier frei. Wechsle zum Schaf."
             } else if g.active == Kind::Goat {
@@ -767,7 +812,7 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
             } else if g.lane.is_some() {
                 "Das Schaf folgt seiner Bahn."
             } else {
-                level.sheep_tip
+                sheep_tip
             }
             .into()
         }
@@ -813,11 +858,12 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
         }
         .into(),
         Label::OverlayCopy if g.finished => {
+            // Eaten or trampled by a cow: either way the flower is broken.
             let flowers_note = match (has_flowers, g.flowers_eaten) {
                 (false, _) => String::new(),
-                (true, 0) => " Keine Blume gefressen.".into(),
-                (true, 1) => " Eine Blume gefressen.".into(),
-                (true, n) => format!(" {n} Blumen gefressen."),
+                (true, 0) => " Alle Blumen heil.".into(),
+                (true, 1) => " Eine Blume kaputt.".into(),
+                (true, n) => format!(" {n} Blumen kaputt."),
             };
             format!(
                 "{}: {pc} % gemäht in {}.{flowers_note}",
@@ -833,9 +879,29 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
         }
         .into(),
         Label::Star(0) => "Geschafft".into(),
-        Label::Star(1) => format!("Unter {}", clock(level.par)),
+        Label::Star(1) => format!("Bis {}", clock(level.par)),
         Label::Star(_) if has_flowers => format!("{CLEAN_PERCENT} % gemäht,\nBlumen heil"),
         Label::Star(_) => format!("{CLEAN_PERCENT} % gemäht"),
+    }
+}
+
+/// What the goat eats in this garden, for the HUD: one kind by its name, a mix as weeds.
+fn weed_name(level: &crate::level::Level) -> &'static str {
+    let has = |kind| level.weeds.iter().any(|w| w.kind == kind);
+    let kinds = [
+        WeedKind::Bramble,
+        WeedKind::Scrub,
+        WeedKind::Thistle,
+        WeedKind::Seaweed,
+        WeedKind::Dandelion,
+    ];
+    match kinds.map(has) {
+        [true, false, false, false, false] => "Brombeeren",
+        [false, true, false, false, false] => "Latschen",
+        [false, false, true, false, false] => "Disteln",
+        [false, false, false, true, false] => "Seetang",
+        [false, false, false, false, true] => "Pusteblumen",
+        _ => "Unkraut",
     }
 }
 
@@ -1021,8 +1087,9 @@ fn edge_spot(at: Vec2, seen: Rect, rim: Rect) -> Option<(Vec2, f32)> {
 }
 
 /// Shows a bubble with an arrow at the screen edge for an animal off screen, like the other
-/// animal on a big pasture, and for the last tufts when none is in view. Clicking it selects
-/// that animal, or the sheep for the grass.
+/// animal on a big pasture, and for the last tufts when none is in view: those the sheep can
+/// mow right now, or any once there are none of those. Clicking it selects that animal, or for
+/// the grass the sheep, and the goat while that grass lies under snow.
 #[allow(clippy::type_complexity)]
 pub fn edge_pointers(
     g: Res<Garden>,
@@ -1031,7 +1098,13 @@ pub fn edge_pointers(
     camera: Single<(&Camera, &Transform), With<Camera3d>>,
     ui_scale: Res<UiScale>,
     mut pointers: Query<
-        (&EdgePointer, &Hovered, &mut Node, &mut UiTransform),
+        (
+            &EdgePointer,
+            &Hovered,
+            &mut Action,
+            &mut Node,
+            &mut UiTransform,
+        ),
         Without<PointerArrow>,
     >,
     mut arrows: Query<(&PointerArrow, &mut UiTransform), Without<EdgePointer>>,
@@ -1050,7 +1123,8 @@ pub fn edge_pointers(
             .world_to_viewport(&view, Vec3::new(p.x, 0.4, p.y))
             .ok()
     };
-    let leftover = g.leftover();
+    let now = g.leftover_now();
+    let leftover = if now.is_empty() { g.leftover() } else { now };
     let sheep = g.animals[Kind::Sheep.index()].pos;
     let grass = leftover
         .iter()
@@ -1063,10 +1137,25 @@ pub fn edge_pointers(
             nearest.copied()
         })
         .flatten();
-    for (pointer, hovered, mut node, mut ui) in &mut pointers {
+    // Grass under snow, on a thorny seam, under gulls or in a flooded koog is the goat's job
+    // first: it scrapes, trims, shoos or opens the sluice.
+    let goat_job = grass.is_some_and(|p| {
+        g.covered(p) || (g.cells.iter()).any(|c| c.pos == p && (c.snow || c.thorny))
+    });
+    for (pointer, hovered, mut action, mut node, mut ui) in &mut pointers {
         let target = match pointer.0 {
             Pointee::Animal(kind) => Some(g.animals[kind.index()].pos),
-            Pointee::Grass => grass,
+            Pointee::Grass => {
+                let picks = if goat_job {
+                    Action::Goat
+                } else {
+                    Action::Sheep
+                };
+                if *action != picks {
+                    *action = picks;
+                }
+                grass
+            }
         };
         let spot = target
             .and_then(on_screen)
@@ -1153,5 +1242,269 @@ mod tests {
             }
         }
         assert_eq!(clock(65.4), "1:05");
+    }
+
+    /// A fresh garden by its name.
+    fn named(name: &str) -> Garden {
+        let levels = crate::level::levels();
+        Garden::new(levels.iter().position(|l| l.name == name).unwrap())
+    }
+
+    const KEYS: Inputs = Inputs {
+        device: Device::Keyboard,
+        pads: 0,
+    };
+
+    /// The tip line as the player sees it.
+    fn hint(g: &Garden, inputs: Inputs) -> String {
+        texts(Label::Hint, g, &Online::default(), inputs)
+    }
+
+    /// Marks `percent` of the lawn as mown for the counters, leaving the cells as they are.
+    fn mown(g: &mut Garden, percent: usize) {
+        g.cut = (g.lawn * percent).div_ceil(100);
+        assert_eq!(g.percent(), percent);
+    }
+
+    #[test]
+    fn the_goal_hint_names_the_finish_key_and_the_clean_star() {
+        let pads = Inputs {
+            device: Device::Gamepad,
+            pads: 1,
+        };
+        let mut g = Garden::new(1);
+        assert_eq!(g.level().name, "Der Pfarrgarten");
+        g.weeds.fill(0.);
+        mown(&mut g, 85);
+        assert!(g.goal_reached());
+        // Short of the clean percentage with every flower whole: the star is still to win.
+        let star = format!("{CLEAN_PERCENT} % geben einen Stern.");
+        assert_eq!(hint(&g, KEYS), format!("Geschafft! Enter beendet, {star}"));
+        assert_eq!(hint(&g, pads), format!("Geschafft! Y beendet, {star}"));
+        // A broken flower costs the clean star: no promise any more.
+        g.flowers_eaten = 1;
+        assert_eq!(hint(&g, KEYS), "Geschafft! Enter beendet den Garten.");
+        g.cut = g.lawn;
+        assert_eq!(hint(&g, pads), "Geschafft! Y beendet den Garten.");
+        assert!(!g.stars().clean);
+        // Everything mown and every flower whole: the clean star is earned.
+        g.flowers_eaten = 0;
+        assert!(g.stars().clean);
+        assert_eq!(
+            hint(&g, KEYS),
+            "Geschafft und sauber! Enter beendet den Garten."
+        );
+        // A garden without flowers: the percentage alone makes it clean.
+        let mut g = Garden::default();
+        assert!(g.level().flowers.is_empty());
+        g.weeds.fill(0.);
+        mown(&mut g, CLEAN_PERCENT);
+        assert!(g.stars().clean);
+        assert_eq!(
+            hint(&g, pads),
+            "Geschafft und sauber! Y beendet den Garten."
+        );
+    }
+
+    #[test]
+    fn almost_done_names_the_missing_lambs_and_the_weeds() {
+        let mut g = named("Die Lämmerweide");
+        let goal = g.level().goal;
+        g.weeds.fill(0.);
+        mown(&mut g, goal);
+        assert!(g.lambs.len() >= 3 && g.lambs_missing() == g.lambs.len());
+        assert_eq!(
+            hint(&g, KEYS),
+            format!(
+                "Fast fertig! Noch {} Lämmer fehlen. Hol sie ab.",
+                g.lambs.len()
+            )
+        );
+        let last = g.lambs.len() - 1;
+        for lamb in &mut g.lambs[..last] {
+            lamb.found = true;
+        }
+        assert_eq!(
+            hint(&g, KEYS),
+            "Fast fertig! Ein Lamm fehlt noch. Hol es ab."
+        );
+        g.lambs[last].found = true;
+        assert!(hint(&g, KEYS).starts_with("Geschafft!"));
+        // Below the goal the garden's own tips stay.
+        mown(&mut g, goal - 1);
+        assert_eq!(hint(&g, KEYS), g.level().sheep_tip);
+        // Enough grass, but a weed still stands: the goat has to eat it.
+        let mut g = Garden::default();
+        let goal = g.level().goal;
+        mown(&mut g, goal);
+        g.weeds[1..].fill(0.);
+        assert!(!g.goal_reached());
+        assert_eq!(
+            hint(&g, KEYS),
+            "Fast fertig! Die Ziege muss noch Brombeeren fressen."
+        );
+        // In co-op and for the goat alike.
+        g.coop = true;
+        assert!(hint(&g, KEYS).starts_with("Fast fertig!"));
+    }
+
+    #[test]
+    fn the_goat_hint_follows_the_open_goat_jobs() {
+        let goat = |g: &mut Garden| {
+            g.coop = false;
+            g.active = Kind::Goat;
+        };
+        // Gulls sit on grass: shooing them is the goat's job.
+        let mut g = named("Der Seedeich");
+        goat(&mut g);
+        assert!(g.gulls_on_grass());
+        assert_eq!(hint(&g, KEYS), g.level().goat_tip);
+        // A shooed flock in the air lands on grass again: still the goat's job.
+        let sitting = g.gulls.clone();
+        for flock in &mut g.gulls {
+            flock.flight = 2.;
+        }
+        assert!(!g.gulls_on_grass());
+        assert_eq!(hint(&g, KEYS), g.level().goat_tip);
+        g.gulls = sitting;
+        // Once the grass under them is mown (the counters stay low), the goat is free.
+        for cell in &mut g.cells {
+            cell.bites = 0;
+        }
+        assert!(!g.gulls_on_grass());
+        assert_eq!(
+            hint(&g, KEYS),
+            "Die Ziege hat hier frei. Wechsle zum Schaf."
+        );
+        // The shut sluice keeps the goat busy after the seaweed.
+        let mut g = named("Der Koog");
+        goat(&mut g);
+        g.weeds.fill(0.);
+        assert!(!g.drained);
+        assert_eq!(hint(&g, KEYS), g.level().goat_tip);
+        g.drained = true;
+        assert_eq!(
+            hint(&g, KEYS),
+            "Alles abgeknabbert. Jetzt ist das Schaf dran."
+        );
+        // Drained with seaweed left in the koog: both tips tell of the dry koog.
+        let koog = g.level().koogs[0];
+        let inside = |i: &usize| koog.contains(g.level().weeds[*i].spot.pos);
+        let (wet, dry): (Vec<usize>, Vec<usize>) = (0..g.weeds.len()).partition(inside);
+        g.weeds[wet[0]] = 1.;
+        assert_eq!(
+            hint(&g, KEYS),
+            "Das Siel ist offen. Friss den Seetang im Koog."
+        );
+        // Only seaweed outside the koog left: the koog is not where to look.
+        g.weeds[wet[0]] = 0.;
+        g.weeds[dry[0]] = 1.;
+        assert_eq!(
+            hint(&g, KEYS),
+            "Das Siel ist offen. Friss den übrigen Seetang."
+        );
+        g.active = Kind::Sheep;
+        assert_eq!(hint(&g, KEYS), "Der Koog ist trocken. Jetzt mäh ihn.");
+        // With the koog mown the sheep is sent to the rest.
+        for cell in &mut g.cells {
+            if koog.contains(cell.pos) {
+                cell.bites = 0;
+            }
+        }
+        assert_eq!(
+            hint(&g, KEYS),
+            "Der Koog ist gemäht. Mäh den Rest der Wiese."
+        );
+        // The Hallig's combined tips stay as they are.
+        let mut g = named("Die Hallig");
+        goat(&mut g);
+        g.drained = true;
+        assert!(!g.weeds_cleared());
+        assert_eq!(hint(&g, KEYS), g.level().goat_tip);
+        // A bell garden: cows and bales are the goat's job until every cow is in the stall.
+        let mut g = named("Die Gipfelalm");
+        goat(&mut g);
+        g.weeds.fill(0.);
+        assert_eq!(hint(&g, KEYS), g.level().goat_tip);
+        for cow in &mut g.cows {
+            cow.stabled = true;
+        }
+        assert_eq!(
+            hint(&g, KEYS),
+            "Alles abgeknabbert. Jetzt ist das Schaf dran."
+        );
+        // Without a bell the cows keep the goat busy as before.
+        let mut g = named("Der Kuhweg");
+        goat(&mut g);
+        g.weeds.fill(0.);
+        assert_eq!(hint(&g, KEYS), g.level().goat_tip);
+    }
+
+    #[test]
+    fn coop_tips_take_turns_and_name_the_animal() {
+        let mut g = Garden::new(2);
+        assert_eq!(g.level().name, "Der Schrebergarten");
+        g.coop = true;
+        let sheep = format!("Schaf: {}", g.level().sheep_tip);
+        let goat = format!("Ziege: {}", g.level().goat_tip);
+        assert!(!g.weeds_cleared());
+        for (time, expected) in [(1., &sheep), (9., &goat), (17., &sheep), (25., &goat)] {
+            g.time = time;
+            assert_eq!(&hint(&g, KEYS), expected, "at {time} s");
+        }
+        // Thistles gone: the goat has nothing to do, the sheep's tip stays.
+        g.weeds.fill(0.);
+        g.time = 9.;
+        assert_eq!(hint(&g, KEYS), sheep);
+        // Solo keeps the plain tips.
+        g.coop = false;
+        assert_eq!(hint(&g, KEYS), g.level().sheep_tip);
+    }
+
+    #[test]
+    fn the_result_card_counts_broken_flowers() {
+        let online = Online::default();
+        let mut g = Garden::new(1);
+        g.finished = true;
+        let card = |g: &Garden| texts(Label::OverlayCopy, g, &online, KEYS);
+        assert!(card(&g).ends_with(" Alle Blumen heil."), "{}", card(&g));
+        g.flowers_eaten = 1;
+        assert!(card(&g).ends_with(" Eine Blume kaputt."));
+        g.flowers_eaten = 4;
+        assert!(card(&g).ends_with(" 4 Blumen kaputt."));
+        // No flowers, no note.
+        let mut g = Garden::default();
+        g.finished = true;
+        assert!(card(&g).ends_with(" gemäht in 0:00."), "{}", card(&g));
+    }
+
+    #[test]
+    fn the_snow_label_counts_down_to_the_next_snowfall() {
+        let online = Online::default();
+        let inputs = Inputs::default();
+        let mut g = named("Der Tannenhof");
+        let period = g.level().snowfall.unwrap();
+        // Early in the period the cover counts; shortly before the snowfall, the countdown.
+        g.time = 1.;
+        let text = texts(Label::Weeds, &g, &online, inputs);
+        assert!(
+            text.starts_with("Schnee  ") && text.ends_with(" %"),
+            "{text}"
+        );
+        g.time = period - SNOW_COUNTDOWN as f32 + 0.5;
+        let text = texts(Label::Weeds, &g, &online, inputs);
+        assert_eq!(text, format!("Schneefall in {SNOW_COUNTDOWN} s"));
+        g.time = period - 1.2;
+        let text = texts(Label::Weeds, &g, &online, inputs);
+        assert_eq!(text, "Schneefall in 2 s");
+        // Where it never snows, only the cover counts.
+        let g = named("Die Winterweide");
+        assert!(!texts(Label::Weeds, &g, &online, inputs).contains("Schneefall"));
+        // The time star goes up to the par time the clock shows.
+        let par = clock(g.level().par);
+        assert_eq!(
+            texts(Label::Star(1), &g, &online, inputs),
+            format!("Bis {par}")
+        );
     }
 }

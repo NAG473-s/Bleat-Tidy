@@ -462,7 +462,8 @@ fn point_to_walk(
     }
     let target = hit.clamp(-half + 0.03, half - 0.03);
     order.animal = Some(garden.active);
-    order.points = garden.route_to(garden.active, target);
+    // The sheep walks round the flowerbeds where it can.
+    order.points = garden.walk_route(garden.active, target);
     if garden.active == Kind::Sheep {
         garden.lane = None;
     }

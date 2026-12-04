@@ -18,7 +18,7 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 
 | Aktion | Solo | Lokaler Koop an einer Tastatur |
 | --- | --- | --- |
-| Laufen | WASD, Pfeiltasten, linker Stick, ein Ziel anklicken oder die Maustaste gedrückt halten, dann läuft das Tier dem Zeiger nach | Schaf mit WASD oder Gamepad 1, Ziege mit Pfeiltasten oder Gamepad 2 |
+| Laufen | WASD, Pfeiltasten, linker Stick, ein Ziel anklicken oder die Maustaste gedrückt halten, dann läuft das Tier dem Zeiger nach, das Schaf um die Blumenbeete herum | Schaf mit WASD oder Gamepad 1, Ziege mit Pfeiltasten oder Gamepad 2 |
 | Tier wechseln | Tab, 1 für das Schaf, 2 für die Ziege, oder Porträt anklicken | Jede Person spielt ein Tier |
 | Bahn halten oder stoppen | Leertaste als Schaf | Leertaste |
 | Über die niedrige Mauer oder schmale Bachstellen springen | Leertaste als Ziege | Rechte Strg-Taste |
@@ -27,7 +27,7 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 | Spielmodus wechseln | F2 oder Schaltfläche oben rechts | F2 oder Schaltfläche oben rechts |
 | Pause, Ton umschalten | Esc oder P, M für Ton | Dieselben Tasten |
 
-Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu, **N** öffnet den nächsten Garten, sobald er freigeschaltet ist. Von dort geht es auch zurück ins Hauptmenü oder zur Gartenauswahl.
+Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und aktivierst **Bahn halten**, mäht es beim Wechsel zur Ziege weiter. An einer Begrenzung stoppt es. Im Pausen- und Abschlussmenü startet **R** den Garten neu, **N** öffnet den nächsten Garten, sobald er freigeschaltet ist. Von dort geht es auch zurück ins Hauptmenü oder zur Gartenauswahl. Im lokalen Koop wechseln sich die Tipps für Schaf und Ziege alle acht Sekunden ab.
 
 ### Mit Gamepad
 
@@ -67,7 +67,7 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 
 An der Küste zeigt bei Ebbe feuchter Schlick den Verlauf der Priele. Bei Flut schimmern Wellen darüber. Die Ziege scheucht Silbermöwen auf und hebt das Sieltor, damit das Schaf den Koog mähen kann. Nach der Hallig legt am Kai ein Krabbenkutter mit Möwen im Gefolge ab. [Ebbe, Möwen und Siel im Spiel](art/kueste.webp) · [Den Kutter ansehen](art/kutter.webp)
 
-Im Winter (Garten 16 bis 20) liegt Schnee über dem Gras. Wo die Ziege läuft, scharrt sie ihn weg, und das Schaf mäht hinter ihr her. Oben steht, wie viel Prozent der Wiese noch unter Schnee liegen. Im freigescharrten Streifen erkennst du die geteilten Hufabdrücke der Ziege zwischen den bereiften Halmen. Auf dem blauen Eis verraten Risse und gefrorene Luftblasen, wo das Schaf ins Rutschen gerät. Nach dem Winterhof versammeln sich beide am geschmückten Stall, während die Laternen angehen. [Wintergärten im Spiel](art/winter.webp) · [Winterfest](art/winterfest.webp) · [Weltplanung Winter](planung-winter.md)
+Im Winter (Garten 16 bis 20) liegt Schnee über dem Gras. Wo die Ziege läuft, scharrt sie ihn weg, und das Schaf mäht hinter ihr her. Oben steht, wie viel Prozent der Wiese noch unter Schnee liegen. Wo es schneit, zählt dort kurz vor dem nächsten Schneefall ein Countdown herunter. Im freigescharrten Streifen erkennst du die geteilten Hufabdrücke der Ziege zwischen den bereiften Halmen. Auf dem blauen Eis verraten Risse und gefrorene Luftblasen, wo das Schaf ins Rutschen gerät. Nach dem Winterhof versammeln sich beide am geschmückten Stall, während die Laternen angehen. [Wintergärten im Spiel](art/winter.webp) · [Winterfest](art/winterfest.webp) · [Weltplanung Winter](planung-winter.md)
 
 Im Frühling (Garten 21 bis 25) wächst die Herde. Lämmer warten hüpfend auf der Wiese. Kommt das Schaf nah genug, laufen sie links und rechts neben ihm her und mähen mit, Blumen lassen sie stehen. Oben steht, wie viele Lämmer du schon gefunden hast. Der Garten ist erst geschafft, wenn keins mehr fehlt. Pusteblumen säen sich aus: Kurz vor dem Samenflug lösen sich weiße Schirmchen, dann keimt neben jeder stehenden Pusteblume eine neue. Die Frühlingsgärten bestehen noch aus einfachen Formen, die Lämmer sind verkleinerte Schafe. [Weltplanung Frühling](planung-fruehling.md)
 
@@ -83,13 +83,13 @@ Im Sommer (Garten 26 bis 30) fahren Schaf und Ziege auf ein altes Gut am See und
 | 4 Der Schlosspark | Hohes Gras, über das das Schaf zweimal muss |
 | 5 Der Vorgarten | Rasensprenger, vor denen das Schaf flieht, solange sie laufen |
 | 6 Die Almwiese | Ein Bach, über den das Schaf nur auf dem Steg kommt. Latschen versperren ihn, die Ziege springt an den schmalen Stellen mit den hellen Trittsteinen hinüber |
-| 7 Der Kuhweg | Kühe ziehen ihre Runden, schieben das Schaf zur Seite und zertrampeln Enzian. Kommt die Ziege nah, trotten sie davon |
+| 7 Der Kuhweg | Kühe ziehen ihre Runden, schieben das Schaf zur Seite und zertrampeln Enzian. Kommt die Ziege nah, trotten sie davon und machen dabei einen Bogen um die Beete |
 | 8 Die Heuwiese | Heuballen versperren die Durchgänge zwischen den Koppeln. Nur die Ziege schiebt sie, eine Zelle pro Stoß, und keiner darf klemmen |
-| 9 Der Föhnhang | Föhnböen treiben die Tiere davon und reißen gehaltene Bahnen ab. Kurz vorher legt sich das Gras flach, hinter Felsen und der Hütte ist Windschatten |
-| 10 Die Gipfelalm | Alles zusammen: Bach und Steg, Kühe, Heuballen und Föhn. Die Glocke an der Hütte ruft die Kühe in den Stall, wenn der Weg frei ist. Zum Abschluss zieht der Almabtrieb durchs Tor |
-| 11 Der Strand | Seetang im Spülsaum, an dem das Schaf nicht vorbeikommt, und Strandhafer, der stehen bleiben muss |
+| 9 Der Föhnhang | Föhnböen treiben laufende Tiere davon und reißen gehaltene Bahnen ab. Wer stehen bleibt, hält sich. Kurz vorher legt sich das Gras flach, hinter Felsen und der Hütte ist Windschatten |
+| 10 Die Gipfelalm | Alles zusammen: Bach und Steg, Kühe, Heuballen und Föhn. Die Glocke an der Hütte ruft die Kühe in den Stall, sobald der Weg frei ist. Zum Abschluss zieht der Almabtrieb durchs Tor |
+| 11 Der Strand | Seetang im Spülsaum, in den das Schaf nicht tritt, und Strandhafer, der stehen bleiben muss |
 | 12 Die Salzwiese | Priele: Bei Flut laufen sie voll, bei Ebbe kommt das Schaf hindurch. Die Ziege springt immer |
-| 13 Der Seedeich | Möwenschwärme halten das Schaf von ihrem Platz fern. Die Ziege scheucht sie auf, dann fliegen sie dorthin, wo sie am weitesten weg ist |
+| 13 Der Seedeich | Möwenschwärme halten das Schaf von ihrem Platz und dem Gras darunter fern. Die Ziege scheucht sie auf, dann fliegen sie dorthin, wo sie am weitesten weg ist, aber nicht auf das Schaf |
 | 14 Der Koog | Ein gefluteter Koog. Öffnet die Ziege das Siel am Deich, läuft er leer |
 | 15 Die Hallig | Ebbe und Flut, Möwen, Siel und Seetang rund um die Warft |
 | 16 Die Winterweide | Schnee liegt über dem Gras. Die Ziege scharrt ihn weg, erst dann kann das Schaf mähen |
@@ -112,7 +112,7 @@ Im Sommer (Garten 26 bis 30) fahren Schaf und Ziege auf ein altes Gut am See und
 
 Die Gartenauswahl führt ins Dorf, auf die Alm, an die Küste, in den Winter, in den Frühling und in den Sommer. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png) · [Winterkarte](assets/ui/map_winter.png)
 
-Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt ein Grasbüschel mit goldenen Spitzen am Bildrand zum nächsten. Ein Klick darauf wählt das Schaf. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit unter der Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner gefressenen Blume. Schnell und sauber zugleich ist das Kunststück.
+Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt ein Grasbüschel mit goldenen Spitzen am Bildrand zum nächsten, den das Schaf gerade mähen kann. Ein Klick darauf wählt das Schaf. Muss dort erst die Ziege ran, etwa an Schnee, Dornen oder Möwen, wählt er die Ziege. Ist genug gemäht, aber ein Lamm fehlt noch oder Unkraut steht, sagt der Tipp, was noch zu tun ist. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** (am Gamepad Y) beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit bis zur Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner kaputten Blume, ob gefressen oder zertreten. Schnell und sauber zugleich ist das Kunststück.
 
 ![Schaf, Ziege und ihre Gäste beim Abschlusspicknick](art/picknick.webp)
 

@@ -43,6 +43,8 @@ impl Ambience {
             Ambience::Stream => 0.32,
             Ambience::Ice => 0.30 * (garden.animals[0].speed / 4.).clamp(0., 1.),
             Ambience::Surf => 0.30,
+            // The water runs off once the garden is finished.
+            Ambience::Tide if garden.finished => 0.,
             Ambience::Tide => garden.level().tide.map_or(0., |tide| {
                 let since = (garden.time + tide.high + 1.).rem_euclid(tide.period);
                 if since < 3.5 {

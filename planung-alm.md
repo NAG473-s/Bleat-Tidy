@@ -86,9 +86,9 @@ Zwei Kühe ziehen gemächlich ihre Runden über die Weide, eine dritte steht an 
 ```
 
 - **Größe:** 32 × 18 m.
-- **Neue Mechanik, Kühe:** Eine Kuh folgt reihum ihren Wegpunkten im Schritttempo. Sie ist ein bewegliches Hindernis, das das Schaf wegschiebt statt es festzuhalten. Ist die Ziege näher als etwa 1,5 m, läuft die Kuh 4 Sekunden lang vor ihr weg und kehrt danach auf ihren Weg zurück. Enzian unter einer Kuh zählt als gefressen.
+- **Neue Mechanik, Kühe:** Eine Kuh folgt reihum ihren Wegpunkten im Schritttempo. Sie ist ein bewegliches Hindernis, das das Schaf wegschiebt statt es festzuhalten. Ist die Ziege näher als etwa 1,5 m, läuft die Kuh 4 Sekunden lang vor ihr weg und kehrt danach auf ihren Weg zurück. Auf der Flucht macht sie einen Bogen um die Beete. Enzian unter einer Kuh zählt als gefressen.
 - **Zusammenspiel:** Das Schaf mäht, die Ziege hütet. Das ist das erste Level, in dem die Ziege nichts frisst, sondern nur Platz schafft.
-- **Tipps:** Schaf „Kühe schieben dich weg. Mäh, wo sie gerade nicht sind.“ Ziege „Scheuch die Kühe von den Enzianbeeten weg.“
+- **Tipps:** Schaf „Kühe zertreten den Enzian. Halt sie mit der Ziege fern.“ Ziege „Scheuch die Kühe von den Enzianbeeten weg.“
 - **Marker:** `Kuh` als Startpunkt, seine Kind-Objekte in Namensreihenfolge sind die Wegpunkte (`Kuhweg.001`, `Kuhweg.002` …).
 - **Code:** Mittel. Kühe kommen als Liste in den Gartenzustand (Position, Blickrichtung, nächster Wegpunkt, Schreckzeit), dazu Kollision, Schieben, Erschrecken und Trampeln, alles mit Tests. Der Snapshot überträgt die Kühe.
 
@@ -137,9 +137,9 @@ Ein offener Hang unter dem Gipfel. Alle paar Sekunden fegt eine warme Föhnböe 
 ```
 
 - **Größe:** 34 × 18 m.
-- **Neue Mechanik, Föhnböen:** Eine Böe kommt im Takt (etwa alle 8 Sekunden für 2 Sekunden) aus einer festen Richtung und schiebt die Tiere mit. Sie warnt eine Sekunde vorher wie die Rasensprenger. Windschatten entsteht von selbst hinter Felsen und Gebäuden in Windrichtung, bis etwa 2,5 m weit.
+- **Neue Mechanik, Föhnböen:** Eine Böe kommt im Takt (etwa alle 8 Sekunden für 2 Sekunden) aus einer festen Richtung und schiebt die Tiere mit. Sie warnt eine Sekunde vorher wie die Rasensprenger. Windschatten entsteht von selbst hinter Felsen und Gebäuden in Windrichtung, bis etwa 2,5 m weit. Ein Tier, das stehen bleibt, stemmt sich gegen den Wind und bleibt, wo es ist. So treibt solo das Tier, das gerade nicht gespielt wird, nicht davon.
 - **Zusammenspiel:** Man mäht in den Pausen zwischen den Böen oder im Windschatten. Die Ziege frisst die Disteln auf der windigen Seite und muss dabei gegen den Wind ankommen.
-- **Tipps:** Schaf „Der Föhn treibt dich weg. Mäh in den Pausen oder im Windschatten.“ Ziege „Friss die Disteln am Hang. Hinter Felsen weht kein Wind.“
+- **Tipps:** Schaf „Der Föhn treibt dich weg. Bleib in der Böe stehen oder mäh im Windschatten.“ Ziege „Friss die Disteln am Hang. Hinter Felsen weht kein Wind.“
 - **Marker:** ein `Wind`-Objekt: Seine Drehung gibt die Richtung an, Eigenschaften `takt`, `dauer`, `staerke`.
 - **Code:** Klein bis mittel. Die Böe hängt nur an der Spielzeit wie die Sprenger, daher muss nichts Neues in den Snapshot. Dazu kommen Schubkraft, Windschatten und ein stärkeres Wiegen des Grases.
 
@@ -162,9 +162,9 @@ Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, dre
 ```
 
 - **Größe:** 40 × 24 m, die größte Weide des Spiels.
-- **Neue Mechanik, Kuhglocke:** Ein Schalter, den die Ziege auslöst. Er schickt alle Kühe zum Stall, vorausgesetzt, der Weg dorthin ist frei. Sonst bleiben sie stehen und muhen.
+- **Neue Mechanik, Kuhglocke:** Ein Schalter, den die Ziege auslöst. Er schickt alle Kühe zum Stall, vorausgesetzt, der Weg dorthin ist frei. Sonst bleiben sie stehen und muhen, auch beim Gast. Sobald ihr Weg frei wird, gehen sie von selbst los. Dafür müssen die Ballen drei Zellen weit aus dem Durchgang rollen. Nach ein oder zwei Stößen passt zwar das Schaf vorbei, aber noch keine Kuh.
 - **Reihenfolge:** Gestrüpp vom Steg fressen, Ballen aus dem Durchgang schieben, Glocke läuten und dabei die Böen abpassen. Das Schaf mäht nebenher, wo die Kühe gerade nicht sind. Wer schnell und sauber sein will, muss die Reihenfolge gut planen.
-- **Tipps:** Schaf „Mäh, wo die Kühe nicht sind, bis die Glocke läutet.“ Ziege „Mach den Weg zum Stall frei und läute die Glocke.“
+- **Tipps:** Schaf „Mäh, wo die Kühe nicht sind, bis die Glocke läutet.“ Ziege „Roll die Heuballen weit aus dem Durchgang. Dann läute die Glocke.“
 - **Marker:** `Glocke`, `Stall` (Zielpunkt der Kühe), dazu alle Marker aus den Gärten 6 bis 9.
 - **Code:** Klein, wenn 6 bis 9 stehen. Ein Glocken-Zustand im Snapshot, der Heimweg der Kühe nutzt die vorhandene Wegsuche.
 
@@ -185,7 +185,7 @@ Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, dre
 6. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten. *Erledigt. Der Zeit-Bot löst die Ballen selbst: Er schiebt jeden zwei Zellen aus seinem Durchgang, von der Seite, die er erreicht.*
 7. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen. *Erledigt. Das Gras legt sich vor und während einer Böe flach, im Windschatten nicht. Föhnrauschen schwillt mit jeder Böe an.*
 8. **Garten 10, Glocke und Finale:** dazu der Almabtrieb als Abschluss. *Erledigt. Die Glocke schickt jede Kuh, deren Weg frei ist, in den Stall. Nach dem Auftrag zieht der Almabtrieb aus `almabtrieb.glb` durchs Tor.*
-9. **Zielzeiten mit dem Bot messen, anspielen, nachstellen.** Dann die Platzhalter durch die gelieferten Modelle ersetzen. *Bot-Zielzeiten gesetzt (Heuwiese 3:00, Föhnhang 2:20, Gipfelalm 3:40), die Modelle sind eingebaut. Echte Läufe für die Gärten 7 bis 10 stehen noch aus.*
+9. **Zielzeiten mit dem Bot messen, anspielen, nachstellen.** Dann die Platzhalter durch die gelieferten Modelle ersetzen. *Bot-Zielzeiten gesetzt (Heuwiese 3:00, Föhnhang 2:20, Gipfelalm 3:40), die Modelle sind eingebaut. Nach dem Gutachten der alten Gärten neu gemessen: Heuwiese 2:55, Föhnhang 2:25, Gipfelalm 3:50 (die Kühe kommen jetzt wirklich in den Stall). Echte Läufe für die Gärten 7 bis 10 stehen noch aus.*
 
 Jeder Schritt kommt mit Tests und läuft weiter durch `every_garden_is_playable`. Für Kühe und Ballen prüft der Test die Weide einmal ohne sie und einmal mit der Lösungsfolge.
 

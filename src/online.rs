@@ -465,6 +465,11 @@ fn receive(steam: &Steam, online: &mut Online, garden: &mut Garden) {
                         };
                     }
                     ToGuest::Snapshot(snapshot) if welcomed && snapshot.tick > online.tick => {
+                        // The first look at the host's garden: a bell that left a cow behind
+                        // before we came is old news.
+                        if online.tick == 0 && snapshot.level as usize == garden.level {
+                            garden.moos = snapshot.moos;
+                        }
                         online.tick = snapshot.tick;
                         online.snapshot = Some(*snapshot);
                     }

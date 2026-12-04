@@ -10,7 +10,7 @@ use crate::{
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 9;
+pub const VERSION: u8 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -99,11 +99,15 @@ pub struct Snapshot {
     /// Which cells lie under snow.
     pub snow: Vec<bool>,
     pub weeds: Vec<f32>,
+    /// Seed spots that have sprouted once and never will again.
+    pub spent: Vec<bool>,
     pub cows: Vec<CowPose>,
     pub bales: Vec<Vec2>,
     /// Counters of bale pushes and bell rings; the guest hears what they add.
     pub pushes: u32,
     pub rings: u32,
+    /// Bell rings a cow couldn't follow: the guest hears a moo for each new one.
+    pub moos: u32,
     pub gulls: Vec<Flock>,
     pub lambs: Vec<Lamb>,
     /// Where each cherry is; which tree it hangs on and where it falls is in the level.
@@ -135,6 +139,7 @@ impl Snapshot {
                 .collect(),
             snow: garden.cells.iter().map(|c| c.snow).collect(),
             weeds: garden.weeds.clone(),
+            spent: garden.spent.clone(),
             cows: garden
                 .cows
                 .iter()
@@ -149,6 +154,7 @@ impl Snapshot {
             bales: garden.bales.clone(),
             pushes: garden.pushes,
             rings: garden.rings,
+            moos: garden.moos,
             gulls: garden.gulls.clone(),
             lambs: garden.lambs.clone(),
             cherries: garden.cherries.iter().map(|c| c.state).collect(),
@@ -170,7 +176,11 @@ impl Snapshot {
         if level >= levels().len() {
             return harvest;
         }
-        if garden.level != level {
+        // A garden the guest follows the host into starts its counters fresh: what the host
+        // counted there before is not news. (On joining, `online::receive` takes the first
+        // snapshot's counts as they are.)
+        let switched = garden.level != level;
+        if switched {
             garden.switch_level(level);
         }
         if self.cells.len() != garden.cells.len()
@@ -207,7 +217,16 @@ impl Snapshot {
         }
         garden.lambs.clone_from(&self.lambs);
         garden.drained = self.drained;
-        (garden.pushes, garden.rings) = (self.pushes, self.rings);
+        // The bell left a cow behind: the one nearest the goat moos. A restart counts from 0.
+        if self.moos > garden.moos && !switched {
+            let goat = self.animals[1].pos;
+            harvest.moo = (self.cows.iter())
+                .filter(|c| !c.stabled)
+                .map(|c| c.pos)
+                .min_by(|a, b| a.distance(goat).total_cmp(&b.distance(goat)))
+                .or(harvest.moo);
+        }
+        (garden.pushes, garden.rings, garden.moos) = (self.pushes, self.rings, self.moos);
         garden.animals = self.animals.clone();
         for (index, (cell, pose)) in garden.cells.iter_mut().zip(&self.cells).enumerate() {
             if pose.bites < cell.bites {
@@ -246,6 +265,10 @@ impl Snapshot {
             if *old <= 0. && *new > 0. {
                 harvest.sown = Some(plant.spot.pos);
             }
+        }
+        // The guest never sows, so it learns from the host which seed spots are used up.
+        if self.spent.len() == garden.spent.len() {
+            garden.spent.clone_from(&self.spent);
         }
         // A restart on the host keeps the level: its tilts and flight start over unheard.
         let restarted = self.time < garden.time;
@@ -362,6 +385,11 @@ impl ToGuest {
                 for v in &s.weeds {
                     w.extend(v.to_le_bytes());
                 }
+                // The used seed spots: one bit per weed.
+                w.push(s.spent.len() as u8);
+                for chunk in s.spent.chunks(8) {
+                    w.push(chunk.iter().rev().fold(0, |bits, &b| bits << 1 | b as u8));
+                }
                 w.push(s.cows.len() as u8);
                 for c in &s.cows {
                     put_vec2(&mut w, c.pos);
@@ -376,6 +404,7 @@ impl ToGuest {
                 }
                 w.extend(s.pushes.to_le_bytes());
                 w.extend(s.rings.to_le_bytes());
+                w.extend(s.moos.to_le_bytes());
                 w.push(s.gulls.len() as u8);
                 for f in &s.gulls {
                     w.push(f.spot as u8);
@@ -459,6 +488,11 @@ impl ToGuest {
                     .map(|i| covered[i / 8] >> (i % 8) & 1 == 1)
                     .collect();
                 let weeds = (0..r.u8()?).map(|_| r.f32()).collect::<Option<_>>()?;
+                let count = r.u8()? as usize;
+                let packed = r.take(count.div_ceil(8))?;
+                let spent = (0..count)
+                    .map(|i| packed[i / 8] >> (i % 8) & 1 == 1)
+                    .collect();
                 let cows = (0..r.u8()?)
                     .map(|_| {
                         Some(CowPose {
@@ -471,7 +505,7 @@ impl ToGuest {
                     })
                     .collect::<Option<_>>()?;
                 let bales = (0..r.u8()?).map(|_| r.vec2()).collect::<Option<_>>()?;
-                let (pushes, rings) = (r.u32()?, r.u32()?);
+                let (pushes, rings, moos) = (r.u32()?, r.u32()?, r.u32()?);
                 let gulls = (0..r.u8()?)
                     .map(|_| {
                         Some(Flock {
@@ -537,10 +571,12 @@ impl ToGuest {
                     cells,
                     snow,
                     weeds,
+                    spent,
                     cows,
                     bales,
                     pushes,
                     rings,
+                    moos,
                     gulls,
                     lambs,
                     cherries,
@@ -614,6 +650,8 @@ mod tests {
         g.lane = Some(Vec2::NEG_X);
         g.paused = true;
         g.time = 12.5;
+        (g.pushes, g.rings, g.moos) = (4, 3, 2);
+        g.spent = vec![true, false];
         g
     }
 
@@ -740,6 +778,29 @@ mod tests {
         assert_eq!(seen(&guest), seen(&host));
         assert_eq!(harvest.moo, Some(host.cows[2].pos));
         assert_eq!(snapshot.apply(&mut guest).moo, None);
+
+        // The guest's goat rings the bell while the bales still block the way to the stall:
+        // only the host knows the cows can't come, but the guest hears them moo.
+        let summit = crate::level::levels()
+            .iter()
+            .position(|l| l.bell.is_some())
+            .expect("the Gipfelalm has a bell");
+        let mut host = Garden::new(summit);
+        let mut guest = Garden::new(summit);
+        host.weeds.fill(0.);
+        host.animals[1].pos = host.level().bell.unwrap() - Vec2::new(0.8, 0.);
+        host.command(crate::garden::Kind::Goat);
+        assert_eq!((host.rings, host.moos), (1, 1));
+        let snapshot = Snapshot::capture(&host, 1);
+        let goat = host.animals[1].pos;
+        let nearest = (host.cows.iter().map(|c| c.pos))
+            .min_by(|a, b| a.distance(goat).total_cmp(&b.distance(goat)));
+        assert_eq!(snapshot.apply(&mut guest).moo, nearest);
+        assert_eq!(snapshot.apply(&mut guest).moo, None);
+        // A restart on the host starts the count over without a moo.
+        host.reset();
+        assert_eq!(Snapshot::capture(&host, 2).apply(&mut guest).moo, None);
+        assert_eq!(guest.moos, 0);
     }
 
     #[test]
@@ -899,6 +960,35 @@ mod tests {
         let harvest = Snapshot::capture(&host, 2).apply(&mut guest);
         assert!(harvest.grown && harvest.lamb.is_none() && harvest.sown.is_none());
         assert_eq!(guest.cells[tuft].bites, 2);
+    }
+
+    #[test]
+    fn spent_seed_spots_reach_the_guest() {
+        let meadow = crate::level::levels()
+            .iter()
+            .position(|l| l.name == "Die Löwenzahnwiese")
+            .unwrap();
+        let mut host = Garden::new(meadow);
+        let period = host.level().seeding.expect("the dandelions sow");
+        // The seeds drift just before a flight while a dandelion stands.
+        host.time = period - 0.5;
+        assert!(host.seeds_soon());
+        // Once every seed spot has sprouted, nothing drifts any more.
+        host.spent.fill(true);
+        assert!(!host.seeds_soon());
+        let mut guest = Garden::new(meadow);
+        let sent = ToGuest::Snapshot(Box::new(Snapshot::capture(&host, 1))).encode();
+        let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
+            panic!("snapshot lost on the way");
+        };
+        snapshot.apply(&mut guest);
+        assert_eq!(guest.spent, host.spent);
+        assert!(!guest.seeds_soon());
+        // A restart on the host frees them again on the guest too.
+        host.reset();
+        host.time = period - 0.5;
+        Snapshot::capture(&host, 2).apply(&mut guest);
+        assert!(guest.spent.iter().all(|s| !s) && guest.seeds_soon());
     }
 
     #[test]

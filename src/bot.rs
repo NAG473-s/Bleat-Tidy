@@ -3,14 +3,16 @@
 //! suggestion for every garden.
 //!
 //! The goat opens a sluice first, walks to the nearest weed and eats it, jumping walls and
-//! narrow streams on the way, then rolls the hay bales out of their passages and rings the bell
-//! for the cows. In co-op it then shoos the gulls sitting nearest the sheep. The sheep heads for
-//! the nearest unmown cell and mows everything on its way. Before that it fetches its lambs and
-//! takes them to the pens, whose grass is theirs. In summer the goat shakes the cherry trees,
-//! trims the thorny seams and rolls bales onto plates; the sheep eats cherries close by when its
-//! luck runs low. When one animal walks into a shut gate, the other stands on a plate for it,
-//! and when the sheep has mown everything it can walk to, the goat sends it over a hedge with a
-//! seesaw. It plays twice: solo (first the goat clears everything, then
+//! narrow streams on the way, then rolls the hay bales out of their passages (far enough for the
+//! cows where there is a stall) and rings the bell for the cows. In co-op it then shoos the gulls
+//! sitting nearest the sheep; solo it shoos the nearest flock sitting on grass whenever the sheep
+//! has nothing else left to mow. The sheep heads for the nearest unmown cell not under gulls or
+//! water and mows everything on its way. Before
+//! that it fetches its lambs and takes them to the pens, whose grass is theirs. In summer the goat
+//! shakes the cherry trees, trims the thorny seams and rolls bales onto plates; the sheep eats
+//! cherries close by when its luck runs low. When one animal walks into a shut gate, the other
+//! stands on a plate for it, and when the sheep has mown everything it can walk to, the goat sends
+//! it over a hedge with a seesaw. It plays twice: solo (first the goat clears everything, then
 //! the sheep mows, like one player switching once) and in co-op (both at the same time).
 
 use crate::{
@@ -132,6 +134,8 @@ struct Goat {
     rings: u32,
     /// In co-op the goat keeps the gulls off the sheep's grass once its other jobs are done.
     herds: bool,
+    /// Solo the goat shoos the gulls off the grass while the sheep has nothing else to mow.
+    shoos: bool,
     /// Solo in the snow the player takes turns: the goat scrapes a batch free, the sheep mows it.
     scraping: bool,
     /// The snowed cell it is heading for, since when, and cells it couldn't get free.
@@ -152,9 +156,16 @@ struct Goat {
 /// So many scraped cells are a batch worth switching to the sheep for.
 const SNOW_BATCH: usize = 60;
 
+/// How many cells the goat rolls a bale out of its passage: two make room for the animals, the
+/// cows on their way to the stall need three.
+fn clear_cells(g: &Garden) -> f32 {
+    if g.level().stall.is_some() { 3. } else { 2. }
+}
+
 impl Goat {
     fn bale_done(&self, g: &Garden, i: usize) -> bool {
-        let rolled = g.bales[i].distance(g.level().bales[i].pos) > BALE_STEP * 1.5;
+        let far = BALE_STEP * (clear_cells(g) - 0.5);
+        let rolled = g.bales[i].distance(g.level().bales[i].pos) > far;
         self.given_up.contains(&i) || on_plate(g, i) || (rolled && !self.to_plate.contains(&i))
     }
 
@@ -267,15 +278,15 @@ fn stand(g: &Garden, i: usize, dir: Vec2) -> Vec2 {
     g.bales[i] - dir * (g.level().bales[i].r + BALE_MARGIN + 0.3)
 }
 
-/// A way to roll bale `i` two cells clear, from a side the goat can get to: the nearest one.
+/// A way to roll bale `i` clear by `clear_cells`, from a side the goat can get to: the nearest
+/// one.
 fn push_way(g: &Garden, i: usize) -> Option<Vec2> {
     let goat = g.animals[Kind::Goat.index()].pos;
     let b = g.bales[i];
+    let cells = clear_cells(g) as usize;
     [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y]
         .into_iter()
-        .filter(|&dir| {
-            g.bale_fits(i, b + dir * BALE_STEP) && g.bale_fits(i, b + dir * 2. * BALE_STEP)
-        })
+        .filter(|&dir| (1..=cells).all(|k| g.bale_fits(i, b + dir * k as f32 * BALE_STEP)))
         .filter(|&dir| {
             let at = stand(g, i, dir);
             g.leaping_route(at)
@@ -372,7 +383,7 @@ fn goat_input(g: &Garden, goat: &mut Goat) -> (Vec2, bool) {
             return goat_walk(g, &mut goat.walker, g.cells[cell].pos);
         }
     }
-    // Shoo the sitting gulls closest to the sheep.
+    // In co-op shoo the sitting gulls closest to the sheep.
     let near_sheep = (g.gulls.iter())
         .filter(|f| f.flight <= 0.)
         .map(|f| level.gulls[f.spot].spot.pos)
@@ -380,6 +391,15 @@ fn goat_input(g: &Garden, goat: &mut Goat) -> (Vec2, bool) {
         .min_by(|a, b| a.distance(sheep).total_cmp(&b.distance(sheep)));
     if goat.herds
         && let Some(spot) = near_sheep
+    {
+        return goat_walk(g, &mut goat.walker, spot);
+    }
+    // Solo shoo the nearest flock that sits on grass, once the sheep has mown everything else.
+    if goat.shoos
+        && let Some(spot) = (0..g.gulls.len())
+            .filter(|&i| g.flock_on_grass(i))
+            .map(|i| level.gulls[g.gulls[i].spot].spot.pos)
+            .min_by(|a, b| a.distance(pos).total_cmp(&b.distance(pos)))
     {
         return goat_walk(g, &mut goat.walker, spot);
     }
@@ -762,8 +782,10 @@ fn sheep_input(g: &Garden, s: &mut Sheep, launch: &mut Option<Launch>) -> Vec2 {
     if s.cell.is_none_or(done) {
         let candidates = (0..g.cells.len())
             .filter(|&i| g.cells[i].kind != CellKind::Flower && !done(i) && !g.cells[i].snow)
-            // The grass in the pens is the lambs', the thorny seams the goat's.
+            // The grass in the pens is the lambs', the thorny seams the goat's. Under gulls or
+            // water it can't get at the grass, not even from the rim.
             .filter(|&i| !g.in_pen(g.cells[i].pos) && !g.cells[i].thorny)
+            .filter(|&i| !g.covered(g.cells[i].pos))
             .filter(|i| !s.skip.iter().any(|(c, _)| c == i));
         let nearest = |a: &usize, b: &usize| {
             (g.cells[*a].pos.distance(pos)).total_cmp(&g.cells[*b].pos.distance(pos))
@@ -818,6 +840,11 @@ fn sheep_input(g: &Garden, s: &mut Sheep, launch: &mut Option<Launch>) -> Vec2 {
 
 /// Plays one garden until `CLEAN_PERCENT` is mown or the time runs out.
 pub fn play(level: usize, style: Style) -> Report {
+    play_out(level, style).0
+}
+
+/// Like `play`, and hands back the garden as the bot left it.
+fn play_out(level: usize, style: Style) -> (Report, Garden) {
     let mut g = Garden::new(level);
     let mut report = Report::default();
     let mut goat = Goat {
@@ -926,6 +953,9 @@ pub fn play(level: usize, style: Style) -> Report {
                     } else {
                         Vec2::ZERO
                     };
+                    // Solo the player switches to the goat when the sheep runs out of grass
+                    // and gulls sit on some, and back when the goat has made some free.
+                    goat.shoos = !coop && !goat_busy && sheep.cell.is_none() && g.gulls_on_grass();
                 }
             }
         }
@@ -942,7 +972,7 @@ pub fn play(level: usize, style: Style) -> Report {
         }
     }
     report.flowers_eaten = g.flowers_eaten;
-    report
+    (report, g)
 }
 
 /// Minutes and seconds, like 1:05, or a dash.
@@ -1021,8 +1051,29 @@ mod tests {
                 .goal
                 .unwrap_or_else(|| panic!("{}: goal not reached", level.name));
             assert!(goal < LIMIT, "{}: {goal} s", level.name);
-            let solo = play(i, Style::Solo);
+            let (solo, end) = play_out(i, Style::Solo);
             assert!(solo.goal.is_some(), "{}: solo goal not reached", level.name);
+            // The goat rolls the bales far enough for the bell: every cow ends in the stall.
+            if level.stall.is_some() {
+                assert!(
+                    end.cows.iter().all(|c| c.stabled),
+                    "{}: cows left out",
+                    level.name
+                );
+            }
+            // The goat shoos every flock off the grass, so the sheep gets at all of it.
+            if !level.gulls.is_empty() {
+                assert!(
+                    coop.clean.is_some(),
+                    "{}: co-op stuck at the gulls",
+                    level.name
+                );
+                assert!(
+                    solo.clean.is_some(),
+                    "{}: solo stuck at the gulls",
+                    level.name
+                );
+            }
         }
     }
 

@@ -66,5 +66,5 @@ Nach ihren übrigen Aufgaben (Ballen, Glocke, Siel, Unkraut) scharrt die Ziege z
 
 1. Welt `Winter` mit Kartenseite, Himmel und Platzhaltern. Markerdateien der fünf Gärten. *Erledigt.*
 2. Schneedecke, Eis, Schneefall, Schneekugeln mit Tests. Snapshot-Version 7. *Erledigt. Dazugekommen: Eine rollende Schneekugel nimmt den Schnee unter sich mit.*
-3. Bot, Zielzeiten, Bilder. *Erledigt: Winterweide 2:35, Dorfteich 2:55, Tannenhof 3:40, Rodelhang 3:20, Winterhof 4:40. Echte Läufe stehen noch aus.*
+3. Bot, Zielzeiten, Bilder. *Erledigt: Winterweide 2:35, Dorfteich 2:50 (nach dem Gutachten neu gemessen, vorher 2:55), Tannenhof 3:40, Rodelhang 3:20, Winterhof 4:40. Echte Läufe stehen noch aus.*
 4. Die fünf Gartenmodelle, Reifgras und Winterblumen, die Dorfkulisse, die Winterkarte, das Winterfest und der Winterklang sind eingebaut. [Winterkarte](assets/ui/map_winter.png) · [Winterfest](art/winterfest.webp)

@@ -493,6 +493,7 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
             .ok_or_else(|| format!("the gap at {} lies on no wall", gap.pos))?;
         wall.gap = Some(gap);
     }
+    close_slits(&layout.walls, &mut layout.blocks);
     for creep in creeps {
         let pen = layout
             .pens
@@ -538,6 +539,46 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
         layout.trees.push(bush);
     }
     Ok(layout)
+}
+
+/// Blocks thinner than this are fences, which are meant to close off what they run into.
+const FENCE_THIN: f32 = 0.2;
+/// A fence ending this close short of a wall or another block is meant to touch it.
+pub const SLIT: f32 = 0.15;
+
+/// Markers that miss each other by a hair would leave a slit an animal (a point to the rules)
+/// slips through. Each end of a thin block that stops short of another blocker by up to `SLIT`
+/// is drawn out a centimetre into it.
+fn close_slits(walls: &[Wall], blocks: &mut [Rect]) {
+    for i in 0..blocks.len() {
+        let mut fence = blocks[i];
+        if fence.half.min_element() >= FENCE_THIN {
+            continue;
+        }
+        // Along its length, and across.
+        let (a, c) = if fence.half.x >= fence.half.y {
+            (0, 1)
+        } else {
+            (1, 0)
+        };
+        let others: Vec<Rect> = (walls.iter().map(|w| w.body))
+            .chain((blocks.iter().enumerate()).filter_map(|(j, b)| (j != i).then_some(*b)))
+            .collect();
+        for side in [-1., 1.] {
+            let end = fence.pos[a] + side * fence.half[a];
+            let short = (others.iter())
+                .filter(|o| (o.pos[c] - fence.pos[c]).abs() < o.half[c] + fence.half[c])
+                .map(|o| (o.pos[a] - side * o.half[a] - end) * side)
+                .filter(|&d| d > 0. && d <= SLIT)
+                .fold(f32::INFINITY, f32::min);
+            if short.is_finite() {
+                let grow = short + 0.01;
+                fence.half[a] += grow / 2.;
+                fence.pos[a] += side * grow / 2.;
+            }
+        }
+        blocks[i] = fence;
+    }
 }
 
 impl Layout {
