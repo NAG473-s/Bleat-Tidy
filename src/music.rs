@@ -2,7 +2,12 @@
 //! fade in at any bar. The Alm has a waltz of its own; under it a stream murmurs and cowbells
 //! ring in the distance where a garden has them.
 
-use crate::{garden::Garden, level::World, menu::Screen, progress::Progress};
+use crate::{
+    garden::{Garden, Gust},
+    level::World,
+    menu::Screen,
+    progress::Progress,
+};
 use bevy::{
     audio::{AudioSinkPlayback, Volume},
     prelude::*,
@@ -22,14 +27,21 @@ pub enum Ambience {
     Stream,
     /// Gardens with cows.
     Cowbells,
+    /// Gardens with föhn: a soft wind that swells with every gust.
+    Foehn,
 }
 
 impl Ambience {
     /// Its share of the effects volume.
-    fn volume(self) -> f32 {
+    fn volume(self, garden: &Garden) -> f32 {
         match self {
             Ambience::Stream => 0.32,
             Ambience::Cowbells => 0.26,
+            Ambience::Foehn => match garden.gust() {
+                Gust::Calm => 0.07,
+                Gust::Soon => 0.3,
+                Gust::Blowing => 0.5,
+            },
         }
     }
 }
@@ -49,6 +61,7 @@ pub fn start(mut commands: Commands, assets: Res<AssetServer>) {
     for (ambience, path) in [
         (Ambience::Stream, "audio/stream.wav"),
         (Ambience::Cowbells, "audio/cowbells.wav"),
+        (Ambience::Foehn, "audio/foehn.wav"),
     ] {
         commands.spawn((ambience, AudioPlayer::new(assets.load(path)), silent));
     }
@@ -106,10 +119,13 @@ pub fn follow_settings(
     for (ambience, mut sink) in &mut surroundings {
         let here = match ambience {
             Ambience::Stream => level.walls.iter().any(|w| w.water),
-            Ambience::Cowbells => !level.cows.is_empty(),
+            Ambience::Cowbells => {
+                level.cows.iter().len() > garden.cows.iter().filter(|c| c.stabled).count()
+            }
+            Ambience::Foehn => level.wind.is_some(),
         };
         let target = if playing && here && garden.sound {
-            progress.volume * ambience.volume()
+            progress.volume * ambience.volume(&garden)
         } else {
             0.
         };

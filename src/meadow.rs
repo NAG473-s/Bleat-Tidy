@@ -1,11 +1,12 @@
 use crate::{
     Sounds,
-    garden::{CellKind, Garden, JUMP_HEIGHT, Kind, LEFTOVER_PERCENT, Spray},
+    garden::{BALE_STEP, CellKind, Garden, Gust, JUMP_HEIGHT, Kind, LEFTOVER_PERCENT, Spray},
     level::{Circle, Look, Rect, WeedKind, World},
 };
 use bevy::{
     camera::ScalingMode,
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
+    gltf::GltfAssetLabel,
     light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster},
     mesh::morph::MeshMorphWeights,
     prelude::*,
@@ -26,7 +27,21 @@ pub struct Tuft {
     /// The turn it was planted with; the wind sways it around that.
     yaw: f32,
     variety: usize,
+    /// Out of the föhn, behind a rock or a hut.
+    lee: bool,
 }
+/// A hay bale of the garden, by its index in `Garden::bales`. It rolls to where the rules put it.
+#[derive(Component)]
+pub struct BalePiece {
+    index: usize,
+    shown: Vec2,
+    /// Turn of the roll axis, and how far it has rolled.
+    yaw: f32,
+    roll: f32,
+}
+/// The Almabtrieb: the festive cows walking out through the gate.
+#[derive(Component)]
+pub struct Procession;
 /// The mown stripe under a lawn cell: light or dark, like the lanes of a lawnmower.
 #[derive(Component)]
 pub struct Stripe {
@@ -126,6 +141,10 @@ pub struct Kit {
     bramble: Handle<Mesh>,
     scrub: Handle<Mesh>,
     cow: Handle<Mesh>,
+    bale: Handle<Mesh>,
+    parade: Handle<WorldAsset>,
+    parade_graph: Handle<AnimationGraph>,
+    parade_clip: AnimationNodeIndex,
     cube: Handle<Mesh>,
     cylinder: Handle<Mesh>,
     sphere: Handle<Mesh>,
@@ -169,7 +188,10 @@ pub fn setup(
     garden: Res<Garden>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
 ) {
+    let (parade_graph, parade_clip) =
+        AnimationGraph::from_clip(assets.load(GltfAssetLabel::Animation(0).from_asset(ALMABTRIEB)));
     commands.insert_resource(ClearColor(sky(World::Village)));
     commands.insert_resource(GlobalAmbientLight {
         color: Color::srgb_u8(242, 246, 245),
@@ -316,6 +338,10 @@ pub fn setup(
         bramble: assets.load("models/bramble.glb#Mesh0/Primitive0"),
         scrub: assets.load("models/scrub.glb#Mesh0/Primitive0"),
         cow: assets.load("models/cow.glb#Mesh0/Primitive0"),
+        bale: assets.load("models/hay_bale.glb#Mesh0/Primitive0"),
+        parade: assets.load(GltfAssetLabel::Scene(0).from_asset(ALMABTRIEB)),
+        parade_graph: graphs.add(parade_graph),
+        parade_clip,
         cube: meshes.add(Cuboid::new(1., 1., 1.)),
         cylinder: meshes.add(Cylinder::new(0.5, 1.)),
         sphere: meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),
@@ -357,6 +383,8 @@ pub fn setup(
         finish: assets.load("audio/finish.wav"),
         bleat: assets.load("audio/bleat.wav"),
         moo: assets.load("audio/moo.wav"),
+        roll: assets.load("audio/hay_roll.wav"),
+        bell: assets.load("audio/bell.wav"),
     });
 }
 
@@ -446,6 +474,26 @@ pub fn build_level(
             ));
         }
     }
+    for (i, &pos) in garden.bales.iter().enumerate() {
+        // Lying across the way it can roll: along x when there's room there, else along z.
+        let along_x = [Vec2::X, Vec2::NEG_X]
+            .iter()
+            .any(|d| garden.bale_fits(i, pos + *d * BALE_STEP));
+        let yaw = if along_x {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.
+        };
+        commands.spawn((
+            BalePiece {
+                index: i,
+                shown: pos,
+                yaw,
+                roll: 0.,
+            },
+            piece(&kit.bale, &kit.pigment, bale_pose(pos, yaw, 0.)),
+        ));
+    }
     for (i, cow) in garden.cows.iter().enumerate() {
         let at = Transform::from_xyz(cow.pos.x, 0.02, cow.pos.y)
             .with_rotation(Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y)));
@@ -501,6 +549,9 @@ pub fn build_level(
                 index: i,
                 yaw: angle,
                 variety,
+                lee: level
+                    .wind
+                    .is_some_and(|w| garden.sheltered(cell.pos, w.dir)),
             },
             NotShadowCaster,
             piece(mesh, paint, at),
@@ -778,6 +829,22 @@ pub fn animate(
         (pos, (1. - animal.height()).max(0.))
     });
     let flora = kit.flora(garden.level().world);
+    // Before and during a föhn gust the grass lies down downwind, except in the lee.
+    let lean = garden.level().wind.map(|wind| {
+        let t = garden.time.rem_euclid(wind.period);
+        let rise = smooth((t - (wind.period - wind.gust - 1.)) / 0.5);
+        let fall = smooth((t - (wind.period - 0.4)) / 0.4);
+        let axis = Vec3::new(wind.dir.y, 0., -wind.dir.x);
+        (
+            axis,
+            rise * (1. - fall)
+                * if garden.gust() == Gust::Blowing {
+                    0.6
+                } else {
+                    0.45
+                },
+        )
+    });
     let shown = |show: bool| {
         if show {
             Visibility::Inherited
@@ -829,11 +896,17 @@ pub fn animate(
                         push += offset * (1.9 * overlap * overlap * contact);
                     }
                 }
+                let flat = match lean {
+                    Some((axis, amount)) if !tuft.lee && amount > 0. => {
+                        Quat::from_axis_angle(axis, amount * (1. + 0.15 * (wave * 3.).sin()))
+                    }
+                    _ => Quat::IDENTITY,
+                };
                 t.rotation = if push.length_squared() > 0.0001 {
                     let up = Vec3::new(push.x, 1., push.y).normalize();
-                    Quat::from_rotation_arc(Vec3::Y, up) * wind
+                    flat * Quat::from_rotation_arc(Vec3::Y, up) * wind
                 } else {
-                    wind
+                    flat * wind
                 };
             }
             (_, Some(weed), ..) => {
@@ -929,7 +1002,9 @@ pub fn celebrate(
     mut commands: Commands,
     garden: Res<Garden>,
     art: Res<Effects>,
+    kit: Res<Kit>,
     time: Res<Time>,
+    processions: Query<Entity, With<Procession>>,
     mut celebration: ResMut<Celebration>,
 ) {
     if celebration.level != Some(garden.level) {
@@ -940,6 +1015,15 @@ pub fn celebrate(
         (true, None) => {
             celebration.since = Some(0.);
             celebration.walks = [Vec::new(), Vec::new()];
+            // The last Alm garden ends with the festive cows walking out through the gate.
+            if let Some(gate) = garden.level().gate {
+                commands.spawn((
+                    LevelPiece,
+                    Procession,
+                    WorldAssetRoot(kit.parade.clone()),
+                    Transform::from_xyz(gate.x, 0., gate.y),
+                ));
+            }
             if let Some(picnic) = garden.level().picnic {
                 for (kind, seat) in PICNIC_SEATS {
                     let mut path = garden.route_to(kind, picnic + seat);
@@ -969,8 +1053,68 @@ pub fn celebrate(
             }
         }
         (true, Some(since)) => celebration.since = Some(since + time.delta_secs()),
-        (false, Some(_)) => celebration.since = None,
+        (false, Some(_)) => {
+            celebration.since = None;
+            // Started over: the Almabtrieb goes back home.
+            for entity in &processions {
+                commands.entity(entity).despawn();
+            }
+        }
         (false, None) => {}
+    }
+}
+
+const ALMABTRIEB: &str = "models/almabtrieb.glb";
+/// Height of a bale's roll axis above the ground.
+const BALE_AXLE: f32 = 0.55;
+
+/// A bale lying at `pos`, its roll axis turned by `yaw`, rolled by `roll` around that axis.
+fn bale_pose(pos: Vec2, yaw: f32, roll: f32) -> Transform {
+    let turn = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(roll);
+    let axle = Vec3::new(pos.x, BALE_AXLE, pos.y);
+    Transform::from_translation(axle + turn * Vec3::new(0., -BALE_AXLE, 0.)).with_rotation(turn)
+}
+
+/// Bales roll to where the rules put them, turning about their axis as they go.
+pub fn roll_bales(
+    garden: Res<Garden>,
+    time: Res<Time>,
+    mut bales: Query<(&mut BalePiece, &mut Transform)>,
+) {
+    let dt = time.delta_secs().min(0.06);
+    for (mut bale, mut t) in &mut bales {
+        let Some(&target) = garden.bales.get(bale.index) else {
+            continue;
+        };
+        let offset = target - bale.shown;
+        if offset.length() < 1e-4 {
+            continue;
+        }
+        let step = offset.clamp_length_max(2.2 * dt);
+        // The roll axis lies across the way it rolls.
+        bale.yaw = if step.x.abs() > step.y.abs() {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            0.
+        };
+        let forward = Quat::from_rotation_y(bale.yaw) * Vec3::Z;
+        bale.roll += Vec2::new(forward.x, forward.z).dot(step) / BALE_AXLE;
+        bale.shown += step;
+        *t = bale_pose(bale.shown, bale.yaw, bale.roll);
+    }
+}
+
+/// Starts the Almabtrieb's walk once its scene has spawned.
+pub fn start_procession(
+    mut commands: Commands,
+    kit: Res<Kit>,
+    mut players: Query<(Entity, &mut AnimationPlayer), Added<AnimationPlayer>>,
+) {
+    for (entity, mut player) in &mut players {
+        commands
+            .entity(entity)
+            .insert(AnimationGraphHandle(kit.parade_graph.clone()));
+        player.play(kit.parade_clip);
     }
 }
 
@@ -1011,13 +1155,25 @@ pub fn light_leftovers(
 pub fn move_cows(
     garden: Res<Garden>,
     time: Res<Time>,
-    mut cows: Query<(&mut CowPiece, &mut Transform, &mut MeshMorphWeights)>,
+    mut cows: Query<(
+        &mut CowPiece,
+        &mut Transform,
+        &mut MeshMorphWeights,
+        &mut Visibility,
+    )>,
 ) {
     let dt = time.delta_secs().min(0.06);
-    for (mut piece, mut t, mut morphs) in &mut cows {
+    for (mut piece, mut t, mut morphs, mut visible) in &mut cows {
         let Some(cow) = garden.cows.get(piece.index) else {
             continue;
         };
+        // In the stall, out of sight; at the Almabtrieb the festive cows take over.
+        let parade = garden.finished && garden.level().gate.is_some();
+        visible.set_if_neq(if cow.stabled || parade {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
         let distance = t.translation.xz().distance(cow.pos);
         piece.stride += distance.min(0.45) * 4.9;
         let pace = (cow.speed / 1.1).clamp(0., 1.);
@@ -1187,15 +1343,21 @@ pub fn picnic_camera(
     let (transform, projection) = &mut *camera;
     let normal = camera_view(rig.focus);
     let since = celebration.since.unwrap_or(0.);
-    let blend = if *screen.get() == crate::menu::Screen::Playing
-        && garden.finished
-        && garden.level().picnic.is_some()
-    {
-        smooth((since - 0.45) / 2.55)
+    // The picnic, or the gate the Almabtrieb walks through.
+    let level = garden.level();
+    let spot = (level.picnic).or(level.gate.map(|g| g + Vec2::new(1.65, -3.)));
+    let blend =
+        if *screen.get() == crate::menu::Screen::Playing && garden.finished && spot.is_some() {
+            smooth((since - 0.45) / 2.55)
+        } else {
+            0.
+        };
+    let p = spot.unwrap_or_default();
+    let close_scale = if level.picnic.is_some() {
+        PICNIC_SCALE
     } else {
-        0.
+        0.5
     };
-    let p = garden.level().picnic.unwrap_or_default();
     let target = Vec3::new(p.x - 1.65, 0.42, p.y - 0.2);
     let close =
         Transform::from_translation(target + Vec3::new(1.3, 5.3, 7.8)).looking_at(target, Vec3::Y);
@@ -1203,7 +1365,7 @@ pub fn picnic_camera(
         .with_rotation(normal.rotation.slerp(close.rotation, blend));
     transform.set_if_neq(view);
     let zoom = rig.zoom.max(0.1);
-    let scale = zoom + (PICNIC_SCALE - zoom) * blend;
+    let scale = zoom + (close_scale - zoom) * blend;
     if matches!(&**projection, Projection::Orthographic(o) if o.scale != scale)
         && let Projection::Orthographic(o) = projection.as_mut()
     {

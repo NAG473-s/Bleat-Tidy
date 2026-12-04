@@ -22,6 +22,7 @@ Der erste Build kompiliert Bevy. Das Spiel öffnet kein Konsolenfenster, Meldung
 | Tier wechseln | Tab, 1 für das Schaf, 2 für die Ziege, oder Porträt anklicken | Jede Person spielt ein Tier |
 | Bahn halten oder stoppen | Leertaste als Schaf | Leertaste |
 | Über die niedrige Mauer oder schmale Bachstellen springen | Leertaste als Ziege | Rechte Strg-Taste |
+| Heuballen schieben, Kuhglocke läuten (Alm) | Leertaste als Ziege, davor stehend | Rechte Strg-Taste |
 | Ganze Weide zeigen (Alm) | Q gedrückt halten | Q gedrückt halten |
 | Spielmodus wechseln | F2 oder Schaltfläche oben rechts | F2 oder Schaltfläche oben rechts |
 | Pause, Ton umschalten | Esc oder P, M für Ton | Dieselben Tasten |
@@ -33,7 +34,7 @@ Beide Tiere fressen automatisch in Reichweite. Richtest du das Schaf aus und akt
 | Aktion | Gamepad |
 | --- | --- |
 | Laufen | Linker Stick oder Steuerkreuz, halb gedrückt läuft das Tier langsamer |
-| Bahn halten oder springen | A |
+| Bahn halten, springen, Ballen schieben oder läuten | A |
 | Tier wechseln | X |
 | Ganze Weide zeigen (Alm) | LB gedrückt halten |
 | Garten abschließen, wenn der Auftrag erfüllt ist | Y |
@@ -65,6 +66,9 @@ Ist der Garten fertig, treffen sich Schaf und Ziege mit Hase, Igel und Ente am P
 | 5 Der Vorgarten | Rasensprenger, vor denen das Schaf flieht, solange sie laufen |
 | 6 Die Almwiese | Ein Bach, über den das Schaf nur auf dem Steg kommt. Latschen versperren ihn, die Ziege springt an den schmalen Stellen mit den hellen Trittsteinen hinüber |
 | 7 Der Kuhweg | Kühe ziehen ihre Runden, schieben das Schaf zur Seite und zertrampeln Enzian. Kommt die Ziege nah, trotten sie davon |
+| 8 Die Heuwiese | Heuballen versperren die Durchgänge zwischen den Koppeln. Nur die Ziege schiebt sie, eine Zelle pro Stoß, und keiner darf klemmen |
+| 9 Der Föhnhang | Föhnböen treiben die Tiere davon und reißen gehaltene Bahnen ab. Kurz vorher legt sich das Gras flach, hinter Felsen und der Hütte ist Windschatten |
+| 10 Die Gipfelalm | Alles zusammen: Bach und Steg, Kühe, Heuballen und Föhn. Die Glocke an der Hütte ruft die Kühe in den Stall, wenn der Weg frei ist. Zum Abschluss zieht der Almabtrieb durchs Tor |
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
@@ -88,7 +92,7 @@ Beide brauchen einen laufenden Steam-Client. Ohne Steam fehlt der Button, der Re
 
 Die Obstwiese, beide Tiere, Gras und Brombeeren liegen als eigene Collections in der ersten Blender-Datei. Die zweite enthält die vier weiteren Gärten, die Wiesenpflanzen vom Klee bis zu den Stoppeln, den Distelbusch, den Sprenger mit seinen Wasserbögen und den Hintergrund. In der dritten Datei liegen Picknickdecke und Gäste. Über das Szenenmenü oben rechts lässt sich jedes neue Modell einzeln öffnen. [Obstwiese.blend](art/Obstwiese.blend) · [Gaerten.blend](art/Gaerten.blend) · [Picknick.blend](art/Picknick.blend)
 
-Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Almwiese und Kuhweg sind als Garten 6 und 7 spielbar. Die Weiden 8 bis 10 warten noch auf ihre Spielregeln für Heuballen, Föhn und Glocke. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
+Die fünf Almweiden, die Bergkulisse, die Festkühe und die Almgräser liegen in einer vierten Blender-Datei. Im Szenenmenü lässt sich jede Weide einzeln öffnen. In der Szene **Almabtrieb** spielt die Leertaste den Festzug ab. Alle fünf Almweiden sind als Garten 6 bis 10 spielbar. Den Almabtrieb spielt das Spiel nach der Gipfelalm als Animation ab. [Blick auf die Gipfelalm](art/alm.webp) · [Alm.blend](art/Alm.blend) · [Almabtrieb ansehen](art/almabtrieb.webp) · [Almkarte](assets/ui/map_alm.png) · [Weltplanung](planung-alm.md)
 
 Schaf, Ziege und Weidekuh haben in Blender eigene Formschlüssel für die beiden Schritte und zum Senken des Kopfs. Die Ziege zieht beim Sprung zusätzlich die Beine an. Die Blender-Skripte erzeugen die Quelldateien und die zugehörigen GLB-Exporte. Das Porträt-Skript rendert Schaf und Ziege aus der geöffneten Obstwiese. [Spielmodelle](assets/models)
 

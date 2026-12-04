@@ -182,10 +182,10 @@ Die große Weide vor dem Almabtrieb, das Finale der Welt. Ein Bach mit Steg, dre
 3. **Welt-Rahmen:** zwei Welten in `level.rs`, Reiter auf der Karte, Kulisse und Himmel je Welt. *Erledigt, mit den gelieferten Modellen statt Platzhaltern.*
 4. **Garten 6, Bach und Steg:** neue Marker und Unkrautart, Tests. Die Ziege und der Bot springen an den schmalen Bachstellen. *Erledigt. Der erste echte Lauf (1:48 bei 98 %) hat die Bot-Formel für große Weiden nachgeeicht, Zielzeit jetzt 1:45.*
 5. **Garten 7, Kühe:** die größte neue Spiellogik, mit Tests für Wege, Schieben, Erschrecken und Trampeln. Protokollversion 3. *Erledigt. Die Kühe grasen zu Beginn und an jedem Wegpunkt 3 Sekunden, damit die Ziege rechtzeitig zu den Beeten kommt. Zielzeit vom Bot 2:00.*
-6. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten.
-7. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen.
-8. **Garten 10, Glocke und Finale:** dazu der Almabtrieb als Abschluss.
-9. **Zielzeiten mit dem Bot messen, anspielen, nachstellen.** Dann die Platzhalter durch die gelieferten Modelle ersetzen.
+6. **Garten 8, Heuballen:** Schieberegel und ein Lösungstest je Ballen-Garten. *Erledigt. Der Zeit-Bot löst die Ballen selbst: Er schiebt jeden zwei Zellen aus seinem Durchgang, von der Seite, die er erreicht.*
+7. **Garten 9, Föhn:** Böen, Windschatten, stärkeres Gras-Wiegen. *Erledigt. Das Gras legt sich vor und während einer Böe flach, im Windschatten nicht. Föhnrauschen schwillt mit jeder Böe an.*
+8. **Garten 10, Glocke und Finale:** dazu der Almabtrieb als Abschluss. *Erledigt. Die Glocke schickt jede Kuh, deren Weg frei ist, in den Stall. Nach dem Auftrag zieht der Almabtrieb aus `almabtrieb.glb` durchs Tor.*
+9. **Zielzeiten mit dem Bot messen, anspielen, nachstellen.** Dann die Platzhalter durch die gelieferten Modelle ersetzen. *Bot-Zielzeiten gesetzt (Heuwiese 3:00, Föhnhang 2:20, Gipfelalm 3:40), die Modelle sind eingebaut. Echte Läufe für die Gärten 7 bis 10 stehen noch aus.*
 
 Jeder Schritt kommt mit Tests und läuft weiter durch `every_garden_is_playable`. Für Kühe und Ballen prüft der Test die Weide einmal ohne sie und einmal mit der Lösungsfolge.
 

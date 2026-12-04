@@ -94,6 +94,16 @@ pub struct CowPath {
     pub round: Vec<Vec2>,
 }
 
+/// Föhn: every `period` seconds a gust blows along `dir` for the last `gust` seconds of the
+/// period and drives the animals `strength` metres per second (the goat less).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wind {
+    pub dir: Vec2,
+    pub period: f32,
+    pub gust: f32,
+    pub strength: f32,
+}
+
 /// Wets its circle for `on` seconds of every `period`. The sheep keeps out while it runs.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Sprinkler {
@@ -170,7 +180,7 @@ struct Info {
     goat_tip: &'static str,
 }
 
-const GARDENS: [Info; 7] = [
+const GARDENS: [Info; 10] = [
     Info {
         name: "Die Obstwiese",
         world: World::Village,
@@ -248,6 +258,39 @@ const GARDENS: [Info; 7] = [
         sheep_tip: "Kühe schieben dich weg. Mäh, wo sie gerade nicht sind.",
         goat_tip: "Scheuch die Kühe von den Enzianbeeten weg.",
     },
+    Info {
+        name: "Die Heuwiese",
+        world: World::Alm,
+        about: "Heuballen, die nur die Ziege schiebt",
+        look: Look::Model("models/heuwiese.glb#Mesh0/Primitive0"),
+        markers: "models/heuwiese.glb",
+        goal: 80,
+        par: 180.,
+        sheep_tip: "Hohes Gras braucht zwei Bahnen.",
+        goat_tip: "Schieb die Heuballen aus den Durchgängen. Pass auf, dass keiner klemmt.",
+    },
+    Info {
+        name: "Der Föhnhang",
+        world: World::Alm,
+        about: "Föhnböen, die die Tiere davontreiben",
+        look: Look::Model("models/foehnhang.glb#Mesh0/Primitive0"),
+        markers: "models/foehnhang.glb",
+        goal: 80,
+        par: 140.,
+        sheep_tip: "Der Föhn treibt dich weg. Mäh in den Pausen oder im Windschatten.",
+        goat_tip: "Friss die Disteln am Hang. Hinter Felsen weht kein Wind.",
+    },
+    Info {
+        name: "Die Gipfelalm",
+        world: World::Alm,
+        about: "Die Glocke ruft die Kühe in den Stall",
+        look: Look::Model("models/gipfelalm.glb#Mesh0/Primitive0"),
+        markers: "models/gipfelalm.glb",
+        goal: 80,
+        par: 220.,
+        sheep_tip: "Mäh, wo die Kühe nicht sind, bis die Glocke läutet.",
+        goat_tip: "Mach den Weg zum Stall frei und läute die Glocke.",
+    },
 ];
 
 pub struct Level {
@@ -282,6 +325,14 @@ pub struct Level {
     pub picnic: Option<Vec2>,
     pub sprinklers: Vec<Sprinkler>,
     pub cows: Vec<CowPath>,
+    /// Round hay bales where they lie at the start; the goat pushes them.
+    pub bales: Vec<Circle>,
+    pub wind: Option<Wind>,
+    /// The bell post: rung by the goat, it calls the cows home to the `stall`.
+    pub bell: Option<Vec2>,
+    pub stall: Option<Vec2>,
+    /// The gate the Almabtrieb leaves through, the finale instead of a picnic.
+    pub gate: Option<Vec2>,
 }
 
 impl Level {
@@ -308,6 +359,11 @@ impl Level {
             picnic: layout.picnic,
             sprinklers: layout.sprinklers,
             cows: layout.cows,
+            bales: layout.bales,
+            wind: layout.wind,
+            bell: layout.bell,
+            stall: layout.stall,
+            gate: layout.gate,
         }
     }
 }

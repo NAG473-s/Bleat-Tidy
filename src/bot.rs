@@ -2,12 +2,15 @@
 //! how long the job takes. `cargo run --release -- --bot` prints a table with a par time
 //! suggestion for every garden.
 //!
-//! The goat walks to the nearest weed and eats it, jumping walls and narrow streams on the way.
-//! The sheep heads for the nearest unmown cell and mows everything on its way. It plays twice: solo (first the goat clears everything, then
+//! The goat walks to the nearest weed and eats it, jumping walls and narrow streams on the way,
+//! then rolls the hay bales out of their passages and rings the bell for the cows. The sheep
+//! heads for the nearest unmown cell and mows everything on its way. It plays twice: solo (first the goat clears everything, then
 //! the sheep mows, like one player switching once) and in co-op (both at the same time).
 
 use crate::{
-    garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
+    garden::{
+        BALE_MARGIN, BALE_STEP, BELL_REACH, CLEAN_PERCENT, CellKind, Garden, GoatAction, Kind,
+    },
     level::{HALF, levels},
 };
 use bevy::math::Vec2;
@@ -77,11 +80,84 @@ impl Walker {
     }
 }
 
-/// The goat's direction this step, and whether it jumps now.
-fn goat_input(g: &Garden, walker: &mut Walker) -> (Vec2, bool) {
+/// The goat's jobs, in turn: eat the weeds, roll the bales out of their passages, ring the bell.
+#[derive(Default)]
+struct Goat {
+    walker: Walker,
+    /// The bale it works on and which way it rolls it.
+    plan: Option<(usize, Vec2)>,
+    /// Bales it can't get at or can't move; it leaves them.
+    given_up: Vec<usize>,
+    /// When it last rang the bell, and how often.
+    rang: Option<f32>,
+    rings: u32,
+}
+
+impl Goat {
+    fn bale_done(&self, g: &Garden, i: usize) -> bool {
+        self.given_up.contains(&i) || g.bales[i].distance(g.level().bales[i].pos) > BALE_STEP * 1.5
+    }
+
+    fn bell_done(&self, g: &Garden) -> bool {
+        let level = g.level();
+        level.bell.is_none()
+            || level.stall.is_none()
+            || self.rings >= 4
+            || g.cows.iter().all(|c| c.stabled || c.homing)
+    }
+
+    /// Still work to do before the sheep has the pasture to itself.
+    fn busy(&self, g: &Garden) -> bool {
+        !g.weeds_cleared()
+            || (0..g.bales.len()).any(|i| !self.bale_done(g, i))
+            || !self.bell_done(g)
+    }
+}
+
+/// Walks the goat towards `target` along a route it may jump on.
+fn goat_walk(g: &Garden, walker: &mut Walker, target: Vec2) -> (Vec2, bool) {
+    let pos = g.animals[Kind::Goat.index()].pos;
+    walker.go(g, Kind::Goat, target);
+    let mut step = walker.step(pos);
+    if step == Vec2::ZERO {
+        // The route ended short of the target: walk straight on.
+        step = (target - pos).normalize_or_zero();
+    }
+    (step, g.jump_ahead(pos, step))
+}
+
+/// Where to stand to roll bale `i` along `dir`.
+fn stand(g: &Garden, i: usize, dir: Vec2) -> Vec2 {
+    g.bales[i] - dir * (g.level().bales[i].r + BALE_MARGIN + 0.3)
+}
+
+/// A way to roll bale `i` two cells clear, from a side the goat can get to: the nearest one.
+fn push_way(g: &Garden, i: usize) -> Option<Vec2> {
+    let goat = g.animals[Kind::Goat.index()].pos;
+    let b = g.bales[i];
+    [Vec2::X, Vec2::NEG_X, Vec2::Y, Vec2::NEG_Y]
+        .into_iter()
+        .filter(|&dir| {
+            g.bale_fits(i, b + dir * BALE_STEP) && g.bale_fits(i, b + dir * 2. * BALE_STEP)
+        })
+        .filter(|&dir| {
+            let at = stand(g, i, dir);
+            g.leaping_route(at)
+                .first()
+                .is_some_and(|end| end.distance(at) < 0.3)
+        })
+        .min_by(|&a, &b| {
+            stand(g, i, a)
+                .distance(goat)
+                .total_cmp(&stand(g, i, b).distance(goat))
+        })
+}
+
+/// The goat's direction this step, and whether it presses its button (jump, push or ring).
+fn goat_input(g: &Garden, goat: &mut Goat) -> (Vec2, bool) {
     let pos = g.animals[Kind::Goat.index()].pos;
     let level = g.level();
-    let next = level
+    let weed = level
         .weeds
         .iter()
         .zip(&g.weeds)
@@ -92,22 +168,74 @@ fn goat_input(g: &Garden, walker: &mut Walker) -> (Vec2, bool) {
                 .distance(pos)
                 .total_cmp(&b.spot.pos.distance(pos))
         });
-    let Some((weed, _)) = next else {
-        walker.reset();
-        return (Vec2::ZERO, false);
-    };
-    // Close enough: the goat eats by itself, it only has to stand still.
-    if weed.spot.pos.distance(pos) < weed.reach * 0.8 {
-        walker.reset();
-        return (Vec2::ZERO, false);
+    if let Some((weed, _)) = weed {
+        // Close enough: the goat eats by itself, it only has to stand still.
+        if weed.spot.pos.distance(pos) < weed.reach * 0.8 {
+            goat.walker.reset();
+            return (Vec2::ZERO, false);
+        }
+        return goat_walk(g, &mut goat.walker, weed.spot.pos);
     }
-    walker.go(g, Kind::Goat, weed.spot.pos);
-    let mut step = walker.step(pos);
-    if step == Vec2::ZERO {
-        // The route ended short of the weed: walk straight on.
-        step = (weed.spot.pos - pos).normalize_or_zero();
+    if let Some(step) = roll(g, goat) {
+        return step;
     }
-    (step, g.jump_ahead(pos, step))
+    if !goat.bell_done(g)
+        && let Some(bell) = level.bell
+    {
+        if goat.rang.is_some_and(|t| g.time - t < 4.) {
+            // Give the cows a moment to set off.
+            return (Vec2::ZERO, false);
+        }
+        if pos.distance(bell) < BELL_REACH * 0.7 && g.goat_action() == GoatAction::Ring {
+            goat.rang = Some(g.time);
+            goat.rings += 1;
+            return (Vec2::ZERO, true);
+        }
+        return goat_walk(g, &mut goat.walker, bell);
+    }
+    goat.walker.reset();
+    (Vec2::ZERO, false)
+}
+
+/// Rolls the next bale out of its passage, if one is left.
+fn roll(g: &Garden, goat: &mut Goat) -> Option<(Vec2, bool)> {
+    let pos = g.animals[Kind::Goat.index()].pos;
+    if goat.plan.is_some_and(|(i, _)| goat.bale_done(g, i)) {
+        goat.plan = None;
+    }
+    if goat.plan.is_none() {
+        let mut todo: Vec<usize> = (0..g.bales.len())
+            .filter(|&i| !goat.bale_done(g, i))
+            .collect();
+        todo.sort_by(|&a, &b| {
+            g.bales[a]
+                .distance(pos)
+                .total_cmp(&g.bales[b].distance(pos))
+        });
+        goat.plan = todo
+            .iter()
+            .find_map(|&i| push_way(g, i).map(|dir| (i, dir)));
+        if goat.plan.is_none() {
+            // Nothing the goat can get at now: leave the rest.
+            goat.given_up.extend(todo);
+            return None;
+        }
+    }
+    let (i, dir) = goat.plan?;
+    let to_bale = g.bales[i] - pos;
+    let reach = g.level().bales[i].r + BALE_MARGIN + 0.5;
+    if to_bale.length() < reach && to_bale.normalize_or_zero().dot(dir) > 0.9 {
+        // Behind the bale: lean into it and push once it looks at it.
+        let push = g.goat_action() == GoatAction::Push(i)
+            && g.animals[Kind::Goat.index()].facing.dot(dir) > 0.9;
+        return Some((dir, push));
+    }
+    let step = goat_walk(g, &mut goat.walker, stand(g, i, dir));
+    if goat.walker.stuck > 2. {
+        goat.given_up.push(i);
+        goat.plan = None;
+    }
+    Some(step)
 }
 
 struct Sheep {
@@ -162,7 +290,7 @@ fn sheep_input(g: &Garden, s: &mut Sheep) -> Vec2 {
 pub fn play(level: usize, style: Style) -> Report {
     let mut g = Garden::new(level);
     let mut report = Report::default();
-    let mut goat = Walker::default();
+    let mut goat = Goat::default();
     let mut sheep = Sheep {
         walker: Walker::default(),
         cell: None,
@@ -170,9 +298,9 @@ pub fn play(level: usize, style: Style) -> Report {
         waited: 0.,
     };
     while g.time < LIMIT && !g.finished {
-        let goat_busy = !g.weeds_cleared();
-        let (goat_step, jump) = goat_input(&g, &mut goat);
-        if jump {
+        let goat_busy = goat.busy(&g);
+        let (goat_step, press) = goat_input(&g, &mut goat);
+        if press {
             g.command(Kind::Goat);
         }
         let sheep_step = if style == Style::Coop || !goat_busy {

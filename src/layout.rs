@@ -26,11 +26,16 @@
 //! | `Picknick`  | centre of the finish picnic  |                                |                                |
 //! | `Sprenger`  | sprinkler                    | radius of the wet circle       | `takt`, `an`, `versatz` (s)    |
 //! | `Kuh`       | a cow, facing like the starts | its `Kuhweg` children in name order are its round |   |
+//! | `Heuballen` | hay bale the goat pushes     | radius                         |                                |
+//! | `Wind`      | föhn, blowing where it faces |                                | `takt`, `dauer` (s), `staerke` (m/s) |
+//! | `Glocke`    | bell post: calls the cows home |                              |                                |
+//! | `Stall`     | where the cows go home to    |                                |                                |
+//! | `Tor`       | gate of the Almabtrieb       |                                |                                |
 //!
-//! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points and the
-//! cows; everything else is axis-aligned.
+//! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points, the
+//! cows and the wind; everything else is axis-aligned.
 
-use crate::level::{Circle, CowPath, HALF, Rect, Sprinkler, Wall, Weed, WeedKind};
+use crate::level::{Circle, CowPath, HALF, Rect, Sprinkler, Wall, Weed, WeedKind, Wind};
 use bevy::math::{Mat4, Quat, Vec2, Vec3};
 use serde_json::Value;
 #[cfg(test)]
@@ -53,6 +58,11 @@ pub struct Layout {
     pub picnic: Option<Vec2>,
     pub sprinklers: Vec<Sprinkler>,
     pub cows: Vec<CowPath>,
+    pub bales: Vec<Circle>,
+    pub wind: Option<Wind>,
+    pub bell: Option<Vec2>,
+    pub stall: Option<Vec2>,
+    pub gate: Option<Vec2>,
 }
 
 impl Default for Layout {
@@ -71,6 +81,11 @@ impl Default for Layout {
             picnic: None,
             sprinklers: Vec::new(),
             cows: Vec::new(),
+            bales: Vec::new(),
+            wind: None,
+            bell: None,
+            stall: None,
+            gate: None,
         }
     }
 }
@@ -241,6 +256,18 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
                 reach: property(extras, "reichweite", r + THISTLE_MARGIN),
                 chew: property(extras, "kauzeit", THISTLE_CHEW),
             }),
+            "heuballen" => layout.bales.push(circle),
+            "wind" => {
+                layout.wind = Some(Wind {
+                    dir: facing,
+                    period: property(extras, "takt", 8.).max(1.),
+                    gust: property(extras, "dauer", 2.).max(0.),
+                    strength: property(extras, "staerke", 2.5).max(0.),
+                })
+            }
+            "glocke" => layout.bell = Some(pos),
+            "stall" => layout.stall = Some(pos),
+            "tor" => layout.gate = Some(pos),
             "sprenger" => layout.sprinklers.push(Sprinkler {
                 spot: circle,
                 period: property(extras, "takt", 6.).max(0.5),
@@ -280,6 +307,7 @@ impl Layout {
         self.weeds.reverse();
         self.sprinklers.reverse();
         self.cows.reverse();
+        self.bales.reverse();
     }
 }
 
@@ -362,6 +390,22 @@ pub fn to_gltf(layout: &Layout) -> String {
     for s in &layout.sprinklers {
         let extras = json!({ "takt": n(s.period), "an": n(s.on), "versatz": n(s.phase) });
         add("Sprenger", s.spot.pos, Vec2::splat(s.spot.r), extras, None);
+    }
+    for b in &layout.bales {
+        add("Heuballen", b.pos, Vec2::splat(b.r), json!({}), None);
+    }
+    if let Some(w) = layout.wind {
+        let extras = json!({ "takt": n(w.period), "dauer": n(w.gust), "staerke": n(w.strength) });
+        add("Wind", Vec2::ZERO, Vec2::ONE, extras, Some(w.dir));
+    }
+    for (kind, spot) in [
+        ("Glocke", layout.bell),
+        ("Stall", layout.stall),
+        ("Tor", layout.gate),
+    ] {
+        if let Some(pos) = spot {
+            add(kind, pos, Vec2::ONE, json!({}), None);
+        }
     }
     let mut children = Vec::new();
     for cow in &layout.cows {
@@ -451,6 +495,19 @@ mod tests {
                 },
             ],
             picnic: Some(Vec2::new(1.5, 3.)),
+            bales: vec![Circle {
+                pos: Vec2::new(2., -2.),
+                r: 0.55,
+            }],
+            wind: Some(Wind {
+                dir: Vec2::new(0.6, 0.8),
+                period: 8.,
+                gust: 2.,
+                strength: 2.5,
+            }),
+            bell: Some(Vec2::new(6., 3.)),
+            stall: Some(Vec2::new(7., -4.)),
+            gate: Some(Vec2::new(0., 5.47)),
             cows: vec![
                 CowPath {
                     start: Vec2::new(-4., -3.),
@@ -485,6 +542,10 @@ mod tests {
         }
         let mut a = a.clone();
         a.spawns = b.spawns;
+        if let (Some(wa), Some(wb)) = (&mut a.wind, b.wind) {
+            assert!(wa.dir.distance(wb.dir) < 1e-3, "{} vs {}", wa.dir, wb.dir);
+            wa.dir = wb.dir;
+        }
         assert_eq!(a.cows.len(), b.cows.len());
         for (ca, cb) in a.cows.iter_mut().zip(&b.cows) {
             assert!(
@@ -567,6 +628,20 @@ mod tests {
         assert!(layout.cows[1].round[4].distance(Vec2::new(8.05, 5.55)) < 1e-3);
         // The cow at the trough looks along +x.
         assert!(layout.cows[2].facing.distance(Vec2::X) < 1e-3);
+    }
+
+    #[test]
+    fn reads_bales_wind_bell_and_gate() {
+        let read = |name: &str| {
+            parse(&std::fs::read(format!("assets/models/{name}.glb")).unwrap()).unwrap()
+        };
+        assert_eq!(read("heuwiese").bales.len(), 3);
+        let wind = read("foehnhang").wind.expect("the Föhnhang has wind");
+        assert_eq!((wind.period, wind.gust, wind.strength), (8., 2., 2.5));
+        assert!((wind.dir.length() - 1.).abs() < 1e-3);
+        let summit = read("gipfelalm");
+        assert_eq!((summit.bales.len(), summit.cows.len()), (2, 3));
+        assert!(summit.bell.is_some() && summit.stall.is_some() && summit.gate.is_some());
     }
 
     #[test]

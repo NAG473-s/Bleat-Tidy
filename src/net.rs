@@ -10,7 +10,7 @@ use crate::{
 use bevy::math::Vec2;
 
 /// Bump whenever the byte format changes, so builds that don't match refuse each other.
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
@@ -49,6 +49,7 @@ pub struct CowPose {
     pub facing: Vec2,
     pub speed: f32,
     pub scared: f32,
+    pub stabled: bool,
 }
 
 /// Everything the guest needs to draw the host's garden. Player preferences (sound, which
@@ -64,6 +65,10 @@ pub struct Snapshot {
     pub bites: Vec<u8>,
     pub weeds: Vec<f32>,
     pub cows: Vec<CowPose>,
+    pub bales: Vec<Vec2>,
+    /// Counters of bale pushes and bell rings; the guest hears what they add.
+    pub pushes: u32,
+    pub rings: u32,
     pub lane: Option<Vec2>,
     pub paused: bool,
     pub finished: bool,
@@ -86,8 +91,12 @@ impl Snapshot {
                     facing: c.facing,
                     speed: c.speed,
                     scared: c.scared,
+                    stabled: c.stabled,
                 })
                 .collect(),
+            bales: garden.bales.clone(),
+            pushes: garden.pushes,
+            rings: garden.rings,
             lane: garden.lane,
             paused: garden.paused,
             finished: garden.finished,
@@ -108,6 +117,7 @@ impl Snapshot {
         if self.bites.len() != garden.cells.len()
             || self.weeds.len() != garden.weeds.len()
             || self.cows.len() != garden.cows.len()
+            || self.bales.len() != garden.bales.len()
         {
             return harvest;
         }
@@ -115,9 +125,11 @@ impl Snapshot {
             if cow.scared <= 0. && pose.scared > 0. {
                 harvest.moo = Some(pose.pos);
             }
-            (cow.pos, cow.facing, cow.speed, cow.scared) =
-                (pose.pos, pose.facing, pose.speed, pose.scared);
+            (cow.pos, cow.facing, cow.speed, cow.scared, cow.stabled) =
+                (pose.pos, pose.facing, pose.speed, pose.scared, pose.stabled);
         }
+        garden.bales.clone_from(&self.bales);
+        (garden.pushes, garden.rings) = (self.pushes, self.rings);
         garden.animals = self.animals.clone();
         for (cell, &bites) in garden.cells.iter_mut().zip(&self.bites) {
             if bites < cell.bites {
@@ -220,7 +232,14 @@ impl ToGuest {
                     put_vec2(&mut w, c.facing);
                     w.extend(c.speed.to_le_bytes());
                     w.extend(c.scared.to_le_bytes());
+                    w.push(c.stabled as u8);
                 }
+                w.push(s.bales.len() as u8);
+                for b in &s.bales {
+                    put_vec2(&mut w, *b);
+                }
+                w.extend(s.pushes.to_le_bytes());
+                w.extend(s.rings.to_le_bytes());
                 w.push(s.lane.is_some() as u8 | (s.paused as u8) << 1 | (s.finished as u8) << 2);
                 if let Some(lane) = s.lane {
                     put_vec2(&mut w, lane);
@@ -262,9 +281,12 @@ impl ToGuest {
                             facing: r.vec2()?,
                             speed: r.f32()?,
                             scared: r.f32()?,
+                            stabled: r.u8()? != 0,
                         })
                     })
                     .collect::<Option<_>>()?;
+                let bales = (0..r.u8()?).map(|_| r.vec2()).collect::<Option<_>>()?;
+                let (pushes, rings) = (r.u32()?, r.u32()?);
                 let flags = r.u8()?;
                 let lane = if flags & 1 == 1 {
                     Some(r.vec2()?)
@@ -279,6 +301,9 @@ impl ToGuest {
                     bites,
                     weeds,
                     cows,
+                    bales,
+                    pushes,
+                    rings,
                     lane,
                     paused: flags & 2 != 0,
                     finished: flags & 4 != 0,
@@ -400,11 +425,9 @@ mod tests {
     #[test]
     fn the_guest_follows_the_host_into_its_garden_and_hears_what_happened() {
         let host = busy_garden();
-        let mut guest = Garden {
-            sound: false,
-            active: crate::garden::Kind::Goat,
-            ..Garden::default()
-        };
+        let mut guest = Garden::default();
+        guest.sound = false;
+        guest.active = crate::garden::Kind::Goat;
         Snapshot::capture(&Garden::new(3), 1).apply(&mut guest);
         assert_eq!(guest.level, 3);
         guest.weeds = vec![0.2, 0.4];
@@ -449,12 +472,33 @@ mod tests {
         let seen = |g: &Garden| -> Vec<_> {
             g.cows
                 .iter()
-                .map(|c| (c.pos, c.facing, c.speed, c.scared))
+                .map(|c| (c.pos, c.facing, c.speed, c.scared, c.stabled))
                 .collect()
         };
         assert_eq!(seen(&guest), seen(&host));
         assert_eq!(harvest.moo, Some(host.cows[2].pos));
         assert_eq!(snapshot.apply(&mut guest).moo, None);
+    }
+
+    #[test]
+    fn rolled_bales_and_the_bell_reach_the_guest() {
+        let summit = crate::level::levels()
+            .iter()
+            .position(|l| l.bell.is_some())
+            .expect("the Gipfelalm has a bell");
+        let mut host = Garden::new(summit);
+        let mut guest = Garden::new(summit);
+        host.bales[0] += Vec2::new(0., -0.87);
+        (host.pushes, host.rings) = (1, 2);
+        host.cows[1].stabled = true;
+        let sent = ToGuest::Snapshot(Snapshot::capture(&host, 1)).encode();
+        let Some(ToGuest::Snapshot(snapshot)) = ToGuest::decode(&sent) else {
+            panic!("snapshot lost on the way");
+        };
+        snapshot.apply(&mut guest);
+        assert_eq!(guest.bales, host.bales);
+        assert_eq!((guest.pushes, guest.rings), (1, 2));
+        assert!(guest.cows[1].stabled && !guest.cows[0].stabled);
     }
 
     #[test]

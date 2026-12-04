@@ -6,7 +6,13 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Alle 28 Zeichenaufträge sind geliefert. Spielbar sind die fünf Dorfgärten, die Almwiese und der Kuhweg. Die weiteren Almweiden und ihre Freischaltung beschreibt die Weltplanung. [Weltplanung](planung-alm.md)
+Die Aufträge 1 bis 28 sind geliefert. Spielbar sind alle zehn Gärten, nach der Gipfelalm folgt der Almabtrieb. Offen ist noch Auftrag 29. [Weltplanung](planung-alm.md)
+
+### 29. Hütten-Marker so groß wie das Dach
+
+- **Wofür:** die Almhütte in allen fünf Almweiden. Schaf, Ziege und Kühe stoßen an den `Block`-Marker der Hütte. Das Vordach ragt aber über den Marker hinaus, und wer hinter der Hütte steht, schaut durchs Dach: im Föhnhang die Ziege, die der Wind gegen die Hütte drückt, im Kuhweg und auf der Gipfelalm die Kühe.
+- **Jetzt:** Die Marker sind etwa 3 × 2,2 m groß, zum Beispiel `Block.001` im Föhnhang bei (10,8 | 6,4) mit Skalierung 1,52 × 1,12.
+- **Liefern:** in `art/Alm.blend` den Hütten-`Block` jeder Weide so weit vergrößern, dass er die Dachfläche von oben gesehen ganz abdeckt, und `alm_wiese.glb`, `kuhweg.glb`, `heuwiese.glb`, `foehnhang.glb` und `gipfelalm.glb` neu exportieren. Wege und Wegpunkte der Kühe sollten danach gut einen Meter Abstand zum Marker halten.
 
 ## Erledigt
 

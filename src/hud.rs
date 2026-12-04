@@ -1,5 +1,5 @@
 use crate::{
-    garden::{CLEAN_PERCENT, CellKind, Garden, Kind},
+    garden::{CLEAN_PERCENT, CellKind, Garden, GoatAction, Kind},
     level::{HALF, WeedKind, levels},
     meadow::{CHEER_SECONDS, Celebration},
     menu::Screen,
@@ -718,8 +718,8 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
             if g.goal_reached() && !g.finished {
                 return format!("Geschafft! Enter beendet, {CLEAN_PERCENT} % geben einen Stern.");
             }
-            // Weeds to eat, or cows to keep off the flowers.
-            let goat_busy = !g.weeds_cleared() || !level.cows.is_empty();
+            // Weeds to eat, cows to keep off the flowers, bales to roll.
+            let goat_busy = !g.weeds_cleared() || !level.cows.is_empty() || !level.bales.is_empty();
             if g.coop {
                 level.sheep_tip
             } else if g.active == Kind::Goat && goat_busy {
@@ -761,7 +761,11 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
                 "Bahn halten"
             }
         } else {
-            "Springen"
+            match g.goat_action() {
+                GoatAction::Push(_) => "Schieben",
+                GoatAction::Ring => "Läuten",
+                GoatAction::Jump => "Springen",
+            }
         }
         .into(),
         Label::OverlayTitle => if g.finished {

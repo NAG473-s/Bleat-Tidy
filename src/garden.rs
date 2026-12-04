@@ -1,4 +1,4 @@
-use crate::level::{CowPath, Level, WeedKind, levels};
+use crate::level::{CowPath, Level, Rect, WeedKind, levels};
 use bevy::prelude::*;
 
 const JUMP_TIME: f32 = 0.76;
@@ -40,6 +40,22 @@ const TRAMPLE: f32 = 0.8;
 const COW_PATIENCE: f32 = 1.;
 /// Cows graze this long at every waypoint and at the start, which gives the goat time to come.
 const GRAZE_SECONDS: f32 = 3.;
+/// A cow called home counts as in the stall from this close to the stall marker.
+const STALL_REACH: f32 = 1.6;
+/// Animals keep this far from a hay bale's rim.
+pub const BALE_MARGIN: f32 = 0.35;
+/// The goat pushes a bale it looks at from this close to its rim.
+const PUSH_REACH: f32 = 0.6;
+/// One push rolls a bale one lawn cell.
+pub const BALE_STEP: f32 = CELL;
+/// The goat rings the bell from this close.
+pub const BELL_REACH: f32 = 1.4;
+/// Before a gust the grass lies down this long.
+const GUST_WARNING: f32 = 1.;
+/// This far downwind of a rock or a hut, the föhn doesn't reach.
+const LEE: f32 = 2.5;
+/// The goat stands firmer in the wind than the sheep.
+const GOAT_GRIP: f32 = 0.6;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -110,6 +126,10 @@ pub struct Cow {
     graze: f32,
     /// Seconds without getting anywhere.
     stuck: f32,
+    /// Called by the bell: on its way to the stall, its round is that way.
+    pub homing: bool,
+    /// In the stall: out of the way and out of sight.
+    pub stabled: bool,
 }
 
 impl Cow {
@@ -128,6 +148,8 @@ impl Cow {
             next: 0,
             graze: GRAZE_SECONDS,
             stuck: 0.,
+            homing: false,
+            stabled: false,
         }
     }
 }
@@ -173,6 +195,23 @@ pub enum Spray {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Gust {
+    Calm,
+    /// The grass lies down: a gust is coming.
+    Soon,
+    Blowing,
+}
+
+/// What the goat's button does where it stands.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GoatAction {
+    Jump,
+    /// Push this bale; it may not budge.
+    Push(usize),
+    Ring,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Stars {
     pub done: bool,
     pub fast: bool,
@@ -196,6 +235,13 @@ pub struct Garden {
     /// What is left of each weed of the level: 1 untouched, 0 eaten.
     pub weeds: Vec<f32>,
     pub cows: Vec<Cow>,
+    /// Where each hay bale of the level lies now.
+    pub bales: Vec<Vec2>,
+    /// Bale pushes and bell rings so far, so both players hear them.
+    pub pushes: u32,
+    pub rings: u32,
+    /// A cow that couldn't go home moos at the next step.
+    pending_moo: Option<Vec2>,
     pub lane: Option<Vec2>,
     /// Seconds played, pauses not counted.
     pub time: f32,
@@ -266,6 +312,10 @@ impl Garden {
             flowers_eaten: 0,
             weeds: vec![1.; def.weeds.len()],
             cows: def.cows.iter().map(Cow::new).collect(),
+            bales: def.bales.iter().map(|b| b.pos).collect(),
+            pushes: 0,
+            rings: 0,
+            pending_moo: None,
             lane: None,
             time: 0.,
         };
@@ -378,8 +428,192 @@ impl Garden {
                     Some(self.animals[0].facing)
                 };
             }
-            Kind::Goat if self.animals[1].jump_left == 0. => self.animals[1].jump_left = JUMP_TIME,
-            Kind::Goat => {}
+            Kind::Goat => match self.goat_action() {
+                GoatAction::Ring => self.ring_bell(),
+                GoatAction::Push(i) => self.push_bale(i),
+                GoatAction::Jump if self.animals[1].jump_left == 0. => {
+                    self.animals[1].jump_left = JUMP_TIME;
+                }
+                GoatAction::Jump => {}
+            },
+        }
+    }
+
+    /// The bell when the goat stands at it, else a bale it stands at and looks at, else a jump.
+    pub fn goat_action(&self) -> GoatAction {
+        let goat = &self.animals[1];
+        if goat.height() > 0.25 {
+            return GoatAction::Jump;
+        }
+        let level = self.level();
+        if level
+            .bell
+            .is_some_and(|b| b.distance(goat.pos) < BELL_REACH)
+        {
+            return GoatAction::Ring;
+        }
+        let near = (0..self.bales.len())
+            .map(|i| (i, self.bales[i] - goat.pos))
+            .filter(|(i, to)| {
+                to.length() < level.bales[*i].r + BALE_MARGIN + PUSH_REACH
+                    && goat.facing.dot(to.normalize_or_zero()) > 0.6
+            })
+            .min_by(|a, b| a.1.length().total_cmp(&b.1.length()));
+        near.map_or(GoatAction::Jump, |(i, _)| GoatAction::Push(i))
+    }
+
+    /// The way a push sends a bale: along the axis from the goat to it.
+    fn push_dir(&self, bale: usize) -> Vec2 {
+        let to = self.bales[bale] - self.animals[1].pos;
+        if to.x.abs() > to.y.abs() {
+            Vec2::new(to.x.signum(), 0.)
+        } else {
+            Vec2::new(0., to.y.signum())
+        }
+    }
+
+    /// Rolls a bale one cell away from the goat, if there is room behind it.
+    fn push_bale(&mut self, i: usize) {
+        let to = self.bales[i] + self.push_dir(i) * BALE_STEP;
+        if self.bale_fits(i, to) {
+            self.bales[i] = to;
+            self.pushes += 1;
+        }
+    }
+
+    /// May bale `i` lie at `p`? Not in walls, fences, trees or the other bales, not on an
+    /// animal or a cow, and inside the pasture.
+    pub fn bale_fits(&self, i: usize, p: Vec2) -> bool {
+        let level = self.level();
+        let r = level.bales[i].r;
+        p.abs().cmple(level.half - r).all()
+            && !level.walls.iter().any(|w| w.body.grown(r).contains(p))
+            && !level.blocks.iter().any(|b| b.grown(r).contains(p))
+            && !level.trees.iter().any(|t| t.pos.distance(p) < t.r + r)
+            && (0..self.bales.len())
+                .all(|j| j == i || self.bales[j].distance(p) >= r + level.bales[j].r)
+            && self
+                .animals
+                .iter()
+                .all(|a| a.pos.distance(p) >= r + BALE_MARGIN - 0.05)
+            && self
+                .cows
+                .iter()
+                .all(|c| c.stabled || c.pos.distance(p) >= r + COW_REACH - BALE_MARGIN)
+    }
+
+    /// Calls every cow home to the stall. A cow whose way there is blocked stays and moos.
+    fn ring_bell(&mut self) {
+        self.rings += 1;
+        let Some(stall) = self.level().stall else {
+            return;
+        };
+        for i in 0..self.cows.len() {
+            if self.cows[i].stabled || self.cows[i].homing {
+                continue;
+            }
+            let Some(way) = self.cow_way(self.cows[i].pos, stall) else {
+                self.pending_moo = Some(self.cows[i].pos);
+                continue;
+            };
+            let cow = &mut self.cows[i];
+            cow.round = way;
+            (cow.next, cow.graze, cow.scared, cow.stuck) = (0, 0., 0., 0.);
+            cow.homing = true;
+        }
+    }
+
+    /// A cow's way from `start` to `target`, in walking order, if it can get there.
+    fn cow_way(&self, start: Vec2, target: Vec2) -> Option<Vec<Vec2>> {
+        let route = self.route_by(start, target, &|p| self.cow_open(p));
+        let arrives = route.first().is_some_and(|end| end.distance(target) < 0.5);
+        arrives.then(|| route.into_iter().rev().collect())
+    }
+
+    /// Where a cow's way home may lead: room for its body between fences, trees and bales,
+    /// and over a footbridge once its scrub is gone.
+    fn cow_open(&self, p: Vec2) -> bool {
+        const BODY: f32 = 0.6;
+        let level = self.level();
+        let walls_clear = level.walls.iter().enumerate().all(|(i, w)| {
+            if !w.body.grown(BODY).contains(p) {
+                return true;
+            }
+            w.gap.is_some_and(|gap| {
+                // Onto the bridge from either bank, but not along its edges.
+                let across = if w.body.half.x < w.body.half.y {
+                    Vec2::X
+                } else {
+                    Vec2::Y
+                };
+                let reach = gap.half + across * BODY - (Vec2::ONE - across) * 0.2;
+                self.gate_open(i) && (p - gap.pos).abs().cmple(reach).all()
+            })
+        });
+        p.abs().cmple(level.half - BODY).all()
+            && walls_clear
+            && !level.blocks.iter().any(|b| b.grown(BODY).contains(p))
+            && !level.trees.iter().any(|t| t.pos.distance(p) < t.r + BODY)
+            && self
+                .bales
+                .iter()
+                .zip(&level.bales)
+                .all(|(b, spot)| b.distance(p) >= spot.r + BODY)
+    }
+
+    /// Whether the föhn is about to blow or blowing, from the time like the sprinklers.
+    pub fn gust(&self) -> Gust {
+        let Some(wind) = self.level().wind else {
+            return Gust::Calm;
+        };
+        let t = self.time.rem_euclid(wind.period);
+        if t >= wind.period - wind.gust {
+            Gust::Blowing
+        } else if t >= wind.period - wind.gust - GUST_WARNING {
+            Gust::Soon
+        } else {
+            Gust::Calm
+        }
+    }
+
+    /// Is `p` in the lee of a rock, a hut or a wall, so the wind along `dir` doesn't reach it?
+    pub fn sheltered(&self, p: Vec2, dir: Vec2) -> bool {
+        let level = self.level();
+        (1..=10).any(|s| {
+            let q = p - dir * (s as f32 * LEE / 10.);
+            level.blocks.iter().any(|b| b.contains(q))
+                || level.trees.iter().any(|t| t.contains(q))
+                || level.walls.iter().any(|w| !w.water && w.body.contains(q))
+        })
+    }
+
+    /// Gusts drive the animals downwind unless they stand in the lee. A held lane breaks.
+    fn blow(&mut self, dt: f32) {
+        let Some(wind) = self.level().wind else {
+            return;
+        };
+        if self.gust() != Gust::Blowing {
+            return;
+        }
+        let half = self.level().half;
+        for kind in [Kind::Sheep, Kind::Goat] {
+            let a = &self.animals[kind.index()];
+            if self.sheltered(a.pos, wind.dir) {
+                continue;
+            }
+            let grip = if kind == Kind::Goat { GOAT_GRIP } else { 1. };
+            let delta = wind.dir * wind.strength * grip * dt;
+            let (mut pos, height) = (a.pos, a.height());
+            for shift in [Vec2::new(delta.x, 0.), Vec2::new(0., delta.y)] {
+                let to = (pos + shift).clamp(-half, half);
+                if self.can_move(kind, height, pos, to) {
+                    pos = to;
+                }
+            }
+            if kind == Kind::Sheep && pos != a.pos {
+                self.lane = None;
+            }
+            self.animals[kind.index()].pos = pos;
         }
     }
 
@@ -430,11 +664,17 @@ impl Garden {
             }
         }
         if live {
-            for (i, cow) in self.cows.iter().enumerate() {
+            for (i, cow) in self.cows.iter().enumerate().filter(|(_, c)| !c.stabled) {
                 let depth = COW_REACH - cow.pos.distance(p);
                 if depth > 0. {
                     found.push((4000 + i, depth));
                 }
+            }
+        }
+        for (i, (bale, spot)) in self.bales.iter().zip(&level.bales).enumerate() {
+            let depth = spot.r + BALE_MARGIN - bale.distance(p);
+            if depth > 0. {
+                found.push((5000 + i, depth));
             }
         }
         found
@@ -475,10 +715,25 @@ impl Garden {
         Grid::of(self.level().half)
     }
 
+    #[cfg(test)]
     fn flood(&self, kind: Kind, start: Vec2, leaps: bool) -> (usize, Vec<usize>) {
+        self.flood_by(start, &|p| self.open(kind, p, leaps))
+    }
+
+    fn flood_by(&self, start: Vec2, open: &dyn Fn(Vec2) -> bool) -> (usize, Vec<usize>) {
         let grid = self.grid();
+        // Fences thinner than a step could slip between two route points: check the step too.
+        let fences: Vec<Rect> = (self.level().blocks.iter())
+            .filter(|r| r.half.min_element() < STEP)
+            .copied()
+            .collect();
+        let crosses_fence = |a: Vec2, b: Vec2| {
+            fences
+                .iter()
+                .any(|r| [0.25, 0.5, 0.75].iter().any(|t| r.contains(a.lerp(b, *t))))
+        };
         let source = (0..grid.len())
-            .filter(|&id| self.open(kind, grid.point(id), leaps))
+            .filter(|&id| open(grid.point(id)))
             .min_by(|&a, &b| {
                 grid.point(a)
                     .distance_squared(start)
@@ -496,7 +751,10 @@ impl Garden {
                     continue;
                 }
                 let next = z as usize * grid.cols + x as usize;
-                if previous[next] == usize::MAX && self.open(kind, grid.point(next), leaps) {
+                if previous[next] == usize::MAX
+                    && open(grid.point(next))
+                    && !crosses_fence(grid.point(id), grid.point(next))
+                {
                     previous[next] = id;
                     queue.push_back(next);
                 }
@@ -517,14 +775,20 @@ impl Garden {
 
     fn route(&self, kind: Kind, target: Vec2, leaps: bool) -> Vec<Vec2> {
         let start = self.animals[kind.index()].pos;
+        self.route_by(start, target, &|p| self.open(kind, p, leaps))
+    }
+
+    /// A route from `start` towards `target` over points where `open` holds, last point first.
+    /// It ends as close to `target` as it gets.
+    fn route_by(&self, start: Vec2, target: Vec2, open: &dyn Fn(Vec2) -> bool) -> Vec<Vec2> {
         let clear_line = |from: Vec2, to: Vec2| {
             let steps = (from.distance(to) / 0.10).ceil().max(1.0) as usize;
-            (1..=steps).all(|s| self.open(kind, from.lerp(to, s as f32 / steps as f32), leaps))
+            (1..=steps).all(|s| open(from.lerp(to, s as f32 / steps as f32)))
         };
         if clear_line(start, target) {
             return vec![target];
         }
-        let (source, previous) = self.flood(kind, start, leaps);
+        let (source, previous) = self.flood_by(start, open);
         let grid = self.grid();
         let closest = (0..grid.len())
             .filter(|&id| previous[id] != usize::MAX)
@@ -603,13 +867,21 @@ impl Garden {
     /// it, and it keeps its distance from the other cows.
     fn cow_room(&self, i: usize, from: Vec2, p: Vec2, dir: Vec2) -> bool {
         let inside = self.level().half - COW_FENCE;
-        let nose = p + dir * COW_NOSE;
+        // A cow on its way home follows a way checked for its body; it only minds its middle.
+        let nose = if self.cows[i].homing {
+            p
+        } else {
+            p + dir * COW_NOSE
+        };
         p.abs().cmple(inside).all()
             && [p, nose]
                 .iter()
                 .all(|&q| self.blockers(Kind::Goat, 0., q, false).is_empty())
             && self.cows.iter().enumerate().all(|(j, c)| {
-                j == i || c.pos.distance(p) >= COW_SPACE || c.pos.distance(p) > c.pos.distance(from)
+                j == i
+                    || c.stabled
+                    || c.pos.distance(p) >= COW_SPACE
+                    || c.pos.distance(p) > c.pos.distance(from)
             })
     }
 
@@ -628,7 +900,8 @@ impl Garden {
                 side = -side;
             }
             let to = p + offset.normalize_or(side) * COW_REACH + side * COW_NUDGE * dt;
-            let others = self.cows.iter().enumerate().filter(|(j, _)| *j != i);
+            let others = self.cows.iter().enumerate();
+            let others = others.filter(|(j, c)| *j != i && !c.stabled);
             let clear = self.passable(kind, to)
                 && others
                     .map(|(_, c)| c.pos)
@@ -645,9 +918,16 @@ impl Garden {
     /// and trample the flowers they walk over.
     fn herd(&mut self, dt: f32, harvest: &mut Harvest) {
         let goat = self.animals[1].pos;
+        if let Some(pos) = self.pending_moo.take() {
+            harvest.moo = Some(pos);
+        }
         for i in 0..self.cows.len() {
             let mut cow = self.cows[i].clone();
-            if cow.pos.distance(goat) < SCARE_DISTANCE {
+            if cow.stabled {
+                continue;
+            }
+            // A cow on its way home doesn't mind the goat any more.
+            if !cow.homing && cow.pos.distance(goat) < SCARE_DISTANCE {
                 if cow.scared <= 0. {
                     harvest.moo = Some(cow.pos);
                 }
@@ -662,8 +942,14 @@ impl Garden {
                 (Vec2::ZERO, 0.)
             } else {
                 let target = cow.round[cow.next];
-                if cow.pos.distance(target) < 0.15 {
-                    if cow.round.len() > 1 {
+                let last = cow.next + 1 == cow.round.len();
+                if cow.homing && last && cow.pos.distance(target) < STALL_REACH {
+                    cow.stabled = true;
+                    (Vec2::ZERO, 0.)
+                } else if cow.pos.distance(target) < 0.15 {
+                    if cow.homing {
+                        cow.next += 1;
+                    } else if cow.round.len() > 1 {
                         cow.next = (cow.next + 1) % cow.round.len();
                         cow.graze = GRAZE_SECONDS;
                     }
@@ -694,8 +980,17 @@ impl Garden {
             if cow.scared <= 0. && dir != Vec2::ZERO && moved < speed * dt * 0.2 {
                 cow.stuck += dt;
                 if cow.stuck > COW_PATIENCE {
-                    cow.next = (cow.next + 1) % cow.round.len();
-                    cow.graze = GRAZE_SECONDS;
+                    if !cow.homing {
+                        cow.next = (cow.next + 1) % cow.round.len();
+                        cow.graze = GRAZE_SECONDS;
+                    } else if let Some(stall) = self.level().stall {
+                        // Close to the door it squeezes in, otherwise it looks for a new way.
+                        if cow.pos.distance(stall) < STALL_REACH * 2. {
+                            cow.stabled = true;
+                        } else if let Some(way) = self.cow_way(cow.pos, stall) {
+                            (cow.round, cow.next) = (way, 0);
+                        }
+                    }
                     cow.stuck = 0.;
                 }
             } else {
@@ -735,6 +1030,7 @@ impl Garden {
         }
         self.walk(Kind::Sheep, sheep_dir, dt);
         self.walk(Kind::Goat, goat_input, dt);
+        self.blow(dt);
         self.herd(dt, &mut harvest);
 
         let sheep = &mut self.animals[0];
@@ -874,6 +1170,105 @@ mod tests {
         assert_eq!(g.leftover(), left);
         g.finished = true;
         assert!(g.leftover().is_empty());
+    }
+
+    fn garden_named(name: &str) -> Garden {
+        Garden::new(levels().iter().position(|l| l.name == name).unwrap())
+    }
+
+    #[test]
+    fn the_goat_rolls_hay_bales_where_there_is_room() {
+        let mut g = garden_named("Die Heuwiese");
+        let bale = g.bales[0];
+        // Standing at the bale and looking at it, the goat pushes instead of jumping.
+        g.animals[1].pos = bale - Vec2::new(1.15, 0.);
+        g.animals[1].facing = Vec2::X;
+        assert_eq!(g.goat_action(), GoatAction::Push(0));
+        g.command(Kind::Goat);
+        assert_eq!(g.bales[0], bale + Vec2::X * BALE_STEP);
+        assert_eq!((g.pushes, g.animals[1].jump_left), (1, 0.));
+        // A bale doesn't roll into a fence.
+        g.bales[0] = Vec2::new(-6., -1.);
+        g.animals[1].pos = Vec2::new(-6., -2.2);
+        g.animals[1].facing = Vec2::Y;
+        g.command(Kind::Goat);
+        assert_eq!((g.bales[0], g.pushes), (Vec2::new(-6., -1.), 1));
+        // Looking away, the goat jumps.
+        g.animals[1].facing = Vec2::NEG_Y;
+        assert_eq!(g.goat_action(), GoatAction::Jump);
+        // Both animals walk into a bale no further than its rim.
+        g.animals[0].pos = Vec2::new(-8., -1.);
+        run(&mut g, 2., Vec2::X, Vec2::ZERO);
+        assert!(g.animals[0].pos.distance(g.bales[0]) > 0.55 + BALE_MARGIN - 0.02);
+    }
+
+    #[test]
+    fn gusts_drive_the_animals_except_in_the_lee() {
+        let mut g = garden_named("Der Föhnhang");
+        let wind = g.level().wind.unwrap();
+        assert_eq!(g.gust(), Gust::Calm);
+        g.time = wind.period - wind.gust - 0.5;
+        assert_eq!(g.gust(), Gust::Soon);
+        g.time = wind.period - wind.gust;
+        assert_eq!(g.gust(), Gust::Blowing);
+        let (sheep, goat) = (g.animals[0].pos, g.animals[1].pos);
+        assert!(!g.sheltered(sheep, wind.dir) && !g.sheltered(goat, wind.dir));
+        g.lane = Some(Vec2::NEG_X);
+        run(&mut g, 1., Vec2::ZERO, Vec2::ZERO);
+        let drift = |from: Vec2, to: Vec2| (to - from).dot(wind.dir);
+        let (sheep_drift, goat_drift) = (
+            drift(sheep, g.animals[0].pos),
+            drift(goat, g.animals[1].pos),
+        );
+        assert!(sheep_drift > 1.5, "{sheep_drift}");
+        assert!(goat_drift > 0.5 && goat_drift < sheep_drift, "{goat_drift}");
+        assert_eq!(g.lane, None);
+        // Downwind of a rock the gust doesn't reach.
+        let rock = g
+            .level()
+            .blocks
+            .iter()
+            .find(|b| b.pos.x.abs() < 3.)
+            .unwrap()
+            .pos;
+        let lee = rock + wind.dir * 2.;
+        assert!(g.sheltered(lee, wind.dir));
+        g.animals[0].pos = lee;
+        g.time = wind.period - wind.gust;
+        run(&mut g, 1., Vec2::ZERO, Vec2::ZERO);
+        assert_eq!(g.animals[0].pos, lee);
+    }
+
+    #[test]
+    fn the_bell_calls_the_cows_home_once_the_way_is_clear() {
+        let mut g = garden_named("Die Gipfelalm");
+        let bell = g.level().bell.unwrap();
+        g.weeds.fill(0.);
+        g.animals[1].pos = bell - Vec2::new(0.8, 0.);
+        assert_eq!(g.goat_action(), GoatAction::Ring);
+        // The bales still close the way to the stall: the cows stay and moo.
+        g.command(Kind::Goat);
+        assert_eq!(g.rings, 1);
+        assert!(g.tick(DT, Vec2::ZERO, Vec2::ZERO).moo.is_some());
+        assert!(g.cows.iter().all(|c| !c.homing));
+        // Bales rolled aside, the bell sends every cow into the stall.
+        g.bales = vec![Vec2::new(4., -8.), Vec2::new(4., -10.5)];
+        g.command(Kind::Goat);
+        assert!(g.cows.iter().all(|c| c.homing));
+        g.animals[1].pos = Vec2::new(-15., 10.);
+        run(&mut g, 90., Vec2::ZERO, Vec2::ZERO);
+        let stall = g.level().stall.unwrap();
+        for cow in &g.cows {
+            assert!(cow.stabled, "{cow:?}");
+            assert!(cow.pos.distance(stall) < 4., "{cow:?}");
+        }
+        // In the stall they are out of the way.
+        g.animals[0].pos = g.cows[0].pos + Vec2::new(0.3, 0.);
+        assert!(
+            g.blockers(Kind::Sheep, 0., g.cows[0].pos, true)
+                .iter()
+                .all(|(id, _)| *id < 4000 || *id >= 5000)
+        );
     }
 
     #[test]
@@ -1165,6 +1560,8 @@ mod tests {
                 }
             }
             g.weeds.fill(0.);
+            // Bales get pushed out of the way; the bot test shows that they can be.
+            g.bales.clear();
             let (_, sheep_reach) = g.flood(Kind::Sheep, g.animals[0].pos, false);
             for cell in g.cells.iter().filter(|c| c.kind != CellKind::Flower) {
                 let reachable = (0..grid.len()).any(|id| {
@@ -1180,7 +1577,13 @@ mod tests {
     fn both_animals_can_reach_each_finished_picnic() {
         for (index, level) in levels().iter().enumerate() {
             let mut garden = Garden::new(index);
+            // Finished means weeds eaten and bales rolled aside.
             garden.weeds.fill(0.);
+            garden.bales.clear();
+            // The last Alm garden ends with the Almabtrieb at its gate instead.
+            if level.picnic.is_none() && level.gate.is_some() {
+                continue;
+            }
             let picnic = level
                 .picnic
                 .expect("each shipped garden has a picnic marker");

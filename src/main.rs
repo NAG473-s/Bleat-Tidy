@@ -86,6 +86,8 @@ fn main() {
                 meadow::stripes,
                 meadow::animate,
                 (meadow::move_animals, meadow::move_cows),
+                meadow::roll_bales,
+                meadow::start_procession,
                 meadow::light_leftovers,
                 meadow::follow_camera,
                 (
@@ -176,6 +178,8 @@ struct Sounds {
     finish: Handle<AudioSource>,
     bleat: Handle<AudioSource>,
     moo: Handle<AudioSource>,
+    roll: Handle<AudioSource>,
+    bell: Handle<AudioSource>,
 }
 
 fn sound(commands: &mut Commands, clip: &Handle<AudioSource>, volume: f32) {
@@ -440,9 +444,21 @@ fn play(
     feedback: (Res<Sounds>, Res<meadow::Effects>),
     mut commands: Commands,
     mut next_rustle: Local<f32>,
+    mut heard: Local<(usize, u32, u32)>,
 ) {
     use KeyCode::*;
     let (sounds, art) = feedback;
+    // Bale pushes and bell rings come from the button (or the host's snapshot): count them.
+    let counts = (garden.level, garden.pushes, garden.rings);
+    if counts.0 == heard.0 && garden.sound {
+        if counts.1 > heard.1 {
+            sound(&mut commands, &sounds.roll, 0.45 * progress.volume);
+        }
+        if counts.2 > heard.2 {
+            sound(&mut commands, &sounds.bell, 0.4 * progress.volume);
+        }
+    }
+    *heard = counts;
     let wasd = direction(&keys, [KeyA, KeyD, KeyW, KeyS]);
     let arrows = direction(&keys, [ArrowLeft, ArrowRight, ArrowUp, ArrowDown]);
     // What the gamepads ask of each animal.
