@@ -1,4 +1,4 @@
-use crate::level::{CowPath, Level, Rect, WeedKind, levels};
+use crate::level::{Circle, CowPath, Level, Rect, WeedKind, levels};
 use bevy::prelude::*;
 
 const JUMP_TIME: f32 = 0.76;
@@ -879,15 +879,22 @@ impl Garden {
             && !(kind == Kind::Sheep && self.flight.is_some())
     }
 
+    pub fn plate_weighed(&self, plate: Circle) -> bool {
+        [Kind::Sheep, Kind::Goat]
+            .into_iter()
+            .any(|kind| self.grounded(kind) && plate.contains(self.animals[kind.index()].pos))
+            || self.bales.iter().any(|&pos| plate.contains(pos))
+    }
+
     /// A gate stands open while an animal on the ground or a bale weighs down one of its plates,
     /// and while an animal stands in its opening, so it never shuts on one.
     pub fn swing_gate_open(&self, gate: usize) -> bool {
         let gate = &self.level().swing_gates[gate];
-        let on_plate = |p: Vec2| gate.plates.iter().any(|plate| plate.contains(p));
-        [Kind::Sheep, Kind::Goat].into_iter().any(|kind| {
-            let pos = self.animals[kind.index()].pos;
-            (self.grounded(kind) && on_plate(pos)) || gate.opening.contains(pos)
-        }) || self.bales.iter().any(|&b| on_plate(b))
+        gate.plates.iter().any(|&plate| self.plate_weighed(plate))
+            || self
+                .animals
+                .iter()
+                .any(|animal| gate.opening.contains(animal.pos))
     }
 
     /// Notes which gates opened or shut since the last look.
@@ -4469,11 +4476,17 @@ mod tests {
             // Finished means weeds eaten and bales rolled aside.
             garden.weeds.fill(0.);
             garden.bales.clear();
-            // The cow parade and the trawler do not use picnic seats.
-            if level.picnic.is_none() && (level.gate.is_some() || level.quay.is_some()) {
+            // The parade and the two boat departures have their own cast.
+            if level.picnic.is_none()
+                && (level.gate.is_some() || level.quay.is_some() || level.raft.is_some())
+            {
                 continue;
             }
-            let picnic = level.feast.or(level.picnic).expect("a gathering place");
+            let picnic = level
+                .feast
+                .or(level.mayfest)
+                .or(level.picnic)
+                .expect("a gathering place");
             for (kind, seat) in crate::meadow::PICNIC_SEATS {
                 let seat = picnic + seat;
                 assert!(garden.passable(kind, seat), "{}: {kind:?} seat", level.name);

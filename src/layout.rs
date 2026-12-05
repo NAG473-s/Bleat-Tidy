@@ -58,6 +58,7 @@
 //! | `Pforte`    | gate in a hedge, facing out of the room | half width and depth (cube) | `scharnier` (`links`/`rechts`) |
 //! | `Platte`    | plate of the nearest gate    | radius                         |                                |
 //! | `Wippe`     | seesaw, the long side is the plank | half width and depth (cube) | `weite` (m)                 |
+//! | `Maifest`   | ribbon dance at the maypole  |                                |                                |
 //! | `Floss`     | raft at the finish           |                                |                                |
 //!
 //! Blender's numbering (`Baum.001`) is fine. Rotation only counts for the start points, the
@@ -99,6 +100,7 @@ pub struct Layout {
     pub gate: Option<Vec2>,
     pub quay: Option<Vec2>,
     pub feast: Option<Vec2>,
+    pub mayfest: Option<Vec2>,
     pub tide: Option<Tide>,
     pub gulls: Vec<GullSpot>,
     pub sluice: Option<Vec2>,
@@ -144,6 +146,7 @@ impl Default for Layout {
             gate: None,
             quay: None,
             feast: None,
+            mayfest: None,
             tide: None,
             gulls: Vec::new(),
             sluice: None,
@@ -475,6 +478,7 @@ pub fn parse(bytes: &[u8]) -> Result<Layout, String> {
             "tor" => layout.gate = Some(pos),
             "kai" => layout.quay = Some(pos),
             "fest" => layout.feast = Some(pos),
+            "maifest" => layout.mayfest = Some(pos),
             "sprenger" => layout.sprinklers.push(Sprinkler {
                 spot: circle,
                 period: property(extras, "takt", 6.).max(0.5),
@@ -796,6 +800,7 @@ pub fn to_gltf(layout: &Layout) -> String {
         ("Tor", layout.gate),
         ("Kai", layout.quay),
         ("Fest", layout.feast),
+        ("Maifest", layout.mayfest),
         ("Floss", layout.raft),
         ("Siel", layout.sluice),
     ] {
@@ -1031,6 +1036,7 @@ mod tests {
             stall: Some(Vec2::new(7., -4.)),
             gate: Some(Vec2::new(0., 5.47)),
             feast: Some(Vec2::new(5., 3.)),
+            mayfest: Some(Vec2::new(1., 0.)),
             cows: vec![
                 CowPath {
                     start: Vec2::new(-4., -3.),

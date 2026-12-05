@@ -173,8 +173,6 @@ pub struct LambPiece {
     index: usize,
     shown: Vec2,
 }
-/// A lamb is the sheep at this size until it has a model of its own.
-const LAMB_SIZE: f32 = 0.5;
 /// A cow of the garden, by its index in `Garden::cows`.
 #[derive(Component)]
 pub struct CowPiece {
@@ -196,6 +194,7 @@ pub enum Chip {
     Grass,
     Snow,
     Weed(WeedKind),
+    Thorn,
     Blossom(usize),
 }
 
@@ -203,10 +202,12 @@ pub enum Chip {
 pub struct Effects {
     chip: Handle<Mesh>,
     blade: Handle<Mesh>,
-    browse: [Handle<Mesh>; 4],
+    browse: [Handle<Mesh>; 6],
+    seed: Handle<Mesh>,
+    drop: Handle<Mesh>,
     pigment: Handle<StandardMaterial>,
     green: Handle<StandardMaterial>,
-    blossom_clippings: [Handle<Mesh>; 12],
+    blossom_clippings: [Handle<Mesh>; 18],
     snow: Handle<StandardMaterial>,
     rain: Handle<StandardMaterial>,
     confetti: Vec<Handle<StandardMaterial>>,
@@ -228,7 +229,12 @@ pub struct Kit {
     alm: Flora,
     coast: Flora,
     winter: Flora,
-    rosettes: [Handle<Mesh>; 12],
+    spring: Flora,
+    summer: Flora,
+    thorn_grass: Handle<Mesh>,
+    thorn_stubble: Handle<Mesh>,
+    dandelion: Handle<Mesh>,
+    rosettes: [Handle<Mesh>; 18],
     undergrowth: Handle<Mesh>,
     ground_paint: Handle<StandardMaterial>,
     cut_ground: Handle<Mesh>,
@@ -241,12 +247,13 @@ pub struct Kit {
     bramble: Handle<Mesh>,
     scrub: Handle<Mesh>,
     cow: Handle<Mesh>,
-    /// Stand-in for the lamb: the sheep, drawn small.
     lamb: Handle<Mesh>,
     bale: Handle<Mesh>,
     parade: Finale,
     departure: Finale,
     feast: Finale,
+    mayfest: Finale,
+    raft: Finale,
     sluice_gate: Handle<Mesh>,
     wrack: Handle<Mesh>,
     cube: Handle<Mesh>,
@@ -274,11 +281,22 @@ pub struct Kit {
 }
 
 impl Kit {
+    fn finale(&self, level: &crate::level::Level) -> Option<(Vec2, &Finale)> {
+        level
+            .quay
+            .map(|p| (p, &self.departure))
+            .or_else(|| level.gate.map(|p| (p, &self.parade)))
+            .or_else(|| level.feast.map(|p| (p, &self.feast)))
+            .or_else(|| level.mayfest.map(|p| (p, &self.mayfest)))
+            .or_else(|| level.raft.map(|p| (p, &self.raft)))
+    }
+
     fn flora(&self, world: World) -> &Flora {
         match world {
             World::Winter => &self.winter,
-            // Until the spring has its own plants it grows the village's.
-            World::Village | World::Fruehling | World::Sommer => &self.village,
+            World::Village => &self.village,
+            World::Fruehling => &self.spring,
+            World::Sommer => &self.summer,
             World::Kueste => &self.coast,
             World::Alm => &self.alm,
         }
@@ -343,6 +361,11 @@ pub fn setup(
         (World::Alm, "models/alm_kulisse.glb#Mesh0/Primitive0"),
         (World::Kueste, "models/kueste_kulisse.glb#Mesh0/Primitive0"),
         (World::Winter, "models/winter_kulisse.glb#Mesh0/Primitive0"),
+        (
+            World::Fruehling,
+            "models/fruehling_kulisse.glb#Mesh0/Primitive0",
+        ),
+        (World::Sommer, "models/sommer_kulisse.glb#Mesh0/Primitive0"),
     ] {
         commands.spawn((
             Backdrop(world),
@@ -368,7 +391,7 @@ pub fn setup(
         commands.spawn((
             Model(kind),
             MeshMorphWeights::Value {
-                weights: vec![0.; if kind == Kind::Goat { 5 } else { 4 }],
+                weights: vec![0.; 5],
             },
             Mesh3d(assets.load(path)),
             MeshMaterial3d(pigment.clone()),
@@ -399,6 +422,8 @@ pub fn setup(
             Vec3::new(0.067, 0.158, 0.013),
             Vec3::new(0., -0.019, 0.022),
         )),
+        seed: assets.load("models/dandelion_seed.glb#Mesh0/Primitive0"),
+        drop: assets.load("models/raindrop.glb#Mesh0/Primitive0"),
         browse: std::array::from_fn(|i| {
             assets.load(format!("models/browse_clippings.glb#Mesh{i}/Primitive0"))
         }),
@@ -413,6 +438,14 @@ pub fn setup(
             .map(|c| materials.add(matte(c)))
             .to_vec(),
     });
+    let regional_flora = |season: &str, flowers: [&str; 3]| Flora {
+        stubble: assets.load(format!("models/{season}_stubble.glb#Mesh0/Primitive0")),
+        grass: std::array::from_fn(|i| {
+            assets.load(format!("models/{season}_grass.glb#Mesh{i}/Primitive0"))
+        }),
+        tall: assets.load(format!("models/{season}_grass_tall.glb#Mesh0/Primitive0")),
+        blossoms: flowers.map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
+    };
     commands.insert_resource(Kit {
         pigment,
         village: Flora {
@@ -430,15 +463,12 @@ pub fn setup(
             blossoms: ["marram", "sea_lavender", "sea_aster"]
                 .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
         },
-        winter: Flora {
-            stubble: assets.load("models/winter_stubble.glb#Mesh0/Primitive0"),
-            grass: std::array::from_fn(|i| {
-                assets.load(format!("models/winter_grass.glb#Mesh{i}/Primitive0"))
-            }),
-            tall: assets.load("models/winter_grass_tall.glb#Mesh0/Primitive0"),
-            blossoms: ["christmas_rose", "snowdrop", "winter_heath"]
-                .map(|name| assets.load(format!("models/{name}.glb#Mesh0/Primitive0"))),
-        },
+        winter: regional_flora("winter", ["christmas_rose", "snowdrop", "winter_heath"]),
+        spring: regional_flora("spring", ["tulip", "daffodil", "crocus"]),
+        summer: regional_flora("summer", ["lavender", "cornflower", "poppy"]),
+        dandelion: assets.load("models/dandelion.glb#Mesh0/Primitive0"),
+        thorn_grass: assets.load("models/thorn_grass.glb#Mesh0/Primitive0"),
+        thorn_stubble: assets.load("models/thorn_stubble.glb#Mesh0/Primitive0"),
         alm: Flora {
             stubble: assets.load("models/alm_stubble.glb#Mesh0/Primitive0"),
             grass: ["alm_grass", "alm_matgrass", "alm_mantle"]
@@ -466,8 +496,10 @@ pub fn setup(
         bramble: assets.load("models/bramble.glb#Mesh0/Primitive0"),
         scrub: assets.load("models/scrub.glb#Mesh0/Primitive0"),
         cow: assets.load("models/cow.glb#Mesh0/Primitive0"),
-        lamb: assets.load("models/sheep.glb#Mesh0/Primitive0"),
+        lamb: assets.load("models/lamb.glb#Mesh0/Primitive0"),
         bale: assets.load("models/hay_bale.glb#Mesh0/Primitive0"),
+        mayfest: Finale::load("models/maifest.glb", &assets, &mut graphs),
+        raft: Finale::load("models/flossfahrt.glb", &assets, &mut graphs),
         parade: Finale::load("models/almabtrieb.glb", &assets, &mut graphs),
         departure: Finale::load("models/kutter.glb", &assets, &mut graphs),
         feast: Finale::load("models/winterfest.glb", &assets, &mut graphs),
@@ -574,7 +606,9 @@ fn sky(world: World) -> Color {
 /// The same species supplies the living bloom, bent leaves and fragments when grazed.
 pub fn blossom_index(garden: &Garden, cell: usize) -> usize {
     match (garden.level().world, garden.level) {
-        (World::Village | World::Fruehling | World::Sommer, _) => cell % 3,
+        (World::Village, _) => cell % 3,
+        (World::Fruehling, _) => 12 + cell % 3,
+        (World::Sommer, _) => 15 + cell % 3,
         (World::Alm, _) => 3 + cell % 3,
         // The beach protects marram, the marsh sea lavender and the dike sea asters.
         (World::Kueste, 10..=12) => 6 + (garden.level - 10),
@@ -608,29 +642,23 @@ pub fn build_level(
     }
     let level = garden.level();
     commands.insert_resource(ClearColor(sky(level.world)));
-    // Until spring and summer have their own scenery, their gardens stand on the village's
-    // tabletop.
-    let scenery = match level.world {
-        World::Fruehling | World::Sommer => World::Village,
-        world => world,
-    };
     for (backdrop, mut visible, mut at) in &mut backdrops {
-        if backdrop.0 == World::Winter && level.world == World::Winter {
+        if backdrop.0 == level.world
+            && matches!(
+                level.world,
+                World::Winter | World::Fruehling | World::Sommer
+            )
+        {
             // The ring was built around the 40 × 24 m farm. Bring it to smaller gardens' fences.
             at.scale = Vec3::new(level.half.x / 20., 1., level.half.y / 12.);
         }
-        visible.set_if_neq(if backdrop.0 == scenery {
+        visible.set_if_neq(if backdrop.0 == level.world {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
     }
-    crate::water::spawn(
-        &mut commands,
-        &level.water,
-        &mut meshes,
-        &mut water_materials,
-    );
+    crate::water::spawn(&mut commands, level, &mut meshes, &mut water_materials);
     crate::visitors::spawn(&mut commands, &garden, &assets, &kit.pigment);
     let flora = kit.flora(level.world);
     if level.tide.is_some() || !level.koogs.is_empty() {
@@ -755,19 +783,15 @@ pub fn build_level(
             MeshMorphWeights::Value {
                 weights: vec![0.; 4],
             },
-            piece(
-                &kit.lamb,
-                &kit.pigment,
-                Transform::from_scale(Vec3::splat(LAMB_SIZE)),
-            ),
+            piece(&kit.lamb, &kit.pigment, Transform::IDENTITY),
         ));
     }
     for (i, weed) in level.weeds.iter().enumerate() {
         let (mesh, radius) = match weed.kind {
             WeedKind::Bramble => (&kit.bramble, 1.),
             WeedKind::Scrub => (&kit.scrub, 1.),
-            // Until the dandelion is modelled a small thistle stands in for it.
-            WeedKind::Thistle | WeedKind::Dandelion => (&kit.thistle, weed.spot.r),
+            WeedKind::Thistle => (&kit.thistle, weed.spot.r),
+            WeedKind::Dandelion => (&kit.dandelion, weed.spot.r),
             WeedKind::Seaweed => (&kit.wrack, weed.spot.r / 0.5),
         };
         // At the alpine crossings the branches rest on the plank deck.
@@ -800,6 +824,7 @@ pub fn build_level(
         let angle = (seed & 0xffff) as f32 * (std::f32::consts::TAU / 65536.);
         let grass = ((seed >> 12) as usize) % flora.grass.len();
         let (mesh, variety, height) = match cell.kind {
+            _ if cell.thorny => (&kit.thorn_grass, grass, 0.028),
             CellKind::Tall => (&flora.tall, grass, 0.028),
             CellKind::Grass => (&flora.grass[grass], grass, 0.028),
             CellKind::Flower => {
@@ -1147,6 +1172,7 @@ fn shapes(commands: &mut Commands, kit: &Kit, garden: &Garden) {
 /// folds its legs in the air. Blend the head independently so the sheep can eat on the move.
 fn pose_animal(
     morphs: &mut MeshMorphWeights,
+    goat: bool,
     step: f32,
     graze: f32,
     tuck: f32,
@@ -1160,12 +1186,17 @@ fn pose_animal(
     weights[1] = (-step).max(0.) * (1. - tuck);
     weights[2] += (graze * (1. - tuck) - weights[2]) * (1. - (-dt * 13.).exp());
     let jaw_stroke = weights[2] * chew;
-    // Cows have only the shared poses. The player models end in Chew, after the goat's Gather legs.
-    if let Some((jaw, jumping)) = weights[3..].split_last_mut() {
-        *jaw = jaw_stroke;
-        if let [gather] = jumping {
+    match &mut weights[3..] {
+        [gather, jaw] if goat => {
             *gather = tuck;
+            *jaw = jaw_stroke;
         }
+        [jaw, flight] => {
+            *jaw = jaw_stroke;
+            *flight = tuck;
+        }
+        [jaw] => *jaw = jaw_stroke,
+        _ => {}
     }
 }
 
@@ -1173,10 +1204,20 @@ pub fn move_animals(
     garden: Res<Garden>,
     time: Res<Time>,
     celebration: Res<Celebration>,
-    mut actors: Query<(&Model, &mut Transform, &mut MeshMorphWeights)>,
+    mut actors: Query<(
+        &Model,
+        &mut Transform,
+        &mut MeshMorphWeights,
+        &mut Visibility,
+    )>,
 ) {
     let dt = time.delta_secs().min(0.06);
-    for (model, mut at, mut morphs) in &mut actors {
+    for (model, mut at, mut morphs, mut visible) in &mut actors {
+        visible.set_if_neq(if garden.finished && garden.level().raft.is_some() {
+            Visibility::Hidden
+        } else {
+            Visibility::Inherited
+        });
         let animal = &garden.animals[model.0.index()];
         let (pos, facing, traveling) = celebration.crew_pose(model.0, animal);
         let phase = celebration.since.map_or(0.8 * animal.stride, |since| {
@@ -1208,6 +1249,7 @@ pub fn move_animals(
         };
         pose_animal(
             &mut morphs,
+            model.0 == Kind::Goat,
             step,
             graze,
             (height / JUMP_HEIGHT).clamp(0., 1.),
@@ -1254,7 +1296,7 @@ pub fn move_lambs(
             0.
         };
         let chew = chew_cycle(garden.time + piece.index as f32, Kind::Sheep);
-        pose_animal(&mut morphs, step, graze, 0., chew, dt);
+        pose_animal(&mut morphs, false, step, graze, 0., chew, dt);
         let rotation = Quat::from_rotation_y(lamb.facing.x.atan2(lamb.facing.y));
         at.rotation = at.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
     }
@@ -1293,7 +1335,7 @@ pub fn spring_weather(
                     life: 0.52,
                 },
                 NotShadowCaster,
-                Mesh3d(art.chip.clone()),
+                Mesh3d(art.drop.clone()),
                 MeshMaterial3d(art.rain.clone()),
                 LevelPiece,
                 Transform::from_xyz(x * level.half.x, 4.2, z * level.half.y)
@@ -1316,11 +1358,11 @@ pub fn spring_weather(
                         life: 1.7,
                     },
                     NotShadowCaster,
-                    Mesh3d(art.chip.clone()),
-                    MeshMaterial3d(art.snow.clone()),
+                    Mesh3d(art.seed.clone()),
+                    MeshMaterial3d(art.pigment.clone()),
                     LevelPiece,
                     Transform::from_xyz(clock.spot.pos.x, 0.75, clock.spot.pos.y)
-                        .with_scale(Vec3::new(0.45, 0.2, 0.45)),
+                        .with_scale(Vec3::splat(1.7)),
                 ));
             }
         }
@@ -1465,6 +1507,8 @@ pub fn animate(
                 let stage = match (cell.kind, cell.bites) {
                     (CellKind::Flower, 0) => &kit.rosettes[tuft.variety],
                     (CellKind::Flower, _) => &flora.blossoms[tuft.variety % 3],
+                    (_, 0) if cell.thorny => &kit.thorn_stubble,
+                    _ if cell.thorny => &kit.thorn_grass,
                     (_, 0) => &flora.stubble,
                     (_, 2) => &flora.tall,
                     _ => &flora.grass[tuft.variety],
@@ -1538,6 +1582,7 @@ pub fn animate(
             }
             (_, _, _, Some(shadow), _) => {
                 let a = &garden.animals[shadow.0.index()];
+                v.set_if_neq(shown(!(garden.finished && garden.level().raft.is_some())));
                 let (pos, facing, _) = celebration.crew_pose(shadow.0, a);
                 t.translation = Vec3::new(pos.x, 0.046 + crate::snow::height(&garden, pos), pos.y);
                 t.rotation = Quat::from_rotation_y(facing.x.atan2(facing.y));
@@ -1613,12 +1658,7 @@ pub fn celebrate(
             celebration.walks = [Vec::new(), Vec::new()];
             // Play at the anchor supplied by the garden model.
             let level = garden.level();
-            let finale = level
-                .quay
-                .map(|p| (p, &kit.departure))
-                .or_else(|| level.gate.map(|p| (p, &kit.parade)))
-                .or_else(|| level.feast.map(|p| (p, &kit.feast)));
-            if let Some((anchor, film)) = finale {
+            if let Some((anchor, film)) = kit.finale(level) {
                 commands.spawn((
                     LevelPiece,
                     Procession,
@@ -1626,7 +1666,7 @@ pub fn celebrate(
                     Transform::from_xyz(anchor.x, 0., anchor.y),
                 ));
             }
-            if let Some(picnic) = level.feast.or(level.picnic) {
+            if let Some(picnic) = level.feast.or(level.mayfest).or(level.picnic) {
                 for (kind, seat) in PICNIC_SEATS {
                     let mut path = garden.route_to(kind, picnic + seat);
                     path.push(garden.animals[kind.index()].pos);
@@ -1760,12 +1800,8 @@ pub fn start_procession(
     garden: Res<Garden>,
     mut players: Query<(Entity, &mut AnimationPlayer), Added<AnimationPlayer>>,
 ) {
-    let film = if garden.level().feast.is_some() {
-        &kit.feast
-    } else if garden.level().quay.is_some() {
-        &kit.departure
-    } else {
-        &kit.parade
+    let Some((_, film)) = kit.finale(garden.level()) else {
+        return;
     };
     for (entity, mut player) in &mut players {
         commands
@@ -1945,7 +1981,7 @@ pub fn move_cows(
         } else {
             (1. - pace) * (0.88 + 0.09 * (garden.time * 3. + piece.index as f32).sin())
         };
-        pose_animal(&mut morphs, step, graze, 0., 0., dt);
+        pose_animal(&mut morphs, false, step, graze, 0., 0., dt);
         let rotation = Quat::from_rotation_y(cow.facing.x.atan2(cow.facing.y))
             * Quat::from_rotation_z(0.027 * step);
         t.rotation = t.rotation.slerp(rotation, 1. - (-dt * 10.).exp());
@@ -2106,7 +2142,13 @@ pub fn picnic_camera(
     let wharf = level
         .quay
         .map(|q| q + Vec2::new(1.1 + 6.3 * sailing, 1.8 + 4.4 * sailing * sailing));
+    let lake = level.raft.map(|p| {
+        let travel = smooth((since - 2.67) / 6.33);
+        p + Vec2::new(3.2 * travel, -3.98 - 4.37 * travel)
+    });
     let spot = wharf
+        .or(lake)
+        .or(level.mayfest)
         .or(level.feast)
         .or(level.picnic)
         .or(level.gate.map(|g| g + Vec2::new(1.65, -3.)));
@@ -2117,14 +2159,18 @@ pub fn picnic_camera(
             0.
         };
     let p = spot.unwrap_or_default();
-    let close_scale = if level.feast.is_some() {
+    let close_scale = if level.mayfest.is_some() {
+        0.43
+    } else if level.feast.is_some() || lake.is_some() {
         0.34
     } else if level.picnic.is_some() {
         PICNIC_SCALE
     } else {
         0.5
     };
-    let target = if level.feast.is_some() {
+    let target = if level.mayfest.is_some() || lake.is_some() {
+        Vec3::new(p.x, 1.15, p.y)
+    } else if level.feast.is_some() {
         Vec3::new(p.x, 1.26, p.y - 0.45)
     } else {
         Vec3::new(p.x - 1.65, 0.42, p.y - 0.2)
@@ -2222,11 +2268,13 @@ pub fn scatter(commands: &mut Commands, art: &Effects, base: Vec3, chip: Chip) {
             let index = match kind {
                 WeedKind::Bramble => 0,
                 WeedKind::Scrub => 1,
-                WeedKind::Thistle | WeedKind::Dandelion => 2,
+                WeedKind::Thistle => 2,
+                WeedKind::Dandelion => 4,
                 WeedKind::Seaweed => 3,
             };
             (&art.browse[index], &art.pigment, Vec3::ONE)
         }
+        Chip::Thorn => (&art.browse[5], &art.pigment, Vec3::ONE),
         Chip::Blossom(i) => (&art.blossom_clippings[i], &art.pigment, Vec3::ONE),
     };
     let (count, height, gravity, life) = match chip {

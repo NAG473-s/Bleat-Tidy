@@ -17,7 +17,7 @@ def turn(obj, key, pivot, radians, leg_length=1.0):
 
 
 def pasture_poses(
-    group, legs, head, shoulder, *, jumper=False, bell=None, jaw=None, blades=None
+    group, legs, head, shoulder, *, jumper=False, flight=False, bell=None, jaw=None, blades=None
 ):
     # The single-mesh export joins parts by shape-key name. Keep the same order on every part.
     keys = ["Basis", "Left stride", "Right stride", "Graze"]
@@ -25,6 +25,8 @@ def pasture_poses(
         keys.append("Gather legs")
     if jaw is not None:
         keys.append("Chew")
+    if flight:
+        keys.append("Fliegen")
     for obj in group.objects:
         for name in keys:
             obj.shape_key_add(name=name, from_mix=False)
@@ -33,6 +35,8 @@ def pasture_poses(
         swing = 0.49 if left == front else -0.49
         for key, angle in [("Left stride", swing), ("Right stride", -swing)]:
             turn(leg, key, pivot, angle)
+        if flight:
+            turn(leg, "Fliegen", pivot, -0.78 if front else 0.66, 1.06)
         if jumper:
             turn(leg, "Gather legs", pivot, 0.51 if front else -0.58, 0.63)
     grazing = 1.17

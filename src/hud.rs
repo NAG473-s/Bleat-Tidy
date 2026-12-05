@@ -451,7 +451,25 @@ pub fn setup(mut commands: Commands, assets: Res<AssetServer>, star_icons: Res<S
                 });
                 stat(p, &fonts, Label::Weeds, Some(Show::Weeds));
                 stat(p, &fonts, Label::Lambs, Some(Show::Lambs));
-                stat(p, &fonts, Label::Glee, Some(Show::Glee));
+                p.spawn((
+                    Show::Glee,
+                    Node {
+                        align_items: AlignItems::Center,
+                        column_gap: px(4),
+                        ..default()
+                    },
+                ))
+                .with_children(|p| {
+                    p.spawn((
+                        ImageNode::new(assets.load("ui/icon_cherry.png")),
+                        Node {
+                            width: px(24),
+                            height: px(24),
+                            ..default()
+                        },
+                    ));
+                    stat(p, &fonts, Label::Glee, None);
+                });
                 stat(p, &fonts, Label::Flowers, Some(Show::Flowers));
                 stat(p, &fonts, Label::Time, None);
             });
@@ -712,7 +730,7 @@ fn label_text(label: Label, g: &Garden, online: &Online, inputs: Inputs) -> Stri
             let found = g.lambs.len() - g.lambs_missing();
             format!("Lämmer  {found} / {}", g.lambs.len())
         }
-        Label::Glee => format!("Kirschglück  {} s", g.glee.ceil() as u32),
+        Label::Glee => format!("{} s", g.glee.ceil() as u32),
         Label::Flowers => format!("Blumen  {} / {flowers}", flowers - g.flowers_eaten),
         Label::Time => format!("Zeit  {} / {}", clock(g.time), clock(level.par)),
         Label::Online => match online.mode {
@@ -912,13 +930,14 @@ fn snowy(level: &crate::level::Level) -> bool {
 
 /// The pause dialog opens at once, the finish dialog after the animals have cheered.
 fn dialog_open(g: &Garden, screen: &State<Screen>, celebration: &Celebration) -> bool {
-    let delay = if g.level().feast.is_some() {
-        FEAST_SECONDS
-    } else if g.level().quay.is_some() {
-        DEPARTURE_SECONDS
-    } else {
-        CHEER_SECONDS
-    };
+    let delay =
+        if g.level().feast.is_some() || g.level().mayfest.is_some() || g.level().raft.is_some() {
+            FEAST_SECONDS
+        } else if g.level().quay.is_some() {
+            DEPARTURE_SECONDS
+        } else {
+            CHEER_SECONDS
+        };
     let cheered = celebration.since.is_some_and(|s| s >= delay);
     *screen.get() == Screen::Playing && (g.paused || (g.finished && cheered))
 }

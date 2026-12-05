@@ -6,63 +6,7 @@ Für neue Modelle gelten dieselben Maße und Farben wie für die Obstwiese. Je M
 
 ## Offen
 
-Welt 5, der Frühling, und Welt 6, der Sommer, spielen mit Platzhaltern, bis diese neunzehn Aufträge geliefert sind. Die 44 Aufträge der ersten vier Welten sind erledigt. [Weltplanung Sommer](planung-sommer.md) · [Weltplanung Frühling](planung-fruehling.md) · [Weltplanung Alm](planung-alm.md) · [Weltplanung Küste](planung-kueste.md) · [Weltplanung Winter](planung-winter.md)
-
-### 45. Die fünf Frühlingsgärten
-
-- **Wofür:** die Gartenmodelle von Garten 21 bis 25: Löwenzahnwiese (28 × 16 m), Lämmerweide (30 × 18 m), Aprilgarten (32 × 18 m), Lämmerpferch (34 × 20 m) und Maiwiese (40 × 24 m).
-- **Platzhalter:** einfache Formen (`Look::Shapes`): grüne Fläche, Lattenzaun, Hecken als Quader, Kugelbäume. Die Pferche sind vier Bretterwände mit zwei Pfosten am Schlupf, die feuchten Senken dunkelgrüne Flächen.
-- **Liefern:** `assets/models/loewenzahnwiese.glb`, `laemmerweide.glb`, `aprilgarten.glb`, `laemmerpferch.glb` und `maiwiese.glb`, jedes mit den Markern seiner Vorlage in `assets/gardens/` (gleicher Name, `.gltf`). Zu sehen sein müssen: der Pferchzaun mit einem Lämmerschlupf, durch den sichtbar kein Schaf passt (an jedem `Schlupf`-Marker), die feuchten Senken als satteres, dunkleres Grün mit Pfützen (`Wuchs`), blühende Obstbäume (`Baum`), Hecken (`Block`) und auf der Maiwiese der Maibaum in der Mitte. Die neuen Markertypen stehen in [planung-fruehling.md](planung-fruehling.md).
-- **Einbau:** in [src/level.rs](src/level.rs) bei den fünf Gärten `look: Look::Model(...)` und `markers` auf das GLB setzen. Zaun und Senken in `meadow::shapes` entfallen dann von selbst.
-
-### 46. Lamm
-
-- **Wofür:** die Lämmer, die warten, neben dem Schaf herlaufen und im Pferch grasen. Bis zu vier je Garten.
-- **Platzhalter:** das Schafmodell auf halber Größe.
-- **Liefern:** `assets/models/lamb.glb`, etwa 60 cm lang, ein Mesh, mit den Formschlüsseln des Schafs in derselben Reihenfolge (Schritt links, Schritt rechts, Kopf senken, `Chew`). Wartende Lämmer hüpfen auf der Stelle, das macht das Spiel.
-- **Einbau:** in `meadow::setup` `Kit::lamb` auf das neue Modell zeigen lassen und `LAMB_SIZE` auf 1 setzen.
-
-### 47. Pusteblume
-
-- **Wofür:** der Löwenzahn mit Samenkugel, den die Ziege frisst und der sich aussät.
-- **Platzhalter:** das Distelmodell. Die fliegenden Schirmchen sind die weißen Flocken des Schneefalls.
-- **Liefern:** `assets/models/dandelion.glb` mit Grundradius 1 m (das Spiel skaliert auf den Marker, meist 0,7 m) und drei Formschlüsseln zum Abfressen wie bei der Distel. Dazu ein einzelnes Schirmchen als `assets/models/dandelion_seed.glb`, etwa 8 cm, und abgerissene Stängel als fünftes Mesh in `assets/models/browse_clippings.glb`.
-- **Einbau:** in `meadow::build_level` und `meadow::scatter` bekommt `WeedKind::Dandelion` sein eigenes Mesh, in `meadow::spring_weather` ersetzt das Schirmchen die Flocke.
-
-### 48. Frühlingsgras und Frühlingsblumen
-
-- **Wofür:** die Pflanzen der Welt: kurzes Gras, hohes Gras nach dem Regen, Stoppeln und drei Blumen für die Beete.
-- **Platzhalter:** die Pflanzen des Dorfs.
-- **Liefern:** `assets/models/spring_grass.glb` mit drei Meshes (frisches Gras, eins mit Gänseblümchen, eins mit Klee), `spring_grass_tall.glb`, `spring_stubble.glb` sowie `tulip.glb`, `daffodil.glb` und `crocus.glb`. Maße und Aufbau wie bei den Winterpflanzen.
-- **Einbau:** in `meadow::setup` eine `Flora` für den Frühling anlegen und in `Kit::flora` zurückgeben.
-
-### 49. Frühlingskulisse
-
-- **Wofür:** die Umgebung hinter dem Zaun: blühende Obstwiesen, Fachwerkdorf, frisches Grün.
-- **Platzhalter:** das Leinentuch der Dorfgärten unter einem hellgrünen Himmel.
-- **Liefern:** `assets/models/fruehling_kulisse.glb`. Die Kulisse lässt die 40 × 24 Meter große Maiwiese frei und wird für kleinere Gärten zusammengeschoben wie im Winter. Himmelsfarbe `#CDE4D2`, oder eine bessere in der Blender-Szene.
-- **Einbau:** in `meadow::setup` zur Liste der Kulissen hinzufügen, in `meadow::build_level` die Zeile entfernen, die den Frühling auf das Leinentuch stellt, und die Skalierung des Winters übernehmen.
-
-### 50. Regentropfen
-
-- **Wofür:** der Schauer im Aprilgarten und auf der Maiwiese.
-- **Platzhalter:** blaue Kügelchen, die schräg fallen.
-- **Liefern:** `assets/models/raindrop.glb`, ein schmaler Tropfen von etwa 12 cm, und wenn gewünscht ein Spritzer für den Aufprall.
-- **Einbau:** in `meadow::spring_weather` das Mesh der Tropfen tauschen.
-
-### 51. Frühlingskarte und Medaillons
-
-- **Wofür:** die fünfte Seite der Gartenkarte und die Vorschaubilder der fünf Gärten.
-- **Platzhalter:** hellgrüner Grund ohne Bild, die Stationen sind einfarbige Scheiben.
-- **Liefern:** `assets/ui/map_fruehling.png` mit 1944 × 800 Pixeln, die fünf Stationen an denselben Stellen wie auf den anderen Karten. Dazu `assets/ui/garden21.png` bis `garden25.png` mit je 520 × 200 Pixeln.
-- **Einbau:** Die Karte zeigt die Bilder, sobald die Dateien da sind. Danach die Ausnahme für den Frühling im Test `each_world_has_its_own_page_of_gardens` in [src/map.rs](src/map.rs) entfernen.
-
-### 52. Maifest
-
-- **Wofür:** der Abschluss der Maiwiese, wie Almabtrieb, Kutter und Winterfest.
-- **Platzhalter:** das Picknick.
-- **Liefern:** `assets/models/maifest.glb` als animierte Szene von etwa neun Sekunden: Bänder am Maibaum, die Lämmer springen im Kreis, die Gäste kommen dazu. Die Szene beginnt an einem `Maifest`-Marker im Modell der Maiwiese.
-- **Einbau:** wie das Winterfest: Marker in [src/layout.rs](src/layout.rs) lesen, `Finale::load` in `meadow::setup`, Wartezeit der Wertung in `hud::dialog_open`.
+Für Frühling und Sommer sind die beiden Klangaufträge offen. Die Grafikaufträge für alle sechs Welten sind umgesetzt. [Weltplanung Frühling](planung-fruehling.md) · [Weltplanung Sommer](planung-sommer.md)
 
 ### 53. Klang des Frühlings
 
@@ -70,69 +14,6 @@ Welt 5, der Frühling, und Welt 6, der Sommer, spielen mit Platzhaltern, bis die
 - **Platzhalter:** die Dorfmusik. Das Lamm blökt mit der leiseren Stimme des Schafs, der Schauer beginnt mit dem Geräusch des Siels, Samenflug und Keimen sind stumm.
 - **Liefern:** als 16-Bit-PCM-WAV in `assets/audio/`: `music_fruehling.wav`, `lamb.wav` (helles Blöken), `rain.wav` (ein Schauer von fünf Sekunden), `seeds.wav` (leises Rieseln von zwei Sekunden vor dem Samenflug) und `sprout.wav` (kurzes Ploppen beim Keimen).
 - **Einbau:** `Music` in [src/music.rs](src/music.rs) um den Frühling erweitern, die Geräusche in `Sounds` in [src/main.rs](src/main.rs) laden und in `play` an den markierten Stellen abspielen.
-
-### 54. Die fünf Sommergärten
-
-- **Wofür:** die Gartenmodelle von Garten 26 bis 30: Kirschgarten (28 × 16 m), Rosengarten (30 × 18 m), Heckenzimmer (32 × 18 m), Spielplatz (34 × 20 m) und Seegut (40 × 24 m).
-- **Platzhalter:** einfache Formen (`Look::Shapes`): grüne Fläche, Lattenzaun, Buchshecken als niedrige grüne Quader, hohe Hecken als dunkelgrüne Quader von 1,8 m, Kugelbäume. Am Seegut liegt hinter dem Nordzaun ein blauer Streifen als See.
-- **Liefern:** `assets/models/kirschgarten.glb`, `rosengarten.glb`, `heckenzimmer.glb`, `spielplatz.glb` und `seegut.glb`, jedes mit den Markern seiner Vorlage in `assets/gardens/` (gleicher Name, `.gltf`). Zu sehen sein müssen: niedrige Buchshecken an den `Mauer`-Markern, über die die Ziege sichtbar springen kann, mannshohe Hecken an den `Block`-Markern, zwei Torpfosten an jeder `Pforte`, auf dem Spielplatz ein Sandkasten und eine Bank, am Seegut der Holzsteg am `Floss`-Marker und das Seeufer mit Schilf hinter dem Nordzaun. Die neuen Markertypen stehen in [planung-sommer.md](planung-sommer.md).
-- **Einbau:** in [src/level.rs](src/level.rs) bei den fünf Gärten `look: Look::Model(...)` und `markers` auf das GLB setzen. Hecken, Zaun und See in `meadow::shapes` entfallen dann von selbst.
-
-### 55. Kirschbaum
-
-- **Wofür:** der Baum, den die Ziege schüttelt, und die Kirschen, die das Schaf frisst.
-- **Platzhalter:** ein brauner Zylinder als Stamm, eine grüne Kugel als Krone, rote Kugeln an der Krone und im Gras.
-- **Liefern:** `assets/models/cherry_tree.glb` mit Stammradius 1 m (das Spiel skaliert auf den Marker, meist 0,6 m), einem Formschlüssel `Schuetteln` für die wackelnde Krone und den hängenden Kirschen als eigenem Mesh, damit sie nach dem Schütteln verschwinden. Dazu `assets/models/cherry.glb`, eine Kirsche mit Stiel, etwa 6 cm.
-- **Einbau:** in [src/summer.rs](src/summer.rs) Stamm und Krone durch das Modell ersetzen, den Formschlüssel abspielen, wenn die Kirschen fallen, und die Kugeln der Kirschen durch `cherry.glb`.
-
-### 56. Rosenbusch und Dornensaum
-
-- **Wofür:** die Rosenbüsche und das dornige Gras rundherum, das nur die Ziege schneidet.
-- **Platzhalter:** ein dunkelgrüner Zylinder mit rosa Kugeln, über jedem dornigen Grasbüschel ein rötlicher Schleier, bis die Ziege ihn schneidet.
-- **Liefern:** `assets/models/rose_bush.glb` mit drei Meshes in drei Rosenfarben, Radius 1 m. Dazu `thorn_grass.glb` (Gras mit Dornenranken, Maße wie das kurze Gras), `thorn_stubble.glb` (der geschnittene Saum) und abgeschnittene Ranken als fünftes Mesh in `assets/models/browse_clippings.glb`.
-- **Einbau:** in [src/summer.rs](src/summer.rs) die Büsche mit dem Modell zeichnen und die Schleier weglassen. In `meadow::build_level` die dornigen Zellen (`Cell::thorny`) mit `thorn_grass` und `thorn_stubble` bepflanzen, bei `Harvest::trim` die Ranken ausstreuen.
-
-### 57. Pforte und Trittplatte
-
-- **Wofür:** die Pforten in den hohen Hecken, ihre Trittplatten und die Hecken selbst.
-- **Platzhalter:** ein braunes Brett zwischen zwei Pfosten, eine graue Scheibe mit goldenem Rand, der aufleuchtet, solange jemand darauf steht, und eine Perlenschnur von der Platte zur Pforte.
-- **Liefern:** `assets/models/swing_gate.glb` (Flügel 1,6 m breit, Scharnier im Ursprung, geschlossen entlang +X), `gate_post.glb`, `pressure_plate.glb` (Radius 0,6 m, Formschlüssel `Gedrueckt`, mit einer Kette, die zum Pfosten zeigt) und `hedge.glb`, ein Heckenstück 1 m lang, 0,5 m dick und 1,8 m hoch, das entlang der `Block`-Marker gekachelt wird.
-- **Einbau:** in [src/summer.rs](src/summer.rs) Flügel, Pfosten und Platten durch die Modelle ersetzen. Der Flügel dreht sich schon nach `Garden::swing_gate_open`, der Formschlüssel der Platte folgt dem goldenen Leuchten.
-
-### 58. Wippe
-
-- **Wofür:** die Wippe über der Buchshecke, mit der die Ziege das Schaf hinüberschickt.
-- **Platzhalter:** ein braunes Brett auf einem grauen Zylinder, goldene Ringe am Boden, weiße Perlen als Flugbahn, solange das Schaf auf einem Ende steht.
-- **Liefern:** `assets/models/seesaw.glb` mit zwei Meshes, Bock und Brett, 3,6 m lang, Drehpunkt im Ursprung. Dazu am Schafmodell eine Pose `Fliegen` mit ausgestreckten Beinen.
-- **Einbau:** in [src/summer.rs](src/summer.rs) Bock und Brett ersetzen, das Brett neigt sich schon nach `Garden::tilts`. In `meadow::move_animals` das fliegende Schaf (`Garden::flight`) in die Pose bringen.
-
-### 59. Sommergras und Sommerblumen
-
-- **Wofür:** die Pflanzen der Welt: kurzes Gras, hohes Gras, Stoppeln und drei Blumen für die Beete.
-- **Platzhalter:** die Pflanzen des Dorfs.
-- **Liefern:** `assets/models/summer_grass.glb` mit drei Meshes (Gras, eins mit Klee, eins mit Schafgarbe), `summer_grass_tall.glb`, `summer_stubble.glb` sowie `lavender.glb`, `cornflower.glb` und `poppy.glb`. Maße und Aufbau wie bei den Winterpflanzen.
-- **Einbau:** in `meadow::setup` eine `Flora` für den Sommer anlegen und in `Kit::flora` zurückgeben.
-
-### 60. Sommerkulisse
-
-- **Wofür:** die Umgebung hinter dem Zaun: der See mit Schilf, das Gutshaus mit Terrasse, Pappeln und Kornfelder.
-- **Platzhalter:** das Leinentuch der Dorfgärten unter einem hellblauen Himmel.
-- **Liefern:** `assets/models/sommer_kulisse.glb`. Der See liegt hinter dem Nordzaun. Die Kulisse lässt das 40 × 24 Meter große Seegut frei und wird für kleinere Gärten zusammengeschoben wie im Winter. Himmelsfarbe `#BFE3F0`, oder eine bessere in der Blender-Szene.
-- **Einbau:** in `meadow::setup` zur Liste der Kulissen hinzufügen, in `meadow::build_level` die Zeile entfernen, die den Sommer auf das Leinentuch stellt, und die Skalierung des Winters übernehmen.
-
-### 61. Sommerkarte, Medaillons und Kirschsymbol
-
-- **Wofür:** die sechste Seite der Gartenkarte, die Vorschaubilder der fünf Gärten und das Symbol für das Kirschglück.
-- **Platzhalter:** hellblauer Grund ohne Bild, einfarbige Scheiben als Stationen, oben der Text „Kirschglück“ mit den Sekunden.
-- **Liefern:** `assets/ui/map_sommer.png` mit 1944 × 800 Pixeln, die fünf Stationen an denselben Stellen wie auf den anderen Karten. Dazu `assets/ui/garden26.png` bis `garden30.png` mit je 520 × 200 Pixeln und `assets/ui/icon_cherry.png` mit 64 × 64 Pixeln.
-- **Einbau:** Die Karte zeigt die Bilder, sobald die Dateien da sind. Danach die Ausnahme für den Sommer im Test `each_world_has_its_own_page_of_gardens` in [src/map.rs](src/map.rs) entfernen. Das Symbol zeigt [src/hud.rs](src/hud.rs) vor den Sekunden statt des Worts.
-
-### 62. Floßfahrt
-
-- **Wofür:** der Abschluss des Seeguts, wie Almabtrieb, Kutter, Winterfest und Maifest.
-- **Platzhalter:** das Picknick am `Floss`-Marker auf dem Steg, dazu ein braunes Brett als Floß auf dem See.
-- **Liefern:** `assets/models/flossfahrt.glb` als animierte Szene von etwa neun Sekunden: das Floß mit Girlande, Lampions und einem Korb Kirschen, die Gäste und die Lämmer warten an Bord, die Ziege steigt dem Schaf auf den Rücken, das Floß legt ab und treibt in die Abendsonne, Schwalben fliegen und Glühwürmchen steigen auf. Die Szene beginnt am `Floss`-Marker im Modell des Seeguts.
-- **Einbau:** wie das Winterfest: `Finale::load` in `meadow::setup`, Wartezeit der Wertung in `hud::dialog_open`. In [src/level.rs](src/level.rs) das Picknick nicht mehr auf den Steg legen.
 
 ### 63. Klang des Sommers
 
@@ -347,3 +228,71 @@ Ein Glockenspiel spielt die Gartenmelodie in d-Moll über gezupften Saiten. Auf 
 Gras, Stoppeln und Mähbahnen nehmen den Schatten von Zäunen, Bäumen und Tieren an. Die vier Welten haben eigene Sonnenstände und Himmelsfarben. Am Winterhof geht das Tageslicht beim Fest in die Dämmerung über. [Vergleich aus derselben Spielkamera](art/weidelicht.webp)
 
 Tagpfauenauge, Apollo, Hauhechel-Bläuling und Rotkehlchen haben je zwei bewegliche Flügelposen. Sie besuchen lebende Pflanzen der geschützten Beete. Für jede der zwölf Pflanzenarten gibt es eine abgeknickte Blattrosette. Beim Mähen lösen sich je nach Art Blütenblätter, Ährchen oder kleine Blütenzweige. Die Blender-Datei enthält die Besucher und eine zweite Szene mit den Pflanzenresten. [Nahaufnahmen im Spiel](art/bluetenbesucher.webp) · [Blender-Datei](art/Blumenbeete.blend) · [Besucher](assets/models/blossom_visitors.glb) · [Blattrosetten](assets/models/flower_rosettes.glb) · [Blüten und Ährchen](assets/models/flower_clippings.glb)
+
+### 45. Die fünf Frühlingsgärten
+
+Die Löwenzahnwiese, Lämmerweide, der Aprilgarten, der Lämmerpferch und die Maiwiese verwenden ihre Gartenmodelle samt ursprünglichen Spielmarkern. Die feuchten Senken tragen flache Pfützen. Im Zaun der Pferche sitzt genau am Schlupf ein kleiner Durchlass mit niedrigem Querbalken. [Blender-Originale](art/Fruehling.blend) · [Lämmerpferch](assets/models/laemmerpferch.glb)
+
+### 46. Lamm
+
+Die Lämmer haben ihren eigenen Körper mit kurzem Vlies, breiten Ohren und feinen Hufen. Sie laufen, senken den Kopf und kauen mit vier Formschlüsseln. [Lamm](assets/models/lamb.glb)
+
+### 47. Pusteblume
+
+An der Blattrosette stehen gelbe Blüten und helle Samenkugeln. Beim Abfressen verschwinden zuerst die Köpfe. Vor der Aussaat treiben einzelne Schirmchen davon. Der abgerissene Stängel liegt im fünften Mesh der Fraßspuren. [Pusteblume](assets/models/dandelion.glb) · [Schirmchen](assets/models/dandelion_seed.glb) · [Fraßspuren](assets/models/browse_clippings.glb)
+
+### 48. Frühlingsgras und Frühlingsblumen
+
+Zwischen frischen Halmen stehen kleine Gänseblümchen und Klee. Hohes Gras nach einem Schauer und kurz gemähte Stoppeln unterscheiden sich im Umriss. In den Beeten wachsen Tulpen, Narzissen und Krokusse. Beim Mähen bleiben die Blattrosetten der jeweiligen Art stehen. [Gräser](assets/models/spring_grass.glb) · [Tulpe](assets/models/tulip.glb) · [Narzisse](assets/models/daffodil.glb) · [Krokus](assets/models/crocus.glb)
+
+### 49. Frühlingskulisse
+
+Hinter dem Zaun stehen rosa und weiß blühende Obstbäume vor einem Fachwerkdorf. Die Kulisse schließt an jede der fünf Weidegrößen an. [Frühlingskulisse](assets/models/fruehling_kulisse.glb)
+
+### 50. Regentropfen
+
+Während eines Schauers fallen schmale, zwölf Zentimeter lange Tropfen mit heller Kante über den Aprilgarten und die Maiwiese. In den Pfützen der Senken breiten sich während des Regens Ringe aus. [Regentropfen](assets/models/raindrop.glb)
+
+### 51. Frühlingskarte und Medaillons
+
+Die illustrierte Karte führt durch Obstgärten bis zum Maibaum. Ihre fünf Medaillons zeigen Aufnahmen der jeweiligen Spielgärten. [Frühlingskarte](assets/ui/map_fruehling.png) · [Lämmerweide](assets/ui/garden22.png)
+
+### 52. Maifest
+
+Am Marker `Maifest` führen vier Lämmer bunte Bänder um den Maibaum. Die Gäste kommen von außen dazu. Die Kamera fährt an den Baum heran und die Wertung erscheint nach neun Sekunden. [Maifest](assets/models/maifest.glb) · [Aufnahmen aus dem Spiel](art/jahreszeiten.webp)
+
+### 54. Die fünf Sommergärten
+
+Kirschgarten, Rosengarten, Heckenzimmer, Spielplatz und Seegut verwenden ihre Gartenmodelle samt ursprünglichen Spielmarkern. Buchshecken markieren die Sprunghöhe der Ziege, die hohen Hecken bilden die Gartenräume. Hinter dem Spielplatzzaun stehen Sandkasten und Bank. Am Seegut führt ein Holzsteg durch den Nordzaun zum See. [Blender-Originale](art/Sommer.blend) · [Seegut](assets/models/seegut.glb)
+
+### 55. Kirschbaum
+
+Reife Kirschpaare hängen außen an den Zweigen. Beim Schütteln wippt die Krone, die Zweige verlieren ihre Früchte und die essbaren Kirschen fallen auf die vorgesehenen Grasstellen. [Kirschbaum](assets/models/cherry_tree.glb) · [Kirschen mit Stielen](assets/models/cherry.glb)
+
+### 56. Rosenbusch und Dornensaum
+
+Rosa, apricotfarbene und mauvefarbene Rosen wachsen über dem dornigen Saum. Die Ziege hinterlässt kurze Schnittstellen und wirft Ranken auf. Die Rosenranke belegt Mesh sechs der Fraßspuren, direkt nach dem Löwenzahnstängel aus Auftrag 47. [Rosen](assets/models/rose_bush.glb) · [Dornengras](assets/models/thorn_grass.glb) · [Geschnittener Saum](assets/models/thorn_stubble.glb)
+
+### 57. Pforte und Trittplatte
+
+Die Holzpforte dreht sich am Scharnier zwischen zwei Pfosten. Eine geschmiedete Kette verbindet die Steinplatte mit dem Tor. Unter einem Tier oder Heuballen senkt sich die Trittfläche und der Messingring leuchtet. Die mannshohen Hecken bestehen aus gekachelten Abschnitten. [Pforte](assets/models/swing_gate.glb) · [Pfosten](assets/models/gate_post.glb) · [Trittplatte und Kette](assets/models/pressure_plate.glb) · [Heckenstück](assets/models/hedge.glb)
+
+### 58. Wippe
+
+Zwei farbige Sitze und Griffe kennzeichnen die Enden. Beim Kippen dreht sich das Brett im feststehenden Bock. Das fliegende Schaf streckt die Beine mit dem Formschlüssel `Fliegen`. [Wippe](assets/models/seesaw.glb) · [Schaf](assets/models/sheep.glb)
+
+### 59. Sommergras und Sommerblumen
+
+Heller Klee, Schafgarbe und längere Ähren prägen die Sommerwiese. Die Beete tragen Lavendel, Kornblumen und Mohn, mit eigenen Blütenfragmenten und geschnittenen Blattrosetten. [Sommergras](assets/models/summer_grass.glb) · [Lavendel](assets/models/lavender.glb) · [Kornblume](assets/models/cornflower.glb) · [Mohn](assets/models/poppy.glb)
+
+### 60. Sommerkulisse
+
+Hinter den Sommergärten liegen das Seeufer mit Schilf, Pappelreihen, Kornfelder und ein Gutshaus mit Terrasse. Bewegte Lichtstreifen ziehen über die Wasserfläche. [Sommerkulisse](assets/models/sommer_kulisse.glb)
+
+### 61. Sommerkarte, Medaillons und Kirschsymbol
+
+Die illustrierte Karte führt von der Obstwiese zum See. Fünf Spielaufnahmen zeigen die Stationen. Das Kirschpaar im HUD steht vor der verbleibenden Glückszeit. [Sommerkarte](assets/ui/map_sommer.png) · [Spielplatz](assets/ui/garden29.png) · [Kirschsymbol](assets/ui/icon_cherry.png)
+
+### 62. Floßfahrt
+
+Am Marker `Floss` legt das geschmückte Floß ab. Die Ziege steigt dem Schaf auf den Rücken. Lämmer und Gäste fahren mit, über der Abendspiegelung steigen Glühwürmchen auf und Schwalben kreisen. Die Kamera folgt der neunsekündigen Fahrt. [Floßfahrt](assets/models/flossfahrt.glb) · [Aufnahmen aus dem Spiel](art/jahreszeiten.webp)

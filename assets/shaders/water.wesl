@@ -1,10 +1,11 @@
 import bevy_pbr::render::forward_io::VertexOutput;
 
-@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> seconds: f32;
+@group(constants::MATERIAL_BIND_GROUP) @binding(0) var<uniform> phase: vec4<f32>;
 
 // Glints over the village and mountain water, and translucent tidal water over coastal silt.
 @fragment
 fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
+    let seconds = phase.x;
     let p = in.uv * 2.0 - 1.0;
     let seed = in.uv_b.y;
 
@@ -28,6 +29,21 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
     let dimple = (1.0 - smoothstep(.04,.20,radius)) * (.19 + .15*cos(age*6.283));
     let circles = rim * sin(age * 3.14159) * light + dimple;
 
+    if in.uv_b.x > 2.5 {
+        // Blue reflected sky and a broken band of evening light lead the eye out from the jetty.
+        let xz = in.world_position.xz;
+        let swell = xz.y*1.72 + .19*sin(xz.x*1.51 + seconds*.51) - seconds*.43;
+        let crest = 1.0 - smoothstep(.015,.070+min(.12,fwidth(swell)),abs(fract(swell)-.52));
+        let broken = smoothstep(.15,.83,cos(xz.x*2.7 + floor(swell)*1.61 - seconds*.22));
+        let reflection = exp(-abs(xz.x - 3.2 + sin(xz.y*.41)*.8)*.26);
+        let shore = smoothstep(.30,1.,p.y);
+        let blue = mix(vec3<f32>(.095,.32,.38),vec3<f32>(.17,.43,.42),shore);
+        let dusk = phase.y;
+        let bed = mix(blue,vec3<f32>(.16,.27,.39)+reflection*vec3<f32>(.17,.062,.015),dusk);
+        let sparkle = mix(vec3<f32>(.32,.50,.46),vec3<f32>(.98,.54,.24),dusk*reflection);
+        return vec4<f32>(bed+sparkle*crest*broken,.85);
+    }
+
     if in.uv_b.x > 1.5 {
         // Shallow grey-green water over the silt. Narrow wavelets move across the deeper centre.
         let xz = in.world_position.xz;
@@ -39,6 +55,6 @@ fn fragment(in: VertexOutput) -> @location(0) vec4<f32> {
         return vec4<f32>(depths + vec3<f32>(.19,.24,.21)*crest*broken,.91-edge*.12);
     }
 
-    let alpha = mix(glint * .79, circles * .87, in.uv_b.x);
+    let alpha = mix(glint * .79, circles * .87 * phase.z, in.uv_b.x);
     return vec4<f32>(.61, .86, .80, alpha);
 }

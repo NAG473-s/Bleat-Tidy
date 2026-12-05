@@ -2,6 +2,7 @@
 
 use crate::{
     garden::Garden,
+    level::{Level, World},
     meadow::{Celebration, LevelPiece},
 };
 use bevy::{
@@ -22,7 +23,8 @@ pub enum Patch {
 #[derive(Asset, TypePath, AsBindGroup, Clone, Default)]
 pub struct WaterLight {
     #[uniform(0)]
-    seconds: f32,
+    // Garden time, lake sunset and the strength of the pool rings.
+    phase: Vec4,
 }
 
 impl Material for WaterLight {
@@ -37,21 +39,33 @@ impl Material for WaterLight {
 
 pub fn spawn(
     commands: &mut Commands,
-    patches: &[Patch],
+    level: &Level,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<WaterLight>,
 ) {
-    if patches.is_empty() {
+    if level.water.is_empty() && level.world != World::Sommer {
         return;
     }
-    let surfaces = patches.iter().map(|p| match *p {
+    let surfaces = level.water.iter().map(|p| match *p {
         Patch::Current(t) => (t, 0.),
         Patch::Rings(t) => (t, 1.),
+    });
+    // The lake is the north strip of the backdrop, scaled to meet this garden's fence.
+    let lake = (level.world == World::Sommer).then(|| {
+        let scale = level.half / Vec2::new(20., 12.);
+        (
+            Mat4::from_scale_rotation_translation(
+                Vec3::new(38. * scale.x, 1., 10.74 * scale.y),
+                Quat::IDENTITY,
+                Vec3::new(0., -0.162, -23. * scale.y),
+            ),
+            3.,
+        )
     });
     commands.spawn((
         LevelPiece,
         NotShadowCaster,
-        Mesh3d(meshes.add(surface_mesh(surfaces))),
+        Mesh3d(meshes.add(surface_mesh(surfaces.chain(lake)))),
         MeshMaterial3d(materials.add(WaterLight::default())),
     ));
 }
@@ -104,11 +118,19 @@ pub fn animate(
     mut materials: ResMut<Assets<WaterLight>>,
 ) {
     let seconds = garden.time + celebration.since.unwrap_or(0.);
+    let dusk = if garden.finished && garden.level().raft.is_some() {
+        celebration.since.unwrap_or(0.).smoothstep(0., 5.2)
+    } else {
+        0.
+    };
+    let ripples =
+        garden.level().world != World::Fruehling || (garden.raining() && !garden.finished);
+    let phase = Vec4::new(seconds, dusk, f32::from(ripples), 0.);
     for surface in &surfaces {
         if let Some(mut material) = materials.get_mut(&surface.0)
-            && material.seconds != seconds
+            && material.phase != phase
         {
-            material.seconds = seconds;
+            material.phase = phase;
         }
     }
 }

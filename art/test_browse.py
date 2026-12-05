@@ -82,5 +82,7 @@ class BrowseExport(unittest.TestCase):
                 "02 Pine needle pair",
                 "03 Thistledown",
                 "04 Wrack fork",
+                "05 Dandelion stem",
+                "06 Rose thorn cutting",
             ],
         )

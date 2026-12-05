@@ -1,43 +1,36 @@
-//! The summer's placeholder pieces, drawn from plain shapes until the models of zeichnen.md
-//! (orders 54 to 63) arrive: cherry trees and their cherries, rose bushes with their thorny
-//! seams, gates with plates and bead cords, seesaws with their landing arc, and the cherry-luck
-//! disc under the sheep's mouth.
+//! The moving parts of the estate: fruit trees, hinged gates, pressure plates and seesaws.
 
 use crate::{
-    garden::{CELL, CherryState, GLEE_BITE, Garden, Kind, MUZZLE, SEESAW_STAND},
+    garden::{CherryState, GLEE_BITE, Garden, Kind, MUZZLE, SEESAW_STAND},
     level::{Circle, Rect},
     meadow::LevelPiece,
 };
-use bevy::{light::NotShadowCaster, prelude::*};
+use bevy::{light::NotShadowCaster, mesh::morph::MeshMorphWeights, prelude::*};
 
-/// Where the crown of a cherry tree sits and how big it is.
-const CROWN_HEIGHT: f32 = 2.2;
-const CROWN_RADIUS: f32 = 1.4;
 /// Seconds a cherry takes to fall from the crown.
 const FALL: f32 = 0.4;
 /// How far a gate leaf swings open.
 const SWING: f32 = 100f32.to_radians();
-/// Beads in a cord from a plate to its gate, and in a seesaw's landing arc.
-const CORD_BEADS: usize = 8;
 const ARC_BEADS: usize = 8;
 
 #[derive(Resource)]
 pub struct SummerArt {
-    cube: Handle<Mesh>,
+    tree: Handle<Mesh>,
+    fruit: Handle<Mesh>,
+    cherry: Handle<Mesh>,
+    roses: [Handle<Mesh>; 3],
+    gate: Handle<Mesh>,
+    post: Handle<Mesh>,
+    plate: Handle<Mesh>,
+    chain: Handle<Mesh>,
+    stand: Handle<Mesh>,
+    plank: Handle<Mesh>,
+    pigment: Handle<StandardMaterial>,
     cylinder: Handle<Mesh>,
     sphere: Handle<Mesh>,
     ring: Handle<Mesh>,
-    wood: Handle<StandardMaterial>,
-    bark: Handle<StandardMaterial>,
-    crown: Handle<StandardMaterial>,
-    cherry: Handle<StandardMaterial>,
-    leaves: Handle<StandardMaterial>,
-    bloom: Handle<StandardMaterial>,
-    seam: Handle<StandardMaterial>,
-    stone: Handle<StandardMaterial>,
     gold: Handle<StandardMaterial>,
     glow: Handle<StandardMaterial>,
-    bead: Handle<StandardMaterial>,
     pearl: Handle<StandardMaterial>,
     glee: Handle<StandardMaterial>,
 }
@@ -61,6 +54,7 @@ fn veil(materials: &mut Assets<StandardMaterial>, color: Color) -> Handle<Standa
 
 pub fn setup(
     mut commands: Commands,
+    assets: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -70,23 +64,28 @@ pub fn setup(
         unlit: true,
         ..default()
     });
+    let mesh = |name: &str, i: usize| assets.load(format!("models/{name}.glb#Mesh{i}/Primitive0"));
     commands.insert_resource(SummerArt {
-        cube: meshes.add(Cuboid::new(1., 1., 1.)),
+        tree: mesh("cherry_tree", 0),
+        fruit: mesh("cherry_tree", 1),
+        cherry: mesh("cherry", 0),
+        roses: std::array::from_fn(|i| mesh("rose_bush", i)),
+        gate: mesh("swing_gate", 0),
+        post: mesh("gate_post", 0),
+        plate: mesh("pressure_plate", 0),
+        chain: mesh("pressure_plate", 1),
+        stand: mesh("seesaw", 0),
+        plank: mesh("seesaw", 1),
+        pigment: materials.add(StandardMaterial {
+            perceptual_roughness: 1.,
+            reflectance: 0.,
+            ..default()
+        }),
         cylinder: meshes.add(Cylinder::new(0.5, 1.)),
         sphere: meshes.add(Sphere::new(0.5).mesh().ico(2).unwrap()),
-        // A ring of radius 1 with a thin rim, scaled to each plate and seesaw end.
         ring: meshes.add(Torus::new(0.9, 1.)),
-        wood: matte(&mut materials, 0x9c6b3f),
-        bark: matte(&mut materials, 0x7a5636),
-        crown: matte(&mut materials, 0x6f9f4c),
-        cherry: matte(&mut materials, 0xc8243a),
-        leaves: matte(&mut materials, 0x3f6b3a),
-        bloom: matte(&mut materials, 0xe98aa8),
-        seam: veil(&mut materials, Color::srgba(0.56, 0.24, 0.2, 0.38)),
-        stone: matte(&mut materials, 0xa7a59c),
         gold: matte(&mut materials, 0xc9a23c),
         glow,
-        bead: matte(&mut materials, 0x4a3a2c),
         pearl: matte(&mut materials, 0xf7f3e8),
         glee: veil(&mut materials, Color::srgba(0.95, 0.42, 0.55, 0.28)),
     });
@@ -95,6 +94,16 @@ pub fn setup(
 /// A summer piece that changes while the garden is played.
 #[derive(Component)]
 pub enum Piece {
+    Crown {
+        tree: usize,
+        laden: bool,
+        shake: f32,
+    },
+    Hanging(usize),
+    Treadle {
+        gate: usize,
+        plate: usize,
+    },
     Cherry {
         index: usize,
         shown: CherryState,
@@ -119,8 +128,6 @@ pub enum Piece {
     },
     ArcBead(usize),
     Glee,
-    /// The veil over an untrimmed thorny cell.
-    Thorn(usize),
 }
 
 fn place(mesh: &Handle<Mesh>, paint: &Handle<StandardMaterial>, at: Transform) -> impl Bundle {
@@ -135,8 +142,8 @@ fn place(mesh: &Handle<Mesh>, paint: &Handle<StandardMaterial>, at: Transform) -
 /// Where a cherry hangs on the crown of its tree: low on the side it will fall to, just
 /// outside the leaves so it shows.
 fn hanging_spot(trunk: Circle, spot: Vec2) -> Vec3 {
-    let out = (spot - trunk.pos).normalize_or(Vec2::X) * (CROWN_RADIUS * 0.95);
-    Vec3::new(trunk.pos.x + out.x, CROWN_HEIGHT - 0.6, trunk.pos.y + out.y)
+    let out = (spot - trunk.pos).normalize_or(Vec2::X) * (trunk.r * 2.25);
+    Vec3::new(trunk.pos.x + out.x, trunk.r * 3.25, trunk.pos.y + out.y)
 }
 
 /// The two posts of a gate: at both ends of its opening's long side.
@@ -153,24 +160,19 @@ fn posts(opening: Rect) -> [Vec2; 2] {
 /// Builds the summer pieces of the garden; nothing in the other worlds.
 pub fn spawn(commands: &mut Commands, garden: &Garden, art: &SummerArt) {
     let level = garden.level();
-    for tree in &level.cherry_trees {
+    for (index, tree) in level.cherry_trees.iter().enumerate() {
         let trunk = level.trees[tree.tree];
-        let at = Vec3::new(trunk.pos.x, 0., trunk.pos.y);
-        commands.spawn(place(
-            &art.cylinder,
-            &art.bark,
-            Transform::from_translation(at + Vec3::Y * 0.8).with_scale(Vec3::new(
-                trunk.r * 0.7,
-                1.6,
-                trunk.r * 0.7,
-            )),
+        let at = Transform::from_xyz(trunk.pos.x, 0., trunk.pos.y).with_scale(Vec3::splat(trunk.r));
+        commands.spawn((
+            Piece::Crown {
+                tree: index,
+                laden: true,
+                shake: 0.,
+            },
+            MeshMorphWeights::Value { weights: vec![0.] },
+            place(&art.tree, &art.pigment, at),
         ));
-        commands.spawn(place(
-            &art.sphere,
-            &art.crown,
-            Transform::from_translation(at + Vec3::Y * CROWN_HEIGHT)
-                .with_scale(Vec3::splat(CROWN_RADIUS * 2.)),
-        ));
+        commands.spawn((Piece::Hanging(index), place(&art.fruit, &art.pigment, at)));
     }
     for (index, cherry) in garden.cherries.iter().enumerate() {
         let trunk = level.trees[level.cherry_trees[cherry.tree].tree];
@@ -181,77 +183,47 @@ pub fn spawn(commands: &mut Commands, garden: &Garden, art: &SummerArt) {
                 fall: 0.,
             },
             NotShadowCaster,
+            Visibility::Hidden,
             place(
-                &art.sphere,
                 &art.cherry,
+                &art.pigment,
                 Transform::from_translation(hanging_spot(trunk, cherry.pos))
-                    .with_scale(Vec3::splat(0.28)),
+                    .with_scale(Vec3::splat(5.5)),
             ),
         ));
     }
-    for rose in &level.roses {
+    for (i, rose) in level.roses.iter().enumerate() {
         let bush = level.trees[rose.tree];
-        let at = Vec3::new(bush.pos.x, 0., bush.pos.y);
         commands.spawn(place(
-            &art.cylinder,
-            &art.leaves,
-            Transform::from_translation(at + Vec3::Y * 0.45).with_scale(Vec3::new(
-                bush.r * 2.,
-                0.9,
-                bush.r * 2.,
-            )),
-        ));
-        for k in 0..7 {
-            let turn = k as f32 * std::f32::consts::TAU / 7.;
-            let out = Vec2::new(turn.sin(), turn.cos()) * bush.r * 0.6;
-            commands.spawn(place(
-                &art.sphere,
-                &art.bloom,
-                Transform::from_xyz(bush.pos.x + out.x, 0.95, bush.pos.y + out.y)
-                    .with_scale(Vec3::splat(0.26)),
-            ));
-        }
-    }
-    // A reddish veil over every thorny tuft until the goat trims it.
-    for (index, cell) in garden.cells.iter().enumerate().filter(|(_, c)| c.thorny) {
-        commands.spawn((
-            Piece::Thorn(index),
-            NotShadowCaster,
-            place(
-                &art.cube,
-                &art.seam,
-                Transform::from_xyz(cell.pos.x, 0.16, cell.pos.y).with_scale(Vec3::new(
-                    CELL * 0.92,
-                    0.01,
-                    CELL * 0.92,
-                )),
-            ),
+            &art.roses[i % 3],
+            &art.pigment,
+            Transform::from_xyz(bush.pos.x, 0., bush.pos.y)
+                .with_rotation(Quat::from_rotation_y(i as f32 * 2.4))
+                .with_scale(Vec3::splat(bush.r)),
         ));
     }
     for (g, gate) in level.swing_gates.iter().enumerate() {
         let [a, b] = posts(gate.opening);
         for post in [a, b] {
             commands.spawn(place(
-                &art.cylinder,
-                &art.wood,
-                Transform::from_xyz(post.x, 0.75, post.y).with_scale(Vec3::new(0.2, 1.5, 0.2)),
+                &art.post,
+                &art.pigment,
+                Transform::from_xyz(post.x, 0., post.y),
             ));
         }
         commands.spawn((
             Piece::Leaf { gate: g, angle: 0. },
-            place(&art.cube, &art.wood, Transform::IDENTITY),
+            place(&art.gate, &art.pigment, Transform::IDENTITY),
         ));
         for (p, plate) in gate.plates.iter().enumerate() {
             commands.spawn((
-                NotShadowCaster,
+                Piece::Treadle { gate: g, plate: p },
+                MeshMorphWeights::Value { weights: vec![0.] },
                 place(
-                    &art.cylinder,
-                    &art.stone,
-                    Transform::from_xyz(plate.pos.x, 0.03, plate.pos.y).with_scale(Vec3::new(
-                        plate.r * 2.,
-                        0.06,
-                        plate.r * 2.,
-                    )),
+                    &art.plate,
+                    &art.pigment,
+                    Transform::from_xyz(plate.pos.x, 0.04, plate.pos.y)
+                        .with_scale(Vec3::splat(plate.r / 0.6)),
                 ),
             ));
             commands.spawn((
@@ -260,24 +232,31 @@ pub fn spawn(commands: &mut Commands, garden: &Garden, art: &SummerArt) {
                 place(
                     &art.ring,
                     &art.gold,
-                    Transform::from_xyz(plate.pos.x, 0.07, plate.pos.y)
+                    Transform::from_xyz(plate.pos.x, 0.12, plate.pos.y)
                         .with_scale(Vec3::splat(plate.r)),
                 ),
             ));
-            // A cord of beads to the nearer post shows which gate the plate opens.
             let post = if a.distance(plate.pos) < b.distance(plate.pos) {
                 a
             } else {
                 b
             };
-            for k in 1..CORD_BEADS {
-                let p = plate.pos.lerp(post, k as f32 / CORD_BEADS as f32);
+            let delta = post - plate.pos;
+            let dir = delta.normalize_or(Vec2::X);
+            let start = plate.pos + dir * plate.r;
+            let span = (delta.length() - plate.r - 0.10).max(0.);
+            let pieces = span.ceil() as usize;
+            for k in 0..pieces {
+                let length = span / pieces as f32;
+                let origin = start + dir * (k as f32 * length);
                 commands.spawn((
                     NotShadowCaster,
                     place(
-                        &art.sphere,
-                        &art.bead,
-                        Transform::from_xyz(p.x, 0.07, p.y).with_scale(Vec3::splat(0.15)),
+                        &art.chain,
+                        &art.pigment,
+                        Transform::from_xyz(origin.x, 0.05, origin.y)
+                            .with_rotation(Quat::from_rotation_y((-dir.y).atan2(dir.x)))
+                            .with_scale(Vec3::new(length / 1.12, 1., 1.)),
                     ),
                 ));
             }
@@ -285,17 +264,17 @@ pub fn spawn(commands: &mut Commands, garden: &Garden, art: &SummerArt) {
     }
     for (s, seesaw) in level.seesaws.iter().enumerate() {
         commands.spawn(place(
-            &art.cylinder,
-            &art.stone,
-            Transform::from_xyz(seesaw.pivot.x, 0.38, seesaw.pivot.y)
-                .with_scale(Vec3::new(0.3, 0.76, 0.3)),
+            &art.stand,
+            &art.pigment,
+            Transform::from_xyz(seesaw.pivot.x, 0., seesaw.pivot.y)
+                .with_rotation(Quat::from_rotation_y((-seesaw.axis.y).atan2(seesaw.axis.x))),
         ));
         commands.spawn((
             Piece::Plank {
                 seesaw: s,
                 tilt: 0.,
             },
-            place(&art.cube, &art.wood, Transform::IDENTITY),
+            place(&art.plank, &art.pigment, Transform::IDENTITY),
         ));
         for (e, end) in seesaw.ends().into_iter().enumerate() {
             commands.spawn((
@@ -353,6 +332,7 @@ fn sheep_on_seesaw(garden: &Garden) -> Option<(usize, usize, Vec2)> {
 
 /// Moves the summer pieces with the garden: falling cherries, swinging leaves, glowing plates
 /// and rings, tipping planks, the landing arc and the luck disc.
+#[allow(clippy::type_complexity)]
 pub fn animate(
     garden: Res<Garden>,
     time: Res<Time>,
@@ -362,6 +342,7 @@ pub fn animate(
         &mut Transform,
         &mut Visibility,
         &mut MeshMaterial3d<StandardMaterial>,
+        Option<&mut MeshMorphWeights>,
     )>,
 ) {
     let dt = time.delta_secs().min(0.06);
@@ -375,8 +356,35 @@ pub fn animate(
             Visibility::Hidden
         }
     };
-    for (mut piece, mut at, mut visible, mut paint) in &mut pieces {
+    let laden = |tree: usize| {
+        garden
+            .cherries
+            .iter()
+            .any(|c| c.tree == tree && c.state == CherryState::Hanging)
+    };
+    for (mut piece, mut at, mut visible, mut paint, morph) in &mut pieces {
         match &mut *piece {
+            Piece::Crown {
+                tree,
+                laden: was,
+                shake,
+            } => {
+                let ripe = laden(*tree);
+                if *was && !ripe {
+                    *shake = 0.65;
+                }
+                if ripe {
+                    *shake = 0.;
+                }
+                *was = ripe;
+                *shake = (*shake - dt).max(0.);
+                if let Some(MeshMorphWeights::Value { weights }) = morph.map(|m| m.into_inner()) {
+                    weights[0] = (*shake * 23.).sin() * (*shake / 0.65);
+                }
+            }
+            Piece::Hanging(tree) => {
+                visible.set_if_neq(shown(laden(*tree)));
+            }
             Piece::Cherry {
                 index,
                 shown: was,
@@ -392,7 +400,7 @@ pub fn animate(
                 *was = cherry.state;
                 *fall = (*fall - dt).max(0.);
                 let crown = hanging_spot(trunk, cherry.pos);
-                let ground = Vec3::new(cherry.pos.x, 0.12, cherry.pos.y);
+                let ground = Vec3::new(cherry.pos.x, 0.10, cherry.pos.y);
                 at.translation = match cherry.state {
                     CherryState::Hanging => crown,
                     _ if *fall > 0. => {
@@ -401,7 +409,10 @@ pub fn animate(
                     }
                     _ => ground,
                 };
-                visible.set_if_neq(shown(cherry.state != CherryState::Gone || *fall > 0.));
+                visible.set_if_neq(shown(
+                    cherry.state == CherryState::Lying
+                        || (cherry.state != CherryState::Hanging && *fall > 0.),
+                ));
             }
             Piece::Leaf { gate, angle } => {
                 let Some(def) = level.swing_gates.get(*gate) else {
@@ -418,22 +429,22 @@ pub fn animate(
                 let length = hinge.distance(other);
                 let closed = (other - hinge).normalize_or(Vec2::X);
                 let dir = closed * angle.cos() + def.out * angle.sin();
-                let middle = hinge + dir * length / 2.;
-                at.translation = Vec3::new(middle.x, 0.7, middle.y);
+                at.translation = Vec3::new(hinge.x, 0., hinge.y);
                 at.rotation = Quat::from_rotation_y((-dir.y).atan2(dir.x));
-                at.scale = Vec3::new(length, 1.2, 0.08);
+                at.scale = Vec3::new(length / 1.6, 1., 1.);
             }
-            Piece::PlateRim { gate, plate } => {
+            Piece::PlateRim { gate, plate } | Piece::Treadle { gate, plate } => {
                 let Some(def) = level.swing_gates.get(*gate) else {
                     continue;
                 };
                 let Some(&circle) = def.plates.get(*plate) else {
                     continue;
                 };
-                let weighed = [Kind::Sheep, Kind::Goat].into_iter().any(|kind| {
-                    let a = &garden.animals[kind.index()];
-                    a.height() < 0.25 && circle.contains(a.pos)
-                }) || garden.bales.iter().any(|&b| circle.contains(b));
+                let weighed = garden.plate_weighed(circle);
+                if let Some(MeshMorphWeights::Value { weights }) = morph.map(|m| m.into_inner()) {
+                    weights[0] += (f32::from(weighed) - weights[0]) * ease;
+                    continue;
+                }
                 let handle = if weighed { &art.glow } else { &art.gold };
                 if paint.0 != *handle {
                     paint.0 = handle.clone();
@@ -449,7 +460,7 @@ pub fn animate(
                 let yaw = (-def.axis.y).atan2(def.axis.x);
                 at.translation = Vec3::new(def.pivot.x, 0.8, def.pivot.y);
                 at.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_z(-*tilt);
-                at.scale = Vec3::new(def.half_long * 2., 0.1, 0.4);
+                at.scale = Vec3::new(def.half_long * 2. / 3.6, 1., 1.);
             }
             Piece::EndRing { seesaw, end } => {
                 let lit = standing.is_some_and(|(s, e, _)| s == *seesaw && e == *end);
@@ -471,10 +482,6 @@ pub fn animate(
                     visible.set_if_neq(Visibility::Hidden);
                 }
             },
-            Piece::Thorn(index) => {
-                let trimmed = garden.cells.get(*index).is_none_or(|c| c.cut());
-                visible.set_if_neq(shown(!trimmed));
-            }
             Piece::Glee => {
                 let sheep = &garden.animals[Kind::Sheep.index()];
                 let mouth = sheep.pos + sheep.facing * MUZZLE;

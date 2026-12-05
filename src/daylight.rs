@@ -1,4 +1,4 @@
-//! Daylight on the four pastures and the transition to lamplight at the winter feast.
+//! Regional daylight, winter lamplight and the sunset on the lake.
 
 use crate::{
     garden::Garden,
@@ -48,8 +48,21 @@ struct Daylight {
 impl Daylight {
     fn in_world(world: World) -> Self {
         let (from, [r, g, b], lux, [sr, sg, sb], fill) = match world {
-            // Until the spring has its own light it borrows the village's.
-            World::Village | World::Fruehling | World::Sommer => (
+            World::Fruehling => (
+                [-9., 17., 5.],
+                [255, 242, 222],
+                3330.,
+                [215, 236, 226],
+                490.,
+            ),
+            World::Sommer => (
+                [-12., 22., -3.],
+                [255, 238, 199],
+                3650.,
+                [217, 234, 249],
+                450.,
+            ),
+            World::Village => (
                 [-13., 17., 7.],
                 [255, 239, 209],
                 3520.,
@@ -111,7 +124,10 @@ pub fn illuminate(
         }
     }
     let level = garden.level();
-    let dusk = if garden.finished && level.feast.is_some() && *screen.get() == Screen::Playing {
+    let dusk = if garden.finished
+        && (level.feast.is_some() || level.raft.is_some())
+        && *screen.get() == Screen::Playing
+    {
         celebration.since.unwrap_or(0.).smoothstep(0., 3.6)
     } else {
         0.
@@ -125,6 +141,12 @@ pub fn illuminate(
         **transform = Transform::from_translation(day.from).looking_at(Vec3::ZERO, Vec3::Y);
     }
     day.apply(dusk, &mut ambient, sun);
+    if level.raft.is_some() && dusk > 0. {
+        ambient.color = day.sky.mix(&Srgba::rgb_u8(192, 214, 240), dusk).into();
+        ambient.brightness = day.fill.lerp(400., dusk);
+        sun.color = day.sun.mix(&Srgba::rgb_u8(255, 192, 138), dusk).into();
+        sun.illuminance = day.lux.lerp(2100., dusk);
+    }
     *previous = Some((level.world, dusk));
 }
 

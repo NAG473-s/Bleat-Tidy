@@ -41,6 +41,15 @@ class Part:
         self.faces.append(indices)
         self.colours.append(colour)
 
+    def sheet(self, indices, colour, underside=None):
+        """Two distinct faces for thin cloth or petals seen from either side."""
+        self.face(indices, colour)
+        points = [Vector(self.vertices[i]) for i in indices]
+        offset = (points[1] - points[0]).cross(points[2] - points[0]).normalized() * 0.0007
+        first = len(self.vertices)
+        self.vertices.extend(v - offset for v in reversed(points))
+        self.face(tuple(range(first, first + len(points))), underside or colour)
+
     def loops(self, rings, colour):
         start = len(self.vertices)
         n = len(rings[0])

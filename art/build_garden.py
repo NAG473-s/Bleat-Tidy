@@ -166,7 +166,7 @@ def animal(goat):
     body.finish()
     detail.finish()
     pasture_poses(group, legs, head.finish(), (0, -0.33, 0.91 if goat else 0.86),
-                  jumper=goat, jaw=jaw.finish(), blades=None if goat else mouthful(group))
+                  jumper=goat, flight=not goat, jaw=jaw.finish(), blades=None if goat else mouthful(group))
     return group
 
 

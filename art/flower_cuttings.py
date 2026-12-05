@@ -22,6 +22,7 @@ PLANTS = [
     "christmas_rose",
     "snowdrop",
     "winter_heath",
+    "tulip", "daffodil", "crocus", "lavender", "cornflower", "poppy",
 ]
 
 
@@ -40,9 +41,10 @@ def bent_leaves(group, name, species):
         plane_no=(0.16, -0.10, 1),
         clear_outer=True,
     )
+    fold = min(0.50, 0.076 / max(v.co.z for v in bm.verts))
     for v in bm.verts:
         v.co.x += 0.53 * v.co.z
-        v.co.z *= 0.50
+        v.co.z *= fold
     bm.normal_update()
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
@@ -118,6 +120,12 @@ def clipping(group, name, species):
             "flower_white": (0.029, 0.120, 0.025, ("f4e4c3", "fff0c8")),
             "gentian_blue": (0.033, 0.096, 0.073, ("4263be", "7897e2")),
             "gentian_violet": (0.033, 0.096, 0.073, ("705da4", "b298d2")),
+            "tulip": (.044, .111, .057, ("c96572", "e88a84")),
+            "daffodil": (.036, .107, .026, ("ebbf64", "f9e89b")),
+            "crocus": (.032, .105, .055, ("a87fb0", "c39bd8")),
+            "lavender": (.019, .084, .030, ("6b6094", "a58cc4")),
+            "cornflower": (.025, .097, .032, ("5474b8", "87a4df")),
+            "poppy": (.045, .115, .034, ("c76151", "ed8060")),
             "christmas_rose": (0.045, 0.102, 0.052, ("e4ddc9", "f2ecdc")),
         }[species]
         petal(p, width, length, curl, colours)

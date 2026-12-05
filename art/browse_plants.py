@@ -233,3 +233,13 @@ def browse_clippings(group):
     for side in (-1, 1):
         frond(p, fork, Vector((0.105, side * 0.063, 0.025)), 0.026, 0.009 * side, paint)
     p.finish()
+
+    p = Part(group, "05 Dandelion stem")
+    p.limb((-.047, 0, -.025), (.056, .013, .043), .012, .008, "afbb73", 6)
+    leaf(p, (0, 0, 0), 1.5, .079, .02, .021, "7b9b65", "98af70", LOBED)
+    p.finish()
+    p = Part(group, "06 Rose thorn cutting")
+    p.limb((-.065, 0, -.023), (.069, .015, .032), .014, .009, "a76d56", 6)
+    p.limb((-.013, .004, .003), (.002, -.017, .045), .012, .001, "d88c70", 5)
+    leaf(p, (.011, 0, .009), .7, .07, .021, .023, "648a61", "87a16a", TOOTHED)
+    p.finish()

@@ -650,7 +650,7 @@ fn play(
             &mut commands,
             &art,
             Vec3::new(pos.x, 0., pos.y),
-            meadow::Chip::Grass,
+            meadow::Chip::Thorn,
         );
         if garden.sound && *next_rustle <= 0. {
             sound(&mut commands, &sounds.berries, 0.16 * progress.volume);

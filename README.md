@@ -69,9 +69,11 @@ An der Küste zeigt bei Ebbe feuchter Schlick den Verlauf der Priele. Bei Flut s
 
 Im Winter (Garten 16 bis 20) liegt Schnee über dem Gras. Wo die Ziege läuft, scharrt sie ihn weg, und das Schaf mäht hinter ihr her. Oben steht, wie viel Prozent der Wiese noch unter Schnee liegen. Wo es schneit, zählt dort kurz vor dem nächsten Schneefall ein Countdown herunter. Im freigescharrten Streifen erkennst du die geteilten Hufabdrücke der Ziege zwischen den bereiften Halmen. Auf dem blauen Eis verraten Risse und gefrorene Luftblasen, wo das Schaf ins Rutschen gerät. Nach dem Winterhof versammeln sich beide am geschmückten Stall, während die Laternen angehen. [Wintergärten im Spiel](art/winter.webp) · [Winterfest](art/winterfest.webp) · [Weltplanung Winter](planung-winter.md)
 
-Im Frühling (Garten 21 bis 25) wächst die Herde. Lämmer warten hüpfend auf der Wiese. Kommt das Schaf nah genug, laufen sie links und rechts neben ihm her und mähen mit, Blumen lassen sie stehen. Oben steht, wie viele Lämmer du schon gefunden hast. Der Garten ist erst geschafft, wenn keins mehr fehlt. Pusteblumen säen sich aus: Kurz vor dem Samenflug lösen sich weiße Schirmchen, dann keimt neben jeder stehenden Pusteblume eine neue. Die Frühlingsgärten bestehen noch aus einfachen Formen, die Lämmer sind verkleinerte Schafe. [Weltplanung Frühling](planung-fruehling.md)
+Im Frühling (Garten 21 bis 25) wächst die Herde. Lämmer warten hüpfend auf der Wiese. Kommt das Schaf nah genug, laufen sie links und rechts neben ihm her und mähen mit, Blumen lassen sie stehen. Oben steht, wie viele Lämmer du schon gefunden hast. Der Garten ist erst geschafft, wenn keins mehr fehlt. Pusteblumen säen sich aus: Kurz vor dem Samenflug lösen sich weiße Schirmchen, dann keimt neben jeder stehenden Pusteblume eine neue. Am niedrigen Durchlass im Holzzaun schlüpfen die Lämmer allein in den Pferch. Auf der Maiwiese springen sie zum Abschluss mit bunten Bändern um den Maibaum. [Weltplanung Frühling](planung-fruehling.md)
 
-Im Sommer (Garten 26 bis 30) fahren Schaf und Ziege auf ein altes Gut am See und helfen sich gegenseitig. Die Ziege schüttelt die Kirschbäume. Wer die Kirschen frisst, mäht eine Weile breiter, oben läuft dann das Kirschglück ab. Um die Rosen schneidet die Ziege den dornigen Saum, der zur Wiese zählt wie jedes andere Gras. Pforten in hohen Hecken gehen nur auf, solange ein Tier oder ein Heuballen auf der Trittplatte steht, hinaus kommt jeder allein. Auf dem Spielplatz schickt die Ziege das Schaf mit der Wippe über die Hecke. Eine Uhr gibt es im Sommer nicht: Es ändert sich nur etwas, wenn ihr etwas tut. Die Sommergärten bestehen noch aus einfachen Formen. [Weltplanung Sommer](planung-sommer.md)
+Im Sommer (Garten 26 bis 30) fahren Schaf und Ziege auf ein altes Gut am See und helfen sich gegenseitig. Die Ziege schüttelt die Kirschbäume. Wer die Kirschen frisst, mäht eine Weile breiter, oben läuft dann das Kirschglück ab. Um die Rosen schneidet die Ziege den dornigen Saum, der zur Wiese zählt wie jedes andere Gras. Pforten in hohen Hecken gehen nur auf, solange ein Tier oder ein Heuballen auf der Trittplatte steht, hinaus kommt jeder allein. Auf dem Spielplatz schickt die Ziege das Schaf mit der Wippe über die Hecke. Eine Uhr gibt es im Sommer nicht: Es ändert sich nur etwas, wenn ihr etwas tut. Am Seegut steigen die Tiere auf ein geschmücktes Floß. Zwischen Schilf und Schwalben treiben sie ins Abendlicht. [Weltplanung Sommer](planung-sommer.md)
+
+[Lämmerweide, Heckenzimmer und die beiden Feste im Spiel](art/jahreszeiten.webp)
 
 ## Gärten und Sterne
 
@@ -110,7 +112,7 @@ Im Sommer (Garten 26 bis 30) fahren Schaf und Ziege auf ein altes Gut am See und
 
 ![Pfarrgarten, Schrebergarten, Schlosspark und Vorgarten aus der Spielkamera](art/gaerten.webp)
 
-Die Gartenauswahl führt ins Dorf, auf die Alm, an die Küste, in den Winter, in den Frühling und in den Sommer. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png) · [Winterkarte](assets/ui/map_winter.png)
+Die Gartenauswahl führt ins Dorf, auf die Alm, an die Küste, in den Winter, in den Frühling und in den Sommer. Bild auf und Bild ab, LB und RB oder ein Klick auf den Reiter blättern um. Auf der Karte steht das Schaf am nächsten offenen Garten. Wähle eine Station, um ihre Besonderheit, Sterne, Bestzeit und Zielzeit anzusehen. Auch für gesperrte Gärten kannst du die Vorschau ansehen. [Dorfkarte](assets/ui/map.png) · [Almkarte](assets/ui/map_alm.png) · [Küstenkarte](assets/ui/map_kueste.png) · [Winterkarte](assets/ui/map_winter.png) · [Frühlingskarte](assets/ui/map_fruehling.png) · [Sommerkarte](assets/ui/map_sommer.png)
 
 Ab 90 Prozent leuchten die letzten Halme golden. Ist keiner davon im Bild, zeigt ein Grasbüschel mit goldenen Spitzen am Bildrand zum nächsten, den das Schaf gerade mähen kann. Ein Klick darauf wählt das Schaf. Muss dort erst die Ziege ran, etwa an Schnee, Dornen oder Möwen, wählt er die Ziege. Ist genug gemäht, aber ein Lamm fehlt noch oder Unkraut steht, sagt der Tipp, was noch zu tun ist. Ist der Auftrag erfüllt, erscheint unten **Fertig**. **Enter** (am Gamepad Y) beendet den Garten, oder du mähst weiter. Im Abschlussbild gibt es drei Sterne: einen fürs Schaffen, einen für eine Zeit bis zur Zielzeit oben rechts und einen fürs saubere Arbeiten mit 95 Prozent gemähter Wiese und keiner kaputten Blume, ob gefressen oder zertreten. Schnell und sauber zugleich ist das Kunststück.
 
@@ -156,9 +158,12 @@ blender --background --python-exit-code 1 --python art/build_gardens.py
 blender --background --python-exit-code 1 --python art/build_picnic.py
 blender --background --python-exit-code 1 --python art/build_alm.py
 blender --background --python-exit-code 1 --python art/build_coast.py
+blender --background --python-exit-code 1 --python art/build_seasons.py
 blender --background art/Obstwiese.blend --python-exit-code 1 --python art/render_portraits.py
 blender --background --python-exit-code 1 --python art/render_grass_icon.py
 ```
+
+Die zehn Frühlings- und Sommergärten lassen sich in [Fruehling.blend](art/Fruehling.blend) und [Sommer.blend](art/Sommer.blend) bearbeiten. Jedes Gartenmodell enthält die Spielmarker seiner Vorlage. Die Abschlussfilme beginnen an den Markern `Maifest` und `Floss`.
 
 Der `Block` einer Almhütte umfasst auch die überstehenden Dachbalken. Mit der Eigenschaft `dach` berücksichtigt das Spiel an diesen Kanten die Körperform der Tiere. Die visuellen Marker `Stroemung` und `Wasserkreis` liegen auf der Wasseroberfläche. Ihre Ausrichtung und Größe bestimmen, wo die Strömung schimmert oder ein Strahl Ringe schlägt.
 

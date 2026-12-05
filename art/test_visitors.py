@@ -33,7 +33,7 @@ class VisitorExport(unittest.TestCase):
                     core = [p for p, q in zip(rest, raised) if p == q and abs(p[0]) < 0.016]
                     self.assertGreater(len(core), 40)
 
-    def test_all_twelve_flowers_have_low_rosettes_and_painted_fragments(self):
+    def test_all_regional_flowers_have_low_rosettes_and_painted_fragments(self):
         species = [
             "flower_pink",
             "flower_yellow",
@@ -47,6 +47,7 @@ class VisitorExport(unittest.TestCase):
             "christmas_rose",
             "snowdrop",
             "winter_heath",
+            "tulip", "daffodil", "crocus", "lavender", "cornflower", "poppy",
         ]
         for name, suffix in [("flower_rosettes", "crown"), ("flower_clippings", "clipping")]:
             doc, _ = glb(name)
