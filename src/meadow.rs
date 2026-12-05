@@ -395,7 +395,7 @@ pub fn setup(
             Model(kind),
             Feeding::default(),
             MeshMorphWeights::Value {
-                weights: vec![0.; 8],
+                weights: vec![0.; crate::crew::TARGETS],
             },
             Mesh3d(assets.load(path)),
             MeshMaterial3d(pigment.clone()),
@@ -1249,7 +1249,7 @@ pub fn move_animals(
         let height = animal.height() + flight;
         at.translation = Vec3::new(
             pos.x,
-            0.049 + crate::snow::height(&garden, pos) + height + 0.042 * step.abs() + cheer,
+            0.049 + crate::snow::height(&garden, pos) + height + 0.016 * step.abs() + cheer,
             pos.y,
         );
         if elapsed.is_none() {
@@ -1289,13 +1289,15 @@ pub fn move_animals(
         };
         if let MeshMorphWeights::Value { weights } = &mut *morphs {
             let blend = 1. - (-dt * 16.).exp();
-            for (weight, target) in weights[5..].iter_mut().zip([
+            for (weight, target) in weights[5..8].iter_mut().zip([
                 (-neck).max(0.) * (1. - tuck),
                 neck.max(0.) * (1. - tuck),
                 cycle.food,
             ]) {
                 *weight += (target - *weight) * blend;
             }
+            let time = garden.time + celebration.since.unwrap_or(0.);
+            crate::crew::pose(weights, model.0, time, phase, traveling, tuck, neck);
         }
         // Biting into a thorny seam, the sheep shakes its head.
         let shake = if model.0 == Kind::Sheep && garden.pricked().is_some() {

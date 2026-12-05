@@ -10,12 +10,14 @@ from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "art"))
-from animal_poses import pasture_poses
+from animal_poses import crew_poses, pasture_poses
+from crew_body import kerchief, leg, soft, tail
+from crew_faces import blaze, ear, eyes, horns
 from browse_plants import blackberry
 from garden_details import canopy, dress
 from meadow_plants import patch
 from mesh_parts import Part, export_model, prepare_model
-from pasture_coats import blaze, fleece, goat_coat, mouthful
+from pasture_coats import fleece, goat_coat, mouthful, wool_lock
 
 OUT = ROOT / "assets" / "models"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -36,79 +38,56 @@ def animal(goat):
     group = collection("Ziege" if goat else "Schaf")
     body = Part(group, "Fell und Rumpf")
     head = Part(group, "Kopf und Ohren")
-    detail = Part(group, "Halstuch und Fellzeichnung")
     jaw = Part(group, "Lower lip and chin")
-    fur, muzzle = ("d9995e", "b67548") if goat else ("f4e4c3", "454342")
-    feet = "433c39" if goat else "51483e"
-    legs = []
-    for x in (-0.32, 0.32):
-        for y in (-0.45, 0.46):
-            end = "Front" if y < 0 else "Hind"
-            side = "left" if x < 0 else "right"
-            leg = Part(group, f"{end} {side} hoof")
-            leg.limb((x, y, 0.17), (x * 0.95, y, 0.88), 0.083, 0.13, feet)
-            leg.egg((x, y - 0.025, 0.115), (0.112, 0.14, 0.12), "332f2c", 8, 4)
-            legs.append((leg.finish(), (x * 0.95, y, 0.76)))
+    muzzle = "be8b63" if goat else "645c5a"
+    motion = {name: {} for name in ("Blink", "Ear left", "Ear right")}
+    legs = [leg(group, x, y, goat) for x in (-0.32, 0.32) for y in (-0.45, 0.46)]
     if goat:
         goat_coat(body)
         body.egg((0, -0.37, 1.08), (0.39, 0.34, 0.47), "e9bb80", 12, 6)
-        body.limb((0, 0.65, 0.94), (0, 0.91, 1.27), 0.15, 0.048, "f4dbae")
         head.egg((0, -0.58, 1.40), (0.36, 0.34, 0.4), "e7b77d", 12, 6)
     else:
         body.egg((0, 0.03, 0.89), (0.55, 0.77, 0.53), "e5d1b0", 16, 8)
         fleece(body)
-        body.egg((0, 0.79, 0.84), (0.17, 0.18, 0.2), fur)
         head.egg((0, -0.65, 1.27), (0.355, 0.33, 0.365), muzzle, 12, 6)
+    tail_span = tail(body, goat)
     face_z = 1.36 if goat else 1.22
-    head.egg((0, -0.91, face_z - 0.055), (0.245, 0.263, 0.175), muzzle, 14, 6)
-    jaw.egg((0, -0.903, face_z - 0.183), (0.205, 0.243, 0.115), "d9aa76" if goat else "5c544d", 14, 5)
-    jaw.egg((0, -1.037, face_z - 0.154), (0.178, 0.113, 0.047), "684e45" if goat else "3c3939", 12, 4)
-    head.egg((0, -1.092, face_z - 0.095), (0.161, 0.083, 0.086), "584039" if goat else "353536", 10, 5)
-    for s in (-1, 1):
-        head.limb(
-            (s * 0.22, -0.57, face_z + 0.13),
-            (s * 0.61, -0.48, face_z + 0.13 if goat else face_z - 0.03),
-            0.14,
-            0.055,
-            fur if goat else muzzle,
-        )
+    head.egg((0, -0.91, face_z - 0.055), (0.245, 0.263, 0.175), muzzle, 16, 8)
+    jaw.egg(
+        (0, -0.903, face_z - 0.183), (0.205, 0.243, 0.115), "dbb58c" if goat else "918077", 14, 7
+    )
+    jaw.egg(
+        (0, -1.038, face_z - 0.154), (0.178, 0.113, 0.047), "785b4e" if goat else "605450", 12, 5
+    )
+    # The cheeks meet a wide, velvety nose with a cleft in the lip.
+    for side in (-1, 1):
         head.egg(
-            (s * 0.47, -0.6, face_z + 0.13 if goat else face_z + 0.035),
-            (0.13, 0.049, 0.067),
-            "d99b85",
-            9,
-            4,
+            (side * 0.097, -1.066, face_z - 0.115),
+            (0.137, 0.105, 0.085),
+            "dfb68a" if goat else "ad9787",
+            14,
+            6,
+            side * 0.12,
         )
-        head.egg((s * 0.085, -1.158, face_z - 0.072), (0.035, 0.021, 0.020), "302d2d", 8, 4)
+    head.egg(
+        (0, -1.122, face_z - 0.075), (0.156, 0.076, 0.084), "795d54" if goat else "756663", 16, 7
+    )
+    head.limb((0, -1.178, face_z - 0.112), (0, -1.161, face_z - 0.164), 0.012, 0.006, "614e47", 6)
+    eyes(head, "goat" if goat else "sheep", motion["Blink"])
+    for side in (-1, 1):
         head.egg(
-            (s * 0.239, -0.855, face_z + 0.085),
-            (0.080, 0.065, 0.077),
-            "98723e" if goat else "3a3731",
+            (side * 0.084, -1.179, face_z - 0.066),
+            (0.044, 0.014, 0.026),
+            "4b413e",
             12,
             5,
+            side * 0.22,
         )
-        head.egg(
-            (s * 0.249, -0.899, face_z + 0.083), (0.068, 0.028, 0.030 if goat else 0.049), "292b29", 10, 5
-        )
-        head.egg((s * 0.240, -0.917, face_z + 0.111), (0.020, 0.012, 0.020), "fff0d6", 8, 4)
+        ear(head, side, goat, motion)
         if goat:
-            points = [
-                (s * 0.19, -0.52, 1.69),
-                (s * 0.235, -0.42, 1.99),
-                (s * 0.265, -0.22, 2.18),
-                (s * 0.28, 0.01, 2.245),
-            ]
-            for j in range(3):
-                head.limb(
-                    points[j],
-                    points[j + 1],
-                    [0.12, 0.094, 0.055][j],
-                    [0.095, 0.055, 0.013][j],
-                    ["79654f", "9f8768", "c3ae87"][j],
-                    9,
-                )
+            horns(head, side)
+    blaze(head, goat)
     if goat:
-        blaze(head)
         jaw.limb((0, -0.91, 1.165), (0.014, -0.870, 0.906), 0.116, 0.029, "d8b381", 9)
         for side in (-1, 1):
             jaw.limb(
@@ -120,53 +99,44 @@ def animal(goat):
                 7,
             )
     else:
-        for x, y, z, r in [
-            (-0.22, -0.61, 1.52, 0.17),
-            (0.02, -0.64, 1.57, 0.22),
-            (0.23, -0.60, 1.51, 0.16),
-            (0, -0.81, 1.49, 0.14),
-        ]:
-            head.egg((x, y, z), (r, r * 0.91, r * 0.9), "f8edd4", 10, 5)
-    scarf = "3a7774" if goat else "b95848"
-    detail.egg((0, -0.555, 1.08 if goat else 1.02), (0.345, 0.248, 0.14), scarf, 12, 4)
-    detail.limb((0.13, -0.749, 1.05), (0.19, -0.81, 0.81), 0.106, 0.02, scarf, 5)
-    detail.egg((0, -0.773, 0.98), (0.086, 0.069, 0.10), "e9af4c", 8, 4)
-    # The kerchief wraps over the shoulders and falls in a pointed bib on both flanks.
-    for side in (-1, 1):
-        outline = [
-            (0, -0.41, 1.59 if goat else 1.53),
-            (0.27, -0.38, 1.45),
-            (0.47, -0.33, 1.24),
-            (0.50, -0.20, 0.97),
-            (0.47, -0.06, 1.26),
-            (0.28, -0.16, 1.44),
-            (0, -0.18, 1.48),
-        ]
-        ribbon = [(side * x, y, z) for x, y, z in outline]
-        a = len(detail.vertices)
-        detail.vertices.extend(ribbon)
-        face = tuple(a + k for k in (0, 1, 2, 3, 4, 5, 6))
-        detail.face(face if side > 0 else face[::-1], scarf)
-        detail.limb(ribbon[3], ribbon[4], 0.012, 0.012, "f8dc98", 5)
-        head.limb(
-            (side * 0.17, -0.87, face_z + 0.22),
-            (side * 0.29, -0.80, face_z + 0.21),
-            0.029,
-            0.017,
-            "8c623e" if goat else "635348",
-            6,
-        )
-        if goat:
-            for j in range(3):
-                y, z = -0.48 + j * 0.055, 1.82 + j * 0.085
-                x = side * (0.21 + j * 0.012)
-                head.limb(
-                    (x, y, z), (x, y + 0.012, z + 0.025), 0.113 - j * 0.013, 0.111 - j * 0.013, "c5a67c", 8
-                )
-    body.finish()
-    detail.finish()
-    pasture_poses(group, legs, head.finish(), (0, -0.33, 0.91 if goat else 0.86),
-                  jumper=goat, flight=not goat, jaw=jaw.finish(), blades=mouthful(group, goat))
+        head.egg((0, -0.601, 1.528), (0.310, 0.267, 0.152), "eadabe", 16, 7)
+        for k, (x, y, z, dx, dy, w, l) in enumerate(
+            [
+                (-0.197, -0.565, 1.580, -0.64, 0.07, 0.131, 0.148),
+                (0.013, -0.471, 1.617, 0.09, 0.43, 0.144, 0.139),
+                (0.193, -0.575, 1.577, 0.66, 0.05, 0.139, 0.149),
+                (-0.132, -0.733, 1.578, -0.36, -0.65, 0.133, 0.141),
+                (0.101, -0.715, 1.598, 0.31, -0.59, 0.138, 0.136),
+                (0.004, -0.810, 1.523, 0.06, -0.83, 0.106, 0.114),
+            ]
+        ):
+            wool_lock(
+                head,
+                Vector((x, y, z)),
+                Vector((dx, dy, 0.76)).normalized(),
+                w,
+                l,
+                -1 if k % 2 else 1,
+                ("ddcbad", "eddfc4", "f8ecd5"),
+            )
+    cloth = kerchief(group, goat)
+    body_obj = soft(body)
+    head_obj = soft(head)
+    jaw_obj = soft(jaw)
+    for part in (head_obj, jaw_obj, cloth):
+        part["crew_portrait"] = True
+    shoulder = (0, -0.33, 0.91 if goat else 0.86)
+    pasture_poses(
+        group,
+        legs,
+        head_obj,
+        shoulder,
+        jumper=goat,
+        flight=not goat,
+        jaw=jaw_obj,
+        blades=mouthful(group, goat),
+    )
+    crew_poses(group, legs, head_obj, body_obj, cloth, tail_span, motion, shoulder)
     return group
 
 

@@ -5,6 +5,7 @@ import random
 
 from mathutils import Matrix, Vector
 from alm_props import blade, daisy, vessel
+from crew_faces import eyes
 from browse_plants import BrowsedPlant, LOBED, leaf
 from mesh_parts import Part, TAU
 from meadow_plants import blade as folded_blade
@@ -276,11 +277,10 @@ def lamb(group):
     head = len(p.vertices)
     p.egg((0, -0.182, 0.392), (0.121, 0.132, 0.119), "e1cbb1")
     p.egg((0, -0.277, 0.36), (0.081, 0.071, 0.055), "d9b8a5")
+    eyes(p, "lamb")
     for side in (-1, 1):
         p.egg((side * 0.14, -0.178, 0.433), (0.091, 0.043, 0.044), "efddc4", 9, 4)
         p.egg((side * 0.158, -0.19, 0.45), (0.053, 0.03, 0.014), "d9a09a", 8, 3)
-        p.egg((side * 0.091, -0.251, 0.417), (0.028, 0.022, 0.028), "3d3533", 9, 4)
-        p.egg((side * 0.097, -0.266, 0.427), (0.009, 0.008, 0.009), "fff3dc", 6, 3)
         p.egg((side * 0.032, -0.336, 0.369), (0.024, 0.012, 0.012), "826760", 7, 3)
     for i in range(4):
         p.egg(

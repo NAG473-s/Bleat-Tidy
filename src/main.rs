@@ -2,6 +2,7 @@
 #![windows_subsystem = "windows"]
 
 mod bot;
+mod crew;
 mod daylight;
 mod garden;
 mod grazing;

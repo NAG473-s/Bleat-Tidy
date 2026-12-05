@@ -9,51 +9,78 @@ from mesh_parts import Part
 from orchard_foliage import leaf
 
 
-def wool_lock(p, centre, normal, width, length, slant, colours):
+def wool_lock(p, centre, normal, width, length, slant, colours, loft=1.0):
     # Build from the outer skirt to the raised, curling tip. The skirt sits under the next lock.
     along = Vector((0, 1, 0))
     along = (along - normal * normal.dot(along)).normalized()
     across = along.cross(normal)
     rings = []
     for scale, rise, tip in [
-        (1, -0.035, 0),
-        (0.90, 0.035, 0),
-        (0.62, 0.102, 0.12),
-        (0.25, 0.118, 0.34),
+        (1, -0.040, -0.10),
+        (0.93, 0.009, -0.06),
+        (0.77, 0.063, 0.02),
+        (0.57, 0.086, 0.15),
+        (0.30, 0.096, 0.24),
+        (0.087, 0.094, 0.39),
     ]:
         row = []
         for j in range(10):
             a = math.tau * j / 10
             u = scale * math.cos(a)
             v = scale * math.sin(a)
-            u += slant * (0.30 * v + tip)
+            u *= 1.0 - 0.24 * math.sin(a)
+            u += slant * (0.23 * v + tip)
             v += tip
-            point = centre + width * u * across + length * v * along + normal * rise
+            point = (
+                centre
+                + width * u * across
+                + length * v * along
+                + normal * (loft * (rise + 0.009 * scale * math.sin(2 * a)))
+            )
             row.append(len(p.vertices))
             p.vertices.append(tuple(point))
         rings.append(row)
     for k, (outer, inner) in enumerate(pairwise(rings)):
         for j in range(10):
             n = (j + 1) % 10
-            p.face((outer[j], outer[n], inner[n], inner[j]), colours[k])
+            p.face((outer[j], outer[n], inner[n], inner[j]), colours[min(k // 2, 2)])
     p.face(tuple(rings[-1]), colours[-1])
 
     # A tapered comma curves over one face. Its width falls to zero at each end.
     previous = None
     for j in range(8):
         t = j / 7
-        a = -1.60 + 2.85 * t
-        r = 0.67 - 0.48 * t
+        a = -1.45 + 4.25 * t
+        r = 0.63 - 0.52 * t
         u = slant * (r * math.cos(a) + 0.12)
         v = r * math.sin(a) + 0.14
-        height = 0.110 + 0.021 * t
+        height = loft * (0.105 + 0.008 * t)
         at = centre + across * (width * u) + along * (length * v) + normal * height
-        half = across * (0.014 * math.sin(math.pi * t))
+        half = (across * (slant * math.cos(a)) + along * math.sin(a)) * (
+            0.011 * loft * math.sin(math.pi * t)
+        )
         pair = (len(p.vertices), len(p.vertices) + 1)
         p.vertices.extend((tuple(at - half), tuple(at + half)))
         if previous is not None:
-            p.face((previous[0], previous[1], pair[1], pair[0]), colours[0])
+            face = (previous[0], previous[1], pair[1], pair[0])
+            p.face(face if slant > 0 else face[::-1], colours[0])
         previous = pair
+
+
+def neck_fleece(p, rings):
+    # Short curls cover the nape exposed between the forelock and collar during a bite.
+    colours = ("d6c3a6", "e6d3b3", "f1e0c3")
+    steps = len(rings[0])
+    for band, count, width in [(2, 15, 0.088), (3, 11, 0.089), (4, 8, 0.080)]:
+        outer, inner = rings[band : band + 2]
+        for j in range(count):
+            i = round((j + (band % 2) * 0.5) * steps / count) % steps
+            tangent = outer[(i + 1) % steps] - outer[i - 1]
+            normal = tangent.cross(inner[i] - outer[i]).normalized()
+            at = outer[i].lerp(inner[i], 0.48)
+            wool_lock(p, at, normal, width, 0.092, 1 if at.x > 0 else -1, colours, 0.44)
+    crown = sum(rings[-1], Vector((0, 0, 0))) / steps
+    wool_lock(p, crown, Vector((0, -0.415, 0.91)).normalized(), 0.10, 0.091, 1, colours, 0.42)
 
 
 def fleece(p):
@@ -63,12 +90,12 @@ def fleece(p):
         ("dfccac", "efdec1", "ffefd2"),
         ("d8c5a6", "e6d3b1", "f2e3c2"),
     ]
-    for row, y in enumerate((-0.41, -0.19, 0.055, 0.31, 0.54, 0.69)):
+    for row, y in enumerate((-0.52, -0.34, -0.13, 0.08, 0.30, 0.49, 0.655)):
         ry = (y - 0.03) / 0.77
         radius = math.sqrt(1 - ry * ry)
-        count = round(3 + 5.2 * radius)
+        count = round(4 + 5.2 * radius)
         for j in range(count):
-            angle = -0.19 + (j + 0.3 * (row % 2)) * (math.pi + 0.26) / (count - 0.62)
+            angle = -0.51 + (j + 0.48 * (row % 2)) * (math.pi + 0.92) / (count - 0.50)
             angle += rng.uniform(-0.035, 0.035)
             nx, nz = radius * math.cos(angle), radius * math.sin(angle)
             normal = Vector((nx / 0.55, ry / 0.77, nz / 0.53)).normalized()
@@ -80,7 +107,7 @@ def fleece(p):
                 normal,
                 width,
                 rng.uniform(0.164, 0.20),
-                (-1 if (row + j) % 3 else 1),
+                (-1 if math.cos(angle) > 0 else 1),
                 rng.choice(coats),
             )
 
@@ -99,7 +126,15 @@ def goat_coat(p):
             a = math.tau * j / sides
             ring.append(len(p.vertices))
             p.vertices.append(
-                (0.48 * r * math.sin(a), y, 0.89 + 0.44 * r * math.cos(a))
+                (
+                    (0.49 + 0.045 * math.cos(latitude * 3.0) - 0.028 * math.sin(latitude * 4.0))
+                    * r
+                    * math.sin(a),
+                    y,
+                    0.89
+                    + 0.047 * math.cos(latitude * 3.4)
+                    + (0.449 + 0.041 * math.sin(latitude * 2.7)) * r * math.cos(a),
+                )
             )
         rings.append(ring)
     for i, (front, rear) in enumerate(pairwise(rings)):
@@ -119,27 +154,6 @@ def goat_coat(p):
             p.face((front[j], front[n], rear[n], rear[j]), colour)
     p.face(tuple(reversed(rings[0])), "b9825c")
     p.face(tuple(rings[-1]), "d4a674")
-
-
-def blaze(p):
-    # The ivory blaze lies on the bridge between the eyes and narrows above the nose.
-    outline = [
-        (-0.065, -0.751, 1.732),
-        (-0.083, -0.838, 1.662),
-        (-0.054, -0.915, 1.552),
-        (-0.027, -0.947, 1.467),
-        (0, -0.953, 1.444),
-        (0.042, -0.931, 1.535),
-        (0.080, -0.844, 1.652),
-        (0.043, -0.750, 1.734),
-    ]
-    start = len(p.vertices)
-    p.vertices.extend(outline + [(0, -0.886, 1.608)])
-    for i in range(len(outline)):
-        p.face(
-            (start + i, start + (i + 1) % len(outline), start + len(outline)),
-            "f5ddb1" if i < 4 else "edc899",
-        )
 
 
 def mouthful(group, goat):

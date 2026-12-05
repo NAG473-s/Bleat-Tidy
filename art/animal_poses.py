@@ -91,3 +91,66 @@ def pasture_poses(
         turn(bell, "Graze", shoulder, 0.47)
         for key, angle in [("Left stride", 0.10), ("Right stride", -0.10)]:
             turn(bell, key, shoulder, angle)
+
+
+def crew_poses(group, legs, head, body, cloth, tail, expressions, shoulder):
+    keys = ["Lift left pair", "Lift right pair"]
+    for name in expressions:
+        keys.extend([name, name + " grazing"])
+    keys.extend(["Breathe", "Flick tail"])
+    for obj in group.objects:
+        for name in keys:
+            obj.shape_key_add(name=name, from_mix=False)
+
+    # The raised and lowered versions carry one facial motion into either head orientation.
+    # Their deltas interpolate in the same axes as the game's Graze pose.
+    grazing = Matrix.Rotation(1.17, 3, "X")
+    poses = head.data.shape_keys.key_blocks
+    for name, changes in expressions.items():
+        for i, delta in changes.items():
+            pos = head.data.vertices[i].co
+            poses[name].data[i].co = pos + delta
+            poses[name + " grazing"].data[i].co = pos + grazing @ delta
+
+    for leg, root in legs:
+        poses = leg.data.shape_keys.key_blocks
+        hip = Vector(root)
+        front = root[1] < 0
+        knee = Vector((root[0], root[1] + (-0.012 if front else 0.080), 0.448))
+        hip_turn = Matrix.Rotation(-0.24 if front else -0.31, 3, "X")
+        knee_turn = Matrix.Rotation(0.66 if front else 0.80, 3, "X")
+        lift = poses["Lift left pair" if (root[0] < 0) == front else "Lift right pair"]
+        sole = min(v.co.z for v in leg.data.vertices)
+        for key in ("Left stride", "Right stride"):
+            pose = poses[key]
+            height = min(v.co.z for v in pose.data) - sole
+            for i, v in enumerate(leg.data.vertices):
+                weight = min(1.0, max(0.0, (root[2] - v.co.z) / 0.61))
+                pose.data[i].co.z -= height * weight
+        for i, v in enumerate(leg.data.vertices):
+            p = v.co.copy()
+            lower = max(0.0, min(1.0, (knee.z + 0.084 - p.z) / 0.17))
+            distal = max(0.0, min(1.0, (root[2] - p.z) / 0.64))
+            bent = p.lerp(knee + knee_turn @ (p - knee), lower)
+            lift.data[i].co = hip + hip_turn @ (bent - hip) + Vector((0, 0, 0.142 * distal**1.6))
+
+    pivot, tail_vertices = tail
+    wag = Matrix.Rotation(0.70, 3, "Z") @ Matrix.Rotation(0.55, 3, "Y")
+    pose = body.data.shape_keys.key_blocks["Flick tail"]
+    for i in tail_vertices:
+        offset = body.data.vertices[i].co - pivot
+        pose.data[i].co = pivot + wag @ offset
+    for part in (body, cloth):
+        breath = part.data.shape_keys.key_blocks["Breathe"]
+        for i, vert in enumerate(part.data.vertices):
+            x, y, z = vert.co
+            gain = max(0.0, 1.0 - ((y + 0.05) / 0.84) ** 2) * max(0.0, min(1.0, (z - 0.53) / 0.63))
+            breath.data[i].co = vert.co + Vector((x * 0.071 * gain, 0, 0.037 * gain))
+    # The bib follows the throat while the back of the collar stays against the withers.
+    pivot = Vector(shoulder)
+    graze = cloth.data.shape_keys.key_blocks["Graze"]
+    for i, vertex in enumerate(cloth.data.vertices):
+        pos = vertex.co
+        front = max(0.0, min(1.0, (-0.235 - pos.y) / 0.505))
+        rotation = Matrix.Rotation(0.30 + 0.76 * front, 3, "X")
+        graze.data[i].co = pivot + rotation @ (pos - pivot)

@@ -135,6 +135,9 @@ def raft(group):
     joint(p, parent=boat)
     for i, file in enumerate(("sheep", "goat", "lamb", "lamb")):
         obj = borrowed(group, file, f"Raft {file} {i + 1}", 0.71 if i < 2 else 1.0)
+        if file in ("sheep", "goat"):
+            # The film animates these passengers by object transform in their resting pose.
+            obj.shape_key_clear()
         obj.parent = boat
         if file == "goat":
             for frame, pos in [

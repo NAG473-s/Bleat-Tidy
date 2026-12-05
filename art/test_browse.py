@@ -47,6 +47,66 @@ def surface(points, triangles):
 
 
 class BrowseExport(unittest.TestCase):
+    def test_small_eyelids_and_independent_ears_follow_the_grazing_head(self):
+        pitch = 1.17
+        for animal in ("sheep", "goat"):
+            with self.subTest(animal=animal):
+                doc, data = glb(animal)
+                mesh = doc["meshes"][0]
+                prim = mesh["primitives"][0]
+                rest = float_vectors(doc, data, prim["attributes"]["POSITION"], 3)
+                names = mesh["extras"]["targetNames"]
+                occupied = set()
+                for expression in ("Blink", "Ear left", "Ear right"):
+                    samples = []
+                    for name in (expression, expression + " grazing"):
+                        deltas = [(0.0, 0.0, 0.0)] * len(rest)
+                        apply_pose(
+                            doc, data, deltas, prim["targets"][names.index(name)]["POSITION"]
+                        )
+                        samples.append(deltas)
+                    raised, lowered = samples
+                    moved = {i for i, d in enumerate(raised) if math.hypot(*d) > 0.001}
+                    self.assertGreater(len(moved), 20)
+                    self.assertTrue(occupied.isdisjoint(moved))
+                    occupied |= moved
+                    for (x, y, z), delta in zip(raised, lowered):
+                        turned = (
+                            x,
+                            y * math.cos(pitch) - z * math.sin(pitch),
+                            y * math.sin(pitch) + z * math.cos(pitch),
+                        )
+                        self.assertLess(math.dist(turned, delta), 1e-5)
+                    if expression == "Blink":
+                        for side in (-1, 1):
+                            # The aperture spans about a fifth of the skull, including the lid rim.
+                            eye = [rest[i] for i in moved if side * rest[i][0] > 0]
+                            axis = [side * 0.625 * x - 0.781 * z for x, _, z in eye]
+                            self.assertGreater(max(axis) - min(axis), 0.13)
+                            self.assertLess(max(axis) - min(axis), 0.17)
+                    else:
+                        side = -1 if expression == "Ear left" else 1
+                        self.assertTrue(all(rest[i][0] * side > 0.2 for i in moved))
+
+    def test_only_the_swinging_diagonal_pair_lifts_its_soles(self):
+        for animal in ("sheep", "goat"):
+            with self.subTest(animal=animal):
+                doc, data = glb(animal)
+                mesh = doc["meshes"][0]
+                prim = mesh["primitives"][0]
+                rest = float_vectors(doc, data, prim["attributes"]["POSITION"], 3)
+                for name in ("Lift left pair", "Lift right pair"):
+                    key = mesh["extras"]["targetNames"].index(name)
+                    raised = rest.copy()
+                    apply_pose(doc, data, raised, prim["targets"][key]["POSITION"])
+                    for (x, y, z), posed in zip(rest, raised):
+                        if y < 0.012:
+                            left_front_or_right_hind = (x < 0) == (z > 0)
+                            if left_front_or_right_hind == (name == "Lift left pair"):
+                                self.assertGreater(posed[1] - y, 0.075)
+                            else:
+                                self.assertAlmostEqual(posed[1], y)
+
     def test_food_unfolds_from_a_pin_inside_both_animals_lips(self):
         for name in ("sheep", "goat"):
             with self.subTest(asset=name):

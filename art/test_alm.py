@@ -138,7 +138,11 @@ class AlpineExport(unittest.TestCase):
                 if name == "sheep":
                     keys.append("Fliegen")
                 if name in ("sheep", "goat"):
-                    keys.extend(["Look left", "Look right", "Mouthful"])
+                    keys.extend([
+                        "Look left", "Look right", "Mouthful", "Lift left pair", "Lift right pair",
+                        "Blink", "Blink grazing", "Ear left", "Ear left grazing", "Ear right",
+                        "Ear right grazing", "Breathe", "Flick tail",
+                    ])
                 self.assertEqual(mesh["extras"]["targetNames"], keys)
                 self.assertEqual(mesh["weights"], [0] * len(keys))
                 poses = [doc["accessors"][target["POSITION"]] for target in prim["targets"]]
