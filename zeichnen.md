@@ -60,7 +60,7 @@ Der Busch hat gezähnte Blätter und violette Blütenköpfe. Sein Grundradius be
 
 ### 8. Hohes Gras
 
-Zwischen gebogenen Halmen stehen goldene Haferähren. Nach dem ersten Biss bleibt zwischen Klee und Schwingel kurzes Wiesengras stehen. Nach dem zweiten Biss liegen die Stoppeln in der Laufrichtung des Schafs. An den Rändern gehen die Bahnen weich in die stehende Wiese über. [Spielansichten](art/maehspuren.webp) · [Ährengras](assets/models/tall_grass.glb) · [Klee](assets/models/grass_clover.glb) · [Dorfstoppeln](assets/models/stubble.glb) · [Almstoppeln](assets/models/alm_stubble.glb) · [Küstenstoppeln](assets/models/coast_stubble.glb)
+Zwischen gebogenen Halmen stehen goldene Haferähren. Nach dem ersten Biss bleibt zwischen Klee und Schwingel kurzes Wiesengras stehen. Beim Zupfen neigen sich die Halme zur Schnauze. Nach dem zweiten Biss liegen die Stoppeln mit hellen Bruchkanten in der Laufrichtung des Schafs. An den Rändern gehen die Bahnen weich in die stehende Wiese über. [Spielansichten](art/maehspuren.webp) · [Fressbewegung](art/fressbewegung.webp) · [Ährengras](assets/models/tall_grass.glb) · [Klee](assets/models/grass_clover.glb) · [Dorfstoppeln](assets/models/stubble.glb) · [Almstoppeln](assets/models/alm_stubble.glb) · [Küstenstoppeln](assets/models/coast_stubble.glb)
 
 ### 9. Rasensprenger
 
@@ -106,7 +106,7 @@ Kreuzzäune aus warmem Lärchenholz fassen die fünf Weiden ein. Ein `Weide`-Emp
 | [9 · Der Föhnhang](assets/models/foehnhang.glb) | 34 × 18 m | Vier Felsgruppen bieten Windschatten. Ein Windfähnchen steht über dem mittleren Felsen. Der gedrehte `Wind`-Marker trägt `takt`, `dauer` und `staerke`. |
 | [10 · Die Gipfelalm](assets/models/gipfelalm.glb) | 40 × 24 m | Bach, Steg, drei Kühe, zwei Ballen und Föhn treffen vor dem Stall zusammen. `Glocke` steht am Läutepfosten, `Stall` auf dem freien Boden vor der Stalltür und `Tor` in der Öffnung für den Almabtrieb. |
 
-**Beim nächsten Export der Gipfelalm:** Der westliche `Block` des Hofzauns vor dem Stall endet 5 cm vor dem `Bach`-Marker (im Spiel bei X = 1,33 m statt 1,28 m). Er soll am Bach anliegen. Bis dahin schließt das Spiel den Spalt selbst (`close_slits` in [src/layout.rs](src/layout.rs)).
+Auf der Gipfelalm trifft der westliche Hofzaun vor dem Stall bei X = 1,28 m auf das Bachufer. Die Außenkante seines `Block`-Markers schließt dort mit dem `Bach`-Marker ab. [Gipfelalm](assets/models/gipfelalm.glb)
 
 ### 17. Bergkulisse
 

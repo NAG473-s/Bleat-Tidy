@@ -166,7 +166,7 @@ def animal(goat):
     body.finish()
     detail.finish()
     pasture_poses(group, legs, head.finish(), (0, -0.33, 0.91 if goat else 0.86),
-                  jumper=goat, flight=not goat, jaw=jaw.finish(), blades=None if goat else mouthful(group))
+                  jumper=goat, flight=not goat, jaw=jaw.finish(), blades=mouthful(group, goat))
     return group
 
 
@@ -219,16 +219,15 @@ def orchard_tree(x, y, scale):
 
     p.egg(at(0, 0, 0.03), (1.15 * scale, 0.86 * scale, 0.046), "759957", 14, 3)
     p.limb(at(0, 0, 0), at(-0.11, 0.03, 1.8), 0.24 * scale, 0.15 * scale, "80573d", 9)
-    for a, b, h, r, c in [
-        (-0.68, 0.02, 2.03, 0.78, "65946a"),
-        (0.62, 0.10, 2.18, 0.79, "7da26b"),
-        (0, 0.39, 2.68, 0.88, "8caf71"),
-        (-0.32, -0.33, 2.50, 0.80, "91ae71"),
-        (0.34, -0.32, 2.70, 0.67, "a6bc75"),
+    for a, b, h, r in [
+        (-0.68, 0.02, 2.03, 0.78),
+        (0.62, 0.10, 2.18, 0.79),
+        (0, 0.39, 2.68, 0.88),
+        (-0.32, -0.33, 2.50, 0.80),
+        (0.34, -0.32, 2.70, 0.67),
     ]:
         p.limb(at(-0.06, 0, 1.0), at(a, b, h), 0.12 * scale, 0.073 * scale, "946849", 8)
         crown = (r * scale, r * 0.92 * scale, r * 0.86 * scale)
-        p.egg(at(a, b, h), crown, c, 10, 5, a)
         canopy(p, at(a, b, h), crown, round((x + a) * 94), True)
     for a, b, h in [
         (-0.78, -0.52, 1.96),

@@ -47,6 +47,22 @@ def surface(points, triangles):
 
 
 class BrowseExport(unittest.TestCase):
+    def test_food_unfolds_from_a_pin_inside_both_animals_lips(self):
+        for name in ("sheep", "goat"):
+            with self.subTest(asset=name):
+                doc, data = glb(name)
+                mesh = doc["meshes"][0]
+                prim = mesh["primitives"][0]
+                rest = float_vectors(doc, data, prim["attributes"]["POSITION"], 3)
+                posed = rest.copy()
+                key = mesh["extras"]["targetNames"].index("Mouthful")
+                apply_pose(doc, data, posed, prim["targets"][key]["POSITION"])
+                food = [(a, b) for a, b in zip(rest, posed) if math.dist(a, b) > 0.05]
+                self.assertGreater(len(food), 12)
+                self.assertLess(max(a[0] for a, _ in food) - min(a[0] for a, _ in food), 0.009)
+                self.assertGreater(max(b[0] for _, b in food), 0.35)
+                self.assertGreater(max(b[2] - a[2] for a, b in food), 0.32)
+
     def test_browsing_removes_three_layers_and_leaves_a_low_remnant(self):
         for name, height in [
             ("bramble", 0.11),

@@ -13,7 +13,7 @@ const HEAD_OFFSET: f32 = 0.58;
 const HEAD_RADIUS: f32 = 0.62;
 /// The sheep's mouth sits this far in front of it and bites this far around.
 pub const MUZZLE: f32 = 0.43;
-const BITE: f32 = 0.86;
+pub(crate) const BITE: f32 = 0.86;
 /// Click routes keep the sheep this far from unmown flowers, so its mouth passes them by.
 const FLOWER_BERTH: f32 = 1.1;
 /// A click route round the flowers counts if it ends this close to where the sheep was sent.
@@ -88,8 +88,8 @@ const LAMB_SPEED: f32 = 5.8;
 /// A lamb takes its time while it grazes a pen.
 const LAMB_GRAZE_SPEED: f32 = 2.6;
 /// A lamb's mouth is this far ahead of it and mows this far around.
-const LAMB_MUZZLE: f32 = 0.2;
-const LAMB_BITE: f32 = 0.62;
+pub(crate) const LAMB_MUZZLE: f32 = 0.2;
+pub(crate) const LAMB_BITE: f32 = 0.62;
 /// Spacing and number of the points of the sheep's trail that the lambs run along.
 const TRAIL_STEP: f32 = 0.2;
 const TRAIL_POINTS: usize = 64;
@@ -874,7 +874,7 @@ impl Garden {
     }
 
     /// The animal stands on the ground: not in a jump, not flying over a hedge.
-    fn grounded(&self, kind: Kind) -> bool {
+    pub(crate) fn grounded(&self, kind: Kind) -> bool {
         self.animals[kind.index()].height() < 0.25
             && !(kind == Kind::Sheep && self.flight.is_some())
     }

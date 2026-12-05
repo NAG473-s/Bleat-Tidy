@@ -6,6 +6,7 @@ from itertools import pairwise
 
 from mathutils import Vector
 from mesh_parts import Part
+from orchard_foliage import leaf
 
 
 def wool_lock(p, centre, normal, width, length, slant, colours):
@@ -141,23 +142,40 @@ def blaze(p):
         )
 
 
-def mouthful(group):
-    """Three folded blades between the sheep's lips, authored in the extended pose."""
-    p = Part(group, "Fresh blades between the lips")
-    for side, span, drop, colour in [
-        (1, 0.39, 0.17, "8ea550"),
-        (1, 0.30, 0.042, "bcca71"),
-        (-1, 0.32, 0.10, "88a65d"),
+def mouthful(group, goat):
+    """Sculpt food about the lip pin in pasture axes, so its free end hangs under gravity."""
+    if goat:
+        p = Part(group, "Freshly stripped shoot")
+        root, elbow, tip = (0, -1.08, 1.224), (0.20, -1.33, 1.275), (0.43, -1.52, 1.16)
+        p.limb(root, elbow, 0.019, 0.014, "c4a572", 6)
+        p.limb(elbow, tip, 0.014, 0.006, "a58b5e", 5)
+        for k in range(5):
+            pos = Vector(elbow).lerp(Vector(tip), 0.06 + 0.21 * k)
+            angle = 0.76 if k % 2 else -1.44
+            leaf(p, pos, angle, 0.165 - 0.013 * k, 0.047, -0.048 + 0.014 * k, ("769458", "c0c879"))
+        return p.finish()
+    p = Part(group, "Plucked fescue between the lips")
+    for side, span, forward, drop, colour in [
+        (1, 0.40, 0.40, 0.16, "85a455"),
+        (1, 0.22, 0.53, 0.05, "acbc65"),
+        (-1, 0.37, 0.33, 0.13, "91ad5c"),
+        (-1, 0.19, 0.45, 0.012, "adbd6b"),
     ]:
         blade = []
-        for t, width in [(0, 0.011), (0.32, 0.031), (0.73, 0.020), (1, 0.002)]:
+        for t, width in [(0, 0.012), (0.32, 0.037), (0.73, 0.027), (0.96, 0.014), (1, 0.012)]:
             x = side * (0.043 + span * t)
-            y = -1.032 - 0.18 * t
-            z = 1.080 + 0.085 * math.sin(math.pi * t) - drop * t
+            y = -1.071 - forward * t + 0.032 * math.sin(t * math.pi * 2)
+            z = 1.085 + 0.075 * math.sin(math.pi * t) - drop * t
             blade.append(len(p.vertices))
-            p.vertices.extend([(x, y, z - width), (x, y - 0.017, z), (x, y, z + width)])
+            p.vertices.extend(
+                [
+                    (x - side * width * 0.51, y, z - width * 0.74),
+                    (x, y - 0.014, z + 0.009),
+                    (x + side * width * 0.51, y, z + width * 0.74),
+                ]
+            )
         for a, b in pairwise(blade):
-            for k, c in enumerate((colour, "ccce7b")):
+            for k, c in enumerate((colour, "d2d27e") if b != blade[-1] else ("efd79a", "dfcd89")):
                 face = (a + k, b + k, b + k + 1, a + k + 1)
-                p.face(face if side > 0 else face[::-1], c)
+                p.sheet(face if side > 0 else face[::-1], c, colour)
     return p.finish()

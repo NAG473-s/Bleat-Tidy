@@ -5,6 +5,7 @@ import random
 from itertools import pairwise
 
 from mesh_parts import Part, linear
+from orchard_foliage import APPLE, PEAR, crown, offset
 
 TURF = {
     "orchard": ("86a569", "b6c97b"),
@@ -291,47 +292,23 @@ def spray(group):
 
 
 def canopy(p, center, size, seed, apples):
-    """Groups of folded leaves break up the outer canopy, with fruit on sunlit boughs."""
+    crown(p, center, size, seed, APPLE if apples else PEAR)
     rng = random.Random(seed)
-    x, y, z = center
     sx, sy, sz = size
-    for i in range(17):
-        angle = i * 2.39996 + rng.uniform(-0.17, 0.17)
-        lift = rng.uniform(-0.32, 0.90)
-        r = math.sqrt(1 - lift * lift)
-        cx, cy, cz = x + sx * math.cos(angle) * r, y + sy * math.sin(angle) * r, z + sz * lift
-        for j in range(2):
-            a = angle + j * 0.86
-            dx, dy = math.cos(a), math.sin(a)
-            scale = sx * rng.uniform(0.25, 0.39)
-            start = len(p.vertices)
-            for u, v, h in [
-                (0, 0, 0),
-                (0.46, -0.31, 0.16),
-                (1, 0, 0.24),
-                (0.52, 0.30, 0.23),
-                (0.48, 0, 0.32),
-            ]:
-                p.vertices.append(
-                    (cx + scale * (dx * u - dy * v), cy + scale * (dy * u + dx * v), cz + scale * h)
-                )
-            shade, light = rng.choice([("71945d", "a4b873"), ("789760", "b2bd76"), ("638b60", "93ac6d")])
-            p.face(tuple(start + k for k in (0, 1, 2, 4)), shade)
-            p.face(tuple(start + k for k in (0, 4, 2, 3)), light)
-        if i % 6 == 1 and lift > 0.02:
-            col = rng.choice(["d56b4a", "cf5844", "e68b51"]) if apples else "d4af62"
-            p.egg(
-                (cx, cy, cz - 0.045 * sz),
-                (0.135 * sx, 0.135 * sx, (0.14 if apples else 0.18) * sx),
-                col,
-                9,
-                5,
-            )
-            p.limb(
-                (cx, cy, cz + 0.043 * sx),
-                (cx + 0.02 * sx, cy, cz + 0.13 * sx),
-                0.012 * sx,
-                0.009 * sx,
-                "805f43",
-                5,
-            )
+    for j in range(3):
+        a = rng.uniform(0, math.tau)
+        x, y, z = center
+        twig = (
+            x + math.cos(a) * sx * 0.94,
+            y + math.sin(a) * sy * 0.94,
+            z + sz * rng.uniform(-0.24, 0.17),
+        )
+        fruit = offset(twig, a, 0.053 * sx, -0.16 * sz)
+        p.limb(twig, fruit, 0.014 * sx, 0.008 * sx, "887253", 5)
+        p.egg(
+            fruit,
+            (0.106 * sx, 0.113 * sx, (0.12 if apples else 0.156) * sx),
+            ("d76d51", "bd5546", "e59063")[j] if apples else "d6af68",
+            8,
+            4,
+        )

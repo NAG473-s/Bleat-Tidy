@@ -6,6 +6,7 @@ from alm_props import blade, vessel
 from mesh_parts import Part, TAU
 from season_landscape import hedge_tile
 from season_plants import point
+from orchard_foliage import CHERRY, bark_marks, crown
 
 
 def cherries(p, origin, scale):
@@ -65,15 +66,11 @@ def cherry_tree(group):
         centre = point(elbow, a + 0.17, 0.67, 0.83 + 0.31 * (k % 2))
         p.limb(fork, elbow, 0.20, 0.14, "765846", 8)
         p.limb(elbow, centre, 0.145, 0.067, "94725a", 7)
-        p.egg(
-            centre, (1.01, 0.90, 0.60), ("688e56", "78a163", "638a5d")[k % 3], 10, 5, a
-        )
+        crown(p, centre, (1.04, 0.94, 0.62), 359 + k, CHERRY)
         for j in range(4):
             direction = a + (j - 1.5) * 0.81
             spray = point(centre, direction, 0.75, 0.17 + 0.14 * math.sin(j + k))
-            p.egg(
-                spray, (0.48, 0.43, 0.29), ("89a868", "81a16b", "72955d")[j % 3], 8, 4
-            )
+            p.limb(centre, spray, 0.055, 0.022, "8b7055", 6)
             # Fruit grows at the tips of visible leaf sprays, some above and some below the silhouette.
             hook = point(spray, direction, 0.38, 0.16 if j % 2 else -0.08)
             p.limb(point(spray, direction, 0.12, 0.08), hook, 0.028, 0.016, "82664d", 5)
@@ -87,7 +84,8 @@ def cherry_tree(group):
                     "789b61",
                     "a1b677",
                 )
-    p.egg((0, 0, 4.12), (1.00, 0.97, 0.62), "85a768", 9, 5)
+    crown(p, (-0.13, 0.14, 4.11), (1.00, 0.97, 0.72), 367, CHERRY)
+    bark_marks(p, (0, 0, 0), 2.02, cherry=True)
     obj = p.finish()
     fruit.finish()
     obj.shape_key_add(name="Basis")

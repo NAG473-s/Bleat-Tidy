@@ -20,12 +20,13 @@ def blade(p, x, y, angle, reach, height, width, colours, cropped):
     # A crease catches the light along the spine. The tip curves downwind.
     for t, spread, lift in [
         (0, 0.62, 0),
-        (0.33, 1, 0.54),
-        (0.68, 0.71, 0.87),
-        (1, 0.42 if cropped else 0.035, 1),
+        (0.33, 1, 0.62),
+        (0.68, 0.75, 1.0),
+        (1, 0.59 if cropped else 0.025, 0.70 if cropped else 0.94),
     ]:
         bend = t * t * reach
-        cx, cy = x + dx * bend, y + dy * bend
+        curl = math.sin(t * math.pi) * reach * 0.16
+        cx, cy = x + dx * bend - dy * curl, y + dy * bend + dx * curl
         w = width * spread
         p.vertices.extend(
             [
@@ -38,6 +39,25 @@ def blade(p, x, y, angle, reach, height, width, colours, cropped):
         a = first + k * 3
         p.face((a, a + 3, a + 4, a + 1), shade)
         p.face((a + 1, a + 4, a + 5, a + 2), light)
+    if cropped:
+        # An oblique, straw-coloured fracture is visible across the squared-off tip.
+        a = first + 9
+        lip = len(p.vertices)
+        for i in range(3):
+            px, py, pz = p.vertices[a + i]
+            p.vertices.append((px + dx * 0.013, py + dy * 0.013, pz - 0.008 - 0.003 * i))
+        p.face((a, lip, lip + 1, a + 1), "d9cc92")
+        p.face((a + 1, lip + 1, lip + 2, a + 2), sun)
+
+
+def clippings(group):
+    p = Part(group, "Folded grass tips and torn fibres")
+    for x, y, a, reach, h, w, colours in [
+        (-0.019, 0, 0.35, 0.151, 0.090, 0.021, ("c7bb82", "83a15a", "bdcb76")),
+        (0.014, 0.012, 2.65, 0.108, 0.127, 0.018, ("dac78b", "68945e", "a6bf70")),
+    ]:
+        blade(p, x, y, a, reach, h, w, colours, False)
+    p.finish()
 
 
 def clover(p, x, y, angle, size, base=0.058):
@@ -73,8 +93,10 @@ def patch(group, kind, seed):
             x = (col - 1) * 0.28 + rng.uniform(-0.075, 0.075)
             y = (row - 1) * 0.28 + rng.uniform(-0.075, 0.075)
             turn = rng.uniform(0, math.tau)
+            tint = rng.choice(LEAVES)
             for k in range(4):
-                a = turn + k * 1.65 + rng.uniform(-0.32, 0.32)
+                # Blades growing from one crown fan out together before the outer pair bows.
+                a = turn + (k - 1.5) * 0.89 + rng.uniform(-0.27, 0.27)
                 if tall:
                     h, reach, w = (
                         rng.uniform(0.38, 0.72),
@@ -87,7 +109,7 @@ def patch(group, kind, seed):
                         rng.uniform(0.105, 0.225),
                         rng.uniform(0.034, 0.064),
                     )
-                blade(p, x, y, a, reach, h, w, rng.choice(LEAVES), False)
+                blade(p, x, y, a, reach * (1.3 if k in (0, 3) else 0.77), h, w, tint, False)
     if kind == "clover":
         for _ in range(5):
             clover(
@@ -98,7 +120,11 @@ def patch(group, kind, seed):
                 rng.uniform(0.095, 0.14),
             )
     if tall:
-        for x, y, h, a in [(-0.25, 0.04, 0.82, 1.3), (0.22, 0.16, 0.76, 0.2), (0.04, -0.23, 0.9, -1.2)]:
+        for x, y, h, a in [
+            (-0.25, 0.04, 0.82, 1.3),
+            (0.22, 0.16, 0.76, 0.2),
+            (0.04, -0.23, 0.9, -1.2),
+        ]:
             dx, dy = math.cos(a), math.sin(a)
             neck = (x + dx * 0.06, y + dy * 0.06, h * 0.75)
             head = (x + dx * 0.16, y + dy * 0.16, h)

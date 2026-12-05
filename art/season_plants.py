@@ -7,6 +7,7 @@ from mathutils import Matrix, Vector
 from alm_props import blade, daisy, vessel
 from browse_plants import BrowsedPlant, LOBED, leaf
 from mesh_parts import Part, TAU
+from meadow_plants import blade as folded_blade
 
 
 def point(origin, angle, reach, height):
@@ -17,33 +18,52 @@ def point(origin, angle, reach, height):
 def turf(group, summer, stage, variant=0):
     p = Part(group, f"{variant + 1:02} {stage}")
     rng = random.Random(331 + variant + 17 * summer)
-    colors = (
-        ("63874b", "8ca95e", "a7b760") if summer else ("568955", "77a75c", "a2c373")
-    )
+    colors = ("63874b", "8ca95e", "a7b760") if summer else ("568955", "77a75c", "a2c373")
     short, tall = stage == "stubble", stage == "tall"
-    for i in range(13 if short else 22):
-        a = i * 2.4 + rng.uniform(-0.3, 0.3)
-        r = 0.35 * math.sqrt(rng.random())
-        root = point((0, 0, 0), a, r, 0.0)
-        h = rng.uniform(0.13, 0.29) * (1.95 if tall else 1.0)
-        if short:
-            h = rng.uniform(0.028, 0.075)
-        tip = point(root, a + 0.4, h * (0.90 if short else 0.56), h)
-        blade(
-            p, root, tip, 0.017 if short else 0.032, colors[i % 3], colors[(i + 1) % 3]
-        )
-        if tall and i % 4 == 0:
-            end = point(tip, a, 0.043, 0.115)
-            p.limb(tip, end, 0.009, 0.004, colors[2], 4)
-            for k in range(3):
-                base = Vector(tip).lerp(Vector(end), k / 3)
-                blade(
-                    p,
-                    base,
-                    point(base, a + k * 2.4, 0.041, 0.072),
-                    0.015,
-                    "d8bf72" if summer else "bed381",
-                )
+    palettes = (
+        [
+            ("57794a", "86a158", "c0bb6b"),
+            ("547e50", "87a55a", "b6c475"),
+            ("69884d", "9ea961", "d1c17d"),
+        ]
+        if summer
+        else [
+            ("477956", "70a264", "a4c478"),
+            ("528350", "86ac63", "bbcf86"),
+            ("487d61", "76a872", "a9c981"),
+        ]
+    )
+    for row in range(3):
+        for col in range(3):
+            x = (col - 1) * 0.28 + rng.uniform(-0.083, 0.083)
+            y = (row - 1) * 0.28 + rng.uniform(-0.083, 0.083)
+            turn = -math.pi / 2 + rng.uniform(-0.37, 0.37) if short else rng.uniform(0, TAU)
+            tint = rng.choice(palettes)
+            for k in range(3 if short else 4):
+                angle = turn + (k - 1.5) * (0.33 if short else 0.98) + rng.uniform(-0.18, 0.18)
+                outward = k in (0, 3)
+                h = rng.uniform(0.22, 0.42) * (1.82 if tall else 1.0) * (0.81 if outward else 1.0)
+                reach = rng.uniform(0.13, 0.23) * (1.5 if outward else 0.84)
+                width = rng.uniform(0.029, 0.054)
+                if short:
+                    h, reach, width = rng.uniform(0.042, 0.091), rng.uniform(0.09, 0.18), 0.025
+                folded_blade(p, x, y, angle, reach, h, width, tint, short)
+            if tall and (row + col) % 2 == 0:
+                root = (x, y, 0)
+                neck = point(root, turn, 0.07, rng.uniform(0.43, 0.58))
+                head = point(neck, turn, 0.115, 0.16)
+                p.limb(root, neck, 0.012, 0.008, tint[1], 5)
+                p.limb(neck, head, 0.008, 0.004, tint[2], 5)
+                for k in range(5):
+                    base = Vector(neck).lerp(Vector(head), k / 5)
+                    blade(
+                        p,
+                        base,
+                        point(base, turn + (-1) ** k * 0.73, 0.072, 0.065),
+                        0.021,
+                        "dac47c" if summer else "b6ce81",
+                        tint[2],
+                    )
     if stage == "grass" and variant:
         for i in range(2):
             x, y = (0.14, -0.09) if i else (-0.11, 0.13)
@@ -59,12 +79,14 @@ def turf(group, summer, stage, variant=0):
                         "92b476",
                     )
             elif summer:
-                p.limb((x, y, 0), (x, y, 0.2), 0.009, 0.006, colors[0], 4)
+                p.limb((x, y, 0), (x, y, 0.27), 0.009, 0.006, colors[0], 4)
                 for k in range(4):
-                    pos = point((x, y, 0.2), k * 2.4, 0.037, 0.017 * (k % 2))
+                    pos = point((x, y, 0.27), k * 2.4, 0.037, 0.017 * (k % 2))
                     p.egg(pos, (0.034, 0.032, 0.018), "e7dfb4", 5, 2)
             else:
-                daisy(p, (x, y, 0.14), 0.065, "f5ebd7", petals=6)
+                head = (x + 0.016 * i, y, 0.23 + 0.035 * i)
+                p.limb((x, y, 0), head, 0.007, 0.005, "86a365", 4)
+                daisy(p, head, 0.068, "f5ebd7", petals=6)
     if stage == "thorn":
         for i in range(2):
             a = i * 2.1

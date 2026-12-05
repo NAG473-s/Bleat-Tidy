@@ -6,6 +6,7 @@ import random
 from alm_landscape import poly
 from alm_props import blade, empty
 from mesh_parts import Part, TAU, prepare_model
+from orchard_foliage import conifer_tip
 
 GARDENS = {
     "winterweide": "Die Winterweide",
@@ -18,7 +19,7 @@ SKY = "dce6ec"
 POWDER, BLUE, NEEDLE, BARK = "f1f3ed", "c6d9df", "416b62", "82634f"
 
 
-def fir(p, x, y, s, rng, base=0):
+def fir(p, x, y, s, rng, base=0, *, distant=False):
     """Whorls of drooping branch tips, with snow lying only on the upper shelves."""
     p.limb((x, y, base), (x, y, base + 3.1 * s), 0.19 * s, 0.045 * s, BARK, 8)
     for k in range(5):
@@ -38,6 +39,9 @@ def fir(p, x, y, s, rng, base=0):
             snow_edge.append((x + dx * 0.83, y + dy * 0.83, z + 0.18 * s))
         for j in range(2 * rays):
             n = (j + 1) % (2 * rays)
+            tips = (k in (1, 3) and j in (0, 8)) if distant else (j % 4 == 0 and k < 4)
+            if tips:
+                conifer_tip(p, ring[j], a + j*math.pi/rays, s*(.32-.044*k), snowy=True)
             poly(p, [(x, y, base + h * s + 0.2 * s), ring[n], ring[j]], "344f50")
             poly(p, [ring[j], ring[n], snow_edge[n], snow_edge[j]], ["47685c", "55776a", "41655d"][j % 3])
             poly(p, [snow_edge[j], snow_edge[n], middle[n], middle[j]], [BLUE, "dbe5e5", "e5edeb"][j % 3])
@@ -523,5 +527,5 @@ def backdrop(group):
         if i % 4 == 0:
             orchard_tree(p, x, y, rng.uniform(0.82, 1.37), rng)
         else:
-            fir(p, x, y, rng.uniform(0.78, 1.56), rng, -0.59)
+            fir(p, x, y, rng.uniform(0.78, 1.56), rng, -0.59, distant=True)
     p.finish()

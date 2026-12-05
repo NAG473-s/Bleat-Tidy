@@ -7,14 +7,13 @@ from mathutils import Vector
 from alm_props import blade, daisy, empty, vessel
 from mesh_parts import Part, TAU, prepare_model, water_patch
 from season_plants import point
+from orchard_foliage import MAY, POPLAR, bark_marks, crown
 
 SPRING = ("loewenzahnwiese", "laemmerweide", "aprilgarten", "laemmerpferch", "maiwiese")
 SUMMER = ("kirschgarten", "rosengarten", "heckenzimmer", "spielplatz", "seegut")
-LEAVES = ("579062", "74a66c", "94b778", "67975b")
-BLOSSOMS = ("f5d6cd", "eab8b7", "fae6d3")
 
 
-def tree(p, x, y, s, blossoms=True, seed=3):
+def tree(p, x, y, s, blossoms=True, seed=3, *, distant=False):
     rng = random.Random(seed)
 
     def world(v):
@@ -33,22 +32,25 @@ def tree(p, x, y, s, blossoms=True, seed=3):
         branch(fork, knee, 0.126, 0.082)
         branch(knee, tip, 0.084, 0.031)
         branch(knee, point(knee, a - 1, 0.32, 0.38), 0.052, 0.017)
-        p.egg(world(tip), (0.83 * s, 0.70 * s, 0.45 * s), LEAVES[k % 4], 9, 4, a)
-        for j in range(6):
-            b = j * 2.4 + a
-            clump = point(tip, b, 0.59 if j else 0.23, rng.uniform(0.0, 0.34))
-            tint = BLOSSOMS[(k + j) % 3] if blossoms else LEAVES[(k + j + 1) % 4]
-            p.egg(world(clump), (0.28 * s, 0.26 * s, 0.20 * s), tint, 7, 3, b)
-            if blossoms and j % 2 == 0:
-                pos = world(point(clump, b, 0.15, 0.12))
-                daisy(p, pos, s * 0.12, "fff0de", "e6b16e", 5)
-    p.egg(
-        world((0, 0, 2.56)),
-        (0.83 * s, 0.82 * s, 0.51 * s),
-        BLOSSOMS[1] if blossoms else LEAVES[2],
-        9,
-        4,
+        crown(
+            p,
+            world(tip),
+            (0.83 * s, 0.70 * s, 0.48 * s),
+            seed * 13 + k,
+            MAY,
+            flowering=blossoms,
+            distant=distant,
+        )
+    crown(
+        p,
+        world((-0.11, 0.13, 2.50)),
+        (0.70 * s, 0.68 * s, 0.58 * s),
+        seed * 13 + 7,
+        MAY,
+        flowering=blossoms,
+        distant=distant,
     )
+    bark_marks(p, (x, y, 0), s)
 
 
 def rails(p, a, b, height=0.69, white=False):
@@ -453,16 +455,13 @@ def backdrop(group, summer):
         ]:
             p.limb((x, y, -0.2), (x, y, 2.9), 0.17, 0.09, "87765b", 7)
             for i in range(3):
-                p.egg(
-                    (
-                        x + 0.16 * math.cos(i * 2.4),
-                        y + 0.18 * math.sin(i * 2.4),
-                        2.6 + i * 0.6,
-                    ),
+                crown(
+                    p,
+                    (x + 0.16 * math.cos(i * 2.4), y + 0.18 * math.sin(i * 2.4), 2.6 + i * 0.6),
                     (0.88 - i * 0.12, 0.85 - i * 0.13, 1.45 - i * 0.13),
-                    LEAVES[i],
-                    8,
-                    5,
+                    round(x * 11 + y * 5) + i,
+                    POPLAR,
+                    distant=True,
                 )
         for side in (-1, 1):
             for j in range(10):
@@ -492,5 +491,5 @@ def backdrop(group, summer):
                 (23, -3),
             ]
         ):
-            tree(p, x, y, 0.81 + 0.20 * (k % 2), True, k + 51)
+            tree(p, x, y, 0.81 + 0.20 * (k % 2), True, k + 51, distant=True)
     p.finish()

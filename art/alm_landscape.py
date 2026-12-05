@@ -7,6 +7,7 @@ from itertools import pairwise
 
 from alm_props import blade, brass_bell, daisy, empty
 from mesh_parts import TAU, Part, water_patch
+from orchard_foliage import conifer_tip
 
 SKY = "bbd9e0"
 ROCK = ["839290", "909b97", "899593", "a2aba0", "a9ada2", "778686"]
@@ -51,6 +52,7 @@ def outcrop(p, x, y, rx, ry, h, rng, base=0):
     poly(p, rings[-1], "afb8a6")
 
 
+
 def larch(p, x, y, s, rng, base=0, distant=False):
     p.limb((x, y, base), (x + 0.033 * s, y, base + 3.46 * s), 0.16 * s, 0.028 * s, "8d6950")
     layers = 4 if distant else 6
@@ -75,6 +77,8 @@ def larch(p, x, y, s, rng, base=0, distant=False):
             poly(p, [v0, v1, peak], dark[round(t * 5)])
             poly(p, [v1, v2, peak], light[round(t * 5)])
             poly(p, [v2, v1, v0, (x + dx, y, z + 0.13 * s)], dark[round(t * 5)])
+            if not distant and i % 2 == k % 2:
+                conifer_tip(p, v1, mid, s*(.34-.031*k))
             if not distant and k < 3 and i % 3 == 0:
                 p.limb((x, y, z + 0.3 * s), v1, 0.045 * s, 0.016 * s, "846a4f")
 

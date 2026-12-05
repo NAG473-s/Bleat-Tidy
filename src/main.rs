@@ -4,6 +4,7 @@
 mod bot;
 mod daylight;
 mod garden;
+mod grazing;
 mod hud;
 #[cfg(windows)]
 mod icon;
@@ -109,7 +110,7 @@ fn main() {
                     meadow::move_animals,
                     meadow::move_cows,
                     meadow::move_lambs,
-                    meadow::browse_plants,
+                    meadow::browse_plants.after(meadow::move_animals),
                 ),
                 (
                     meadow::roll_bales,

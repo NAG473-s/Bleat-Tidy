@@ -111,6 +111,19 @@ class AlpineExport(unittest.TestCase):
                         )
                         self.assertTrue(any(0 < side * x < width and 0.06 < y < 0.11 for x, y in stones))
 
+    def test_summit_yard_fence_touches_the_east_bank(self):
+        doc, _ = glb("gipfelalm")
+        fence = next(n for n in doc["nodes"] if n["name"] == "Block.001.gipfelalm")
+        x, _, z = fence["translation"]
+        bank = next(
+            n
+            for n in doc["nodes"]
+            if n["name"].startswith("Bach.") and abs(n["translation"][2] - z) < n["scale"][2]
+        )
+        self.assertAlmostEqual(
+            x - fence["scale"][0], bank["translation"][0] + bank["scale"][0], places=5
+        )
+
     def test_pasture_animals_export_the_bevy_pose_order(self):
         for name in ("sheep", "goat", "cow"):
             with self.subTest(asset=name):
@@ -124,6 +137,8 @@ class AlpineExport(unittest.TestCase):
                     keys.append("Chew")
                 if name == "sheep":
                     keys.append("Fliegen")
+                if name in ("sheep", "goat"):
+                    keys.extend(["Look left", "Look right", "Mouthful"])
                 self.assertEqual(mesh["extras"]["targetNames"], keys)
                 self.assertEqual(mesh["weights"], [0] * len(keys))
                 poses = [doc["accessors"][target["POSITION"]] for target in prim["targets"]]
@@ -138,6 +153,8 @@ class AlpineExport(unittest.TestCase):
                     jaw = poses[keys.index("Chew")]
                     self.assertGreater(jaw["max"][0], 0.045)  # The lower jaw moves sideways.
                     self.assertLess(jaw["min"][2], -0.07)
+                    self.assertLess(poses[keys.index("Look left")]["min"][0], -0.12)
+                    self.assertGreater(poses[keys.index("Look right")]["max"][0], .12)
                 if name == "sheep":
                     flight = poses[keys.index("Fliegen")]
                     self.assertLess(flight["min"][2], -0.3)

@@ -4,6 +4,7 @@ use crate::{
     garden::{
         BALE_STEP, CellKind, Garden, Gust, JUMP_HEIGHT, Kind, LEFTOVER_PERCENT, LambState, Spray,
     },
+    grazing::{Feeding, GardenClock, Pluck, browse_depth, feeding_mouth, smooth},
     level::{Circle, Look, Pen, Rect, WeedKind, World},
 };
 use bevy::{
@@ -31,6 +32,8 @@ pub struct Tuft {
     yaw: f32,
     /// A grass variant within its region, or the species index of a protected flower.
     variety: usize,
+    planted_scale: Vec3,
+    pluck: Pluck,
     /// Out of the föhn, behind a rock or a hut.
     lee: bool,
 }
@@ -172,6 +175,7 @@ pub struct WetZone(usize);
 pub struct LambPiece {
     index: usize,
     shown: Vec2,
+    feeding: Feeding,
 }
 /// A cow of the garden, by its index in `Garden::cows`.
 #[derive(Component)]
@@ -206,7 +210,6 @@ pub struct Effects {
     seed: Handle<Mesh>,
     drop: Handle<Mesh>,
     pigment: Handle<StandardMaterial>,
-    green: Handle<StandardMaterial>,
     blossom_clippings: [Handle<Mesh>; 18],
     snow: Handle<StandardMaterial>,
     rain: Handle<StandardMaterial>,
@@ -390,8 +393,9 @@ pub fn setup(
         let p = garden.animals[kind.index()].pos;
         commands.spawn((
             Model(kind),
+            Feeding::default(),
             MeshMorphWeights::Value {
-                weights: vec![0.; 5],
+                weights: vec![0.; 8],
             },
             Mesh3d(assets.load(path)),
             MeshMaterial3d(pigment.clone()),
@@ -416,19 +420,13 @@ pub fn setup(
     }
     commands.insert_resource(Effects {
         chip: meshes.add(Sphere::new(0.085).mesh().ico(0).unwrap()),
-        blade: meshes.add(Tetrahedron::new(
-            Vec3::new(-0.035, -0.052, 0.),
-            Vec3::new(0.036, -0.029, 0.),
-            Vec3::new(0.067, 0.158, 0.013),
-            Vec3::new(0., -0.019, 0.022),
-        )),
+        blade: assets.load("models/grazing_blades.glb#Mesh0/Primitive0"),
         seed: assets.load("models/dandelion_seed.glb#Mesh0/Primitive0"),
         drop: assets.load("models/raindrop.glb#Mesh0/Primitive0"),
         browse: std::array::from_fn(|i| {
             assets.load(format!("models/browse_clippings.glb#Mesh{i}/Primitive0"))
         }),
         pigment: pigment.clone(),
-        green: materials.add(matte(0xc5d67a)),
         blossom_clippings: std::array::from_fn(|i| {
             assets.load(format!("models/flower_clippings.glb#Mesh{i}/Primitive0"))
         }),
@@ -779,6 +777,7 @@ pub fn build_level(
             LambPiece {
                 index: i,
                 shown: lamb.pos,
+                feeding: Feeding::default(),
             },
             MeshMorphWeights::Value {
                 weights: vec![0.; 4],
@@ -840,11 +839,19 @@ pub fn build_level(
         let at = Transform::from_xyz(root.x, height, root.y)
             .with_rotation(Quat::from_rotation_y(angle))
             .with_scale(Vec3::splat(size));
+        // A little height variation breaks the repeating silhouette along the water and fence.
+        let mut planted_scale = at.scale;
+        if cell.kind != CellKind::Flower {
+            planted_scale.y *=
+                1. + 0.13 * (angle * 2. + cell.pos.x * 0.51 + cell.pos.y * 0.32).sin();
+        }
         let mut tuft = commands.spawn((
             Tuft {
                 index: i,
                 yaw: angle,
                 variety,
+                planted_scale,
+                pluck: Pluck::new(cell.bites),
                 lee: level
                     .wind
                     .is_some_and(|w| garden.sheltered(cell.pos, w.dir)),
@@ -1187,11 +1194,11 @@ fn pose_animal(
     weights[2] += (graze * (1. - tuck) - weights[2]) * (1. - (-dt * 13.).exp());
     let jaw_stroke = weights[2] * chew;
     match &mut weights[3..] {
-        [gather, jaw] if goat => {
+        [gather, jaw, ..] if goat => {
             *gather = tuck;
             *jaw = jaw_stroke;
         }
-        [jaw, flight] => {
+        [jaw, flight, ..] => {
             *jaw = jaw_stroke;
             *flight = tuck;
         }
@@ -1204,15 +1211,21 @@ pub fn move_animals(
     garden: Res<Garden>,
     time: Res<Time>,
     celebration: Res<Celebration>,
+    mut clock: Local<GardenClock>,
     mut actors: Query<(
         &Model,
+        &mut Feeding,
         &mut Transform,
         &mut MeshMorphWeights,
         &mut Visibility,
     )>,
 ) {
     let dt = time.delta_secs().min(0.06);
-    for (model, mut at, mut morphs, mut visible) in &mut actors {
+    let elapsed = clock.advance(&garden);
+    let plant = garden
+        .browse_target()
+        .map(|i| (&garden.level().weeds[i], garden.weeds[i]));
+    for (model, mut feeding, mut at, mut morphs, mut visible) in &mut actors {
         visible.set_if_neq(if garden.finished && garden.level().raft.is_some() {
             Visibility::Hidden
         } else {
@@ -1239,31 +1252,59 @@ pub fn move_animals(
             0.049 + crate::snow::height(&garden, pos) + height + 0.042 * step.abs() + cheer,
             pos.y,
         );
+        if elapsed.is_none() {
+            *feeding = Feeding::default();
+            if let MeshMorphWeights::Value { weights } = &mut *morphs {
+                weights.fill(0.);
+            }
+            at.rotation = Quat::from_rotation_y(facing.x.atan2(facing.y));
+        }
         if garden.paused && !garden.finished {
             continue;
         }
-        let graze = if celebration.since.is_none() && animal.nibble > 0. {
-            0.89 + 0.11 * (garden.time * 14.).cos()
-        } else {
-            0.
-        };
-        pose_animal(
-            &mut morphs,
-            model.0 == Kind::Goat,
-            step,
-            graze,
-            (height / JUMP_HEIGHT).clamp(0., 1.),
-            chew_cycle(garden.time, model.0),
-            dt,
+        let goat = model.0 == Kind::Goat;
+        let eating = animal.nibble > 0. && height < 0.06 && !garden.finished;
+        let browsing = plant.filter(|_| goat && eating);
+        let depth = browsing.map_or(1., |(plant, left)| browse_depth(plant.kind, left));
+        let cycle = feeding.advance(
+            elapsed.filter(|_| height < 0.06 && !garden.finished),
+            eating,
+            goat,
+            depth,
         );
+        let tuck = (height / JUMP_HEIGHT).clamp(0., 1.);
+        pose_animal(&mut morphs, goat, step, cycle.dip, tuck, cycle.chew, dt);
+        let heading = facing.x.atan2(facing.y);
+        let target = browsing.and_then(|(plant, _)| {
+            let aim = plant.spot.pos - pos;
+            (aim.length_squared() > 0.001).then(|| aim.x.atan2(aim.y))
+        });
+        let forward = at.rotation * Vec3::Z;
+        let (body_yaw, look) =
+            feeding.aim(heading, forward.x.atan2(forward.z), traveling, target, dt);
+        let neck = if target.is_some() {
+            look
+        } else {
+            -0.19 * cycle.food
+        };
+        if let MeshMorphWeights::Value { weights } = &mut *morphs {
+            let blend = 1. - (-dt * 16.).exp();
+            for (weight, target) in weights[5..].iter_mut().zip([
+                (-neck).max(0.) * (1. - tuck),
+                neck.max(0.) * (1. - tuck),
+                cycle.food,
+            ]) {
+                *weight += (target - *weight) * blend;
+            }
+        }
         // Biting into a thorny seam, the sheep shakes its head.
         let shake = if model.0 == Kind::Sheep && garden.pricked().is_some() {
             0.2 * (time.elapsed_secs() * 28.).sin()
         } else {
             0.
         };
-        let rotation = Quat::from_rotation_y(facing.x.atan2(facing.y) + shake)
-            * Quat::from_rotation_z(step * 0.046);
+        let rotation =
+            Quat::from_rotation_y(body_yaw + shake) * Quat::from_rotation_z(step * 0.046);
         at.rotation = at.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
     }
 }
@@ -1272,16 +1313,23 @@ pub fn move_animals(
 pub fn move_lambs(
     garden: Res<Garden>,
     time: Res<Time>,
+    mut clock: Local<GardenClock>,
     mut lambs: Query<(&mut LambPiece, &mut Transform, &mut MeshMorphWeights)>,
 ) {
     let dt = time.delta_secs().min(0.06);
+    let elapsed = clock.advance(&garden);
     for (mut piece, mut at, mut morphs) in &mut lambs {
         let Some(lamb) = garden.lambs.get(piece.index) else {
             continue;
         };
         // They all hop for joy once the garden is done.
         let hops = lamb.state == LambState::Waiting || garden.finished;
-        let beat = time.elapsed_secs() * 6.5 + piece.index as f32 * 1.9;
+        let hop_time = if garden.finished {
+            time.elapsed_secs()
+        } else {
+            garden.time
+        };
+        let beat = hop_time * 6.5 + piece.index as f32 * 1.9;
         let hop = if hops { beat.sin().max(0.) * 0.17 } else { 0. };
         let pace = (lamb.pos.distance(piece.shown) / dt.max(0.001) / 2.).clamp(0., 1.);
         piece.shown = lamb.pos;
@@ -1290,13 +1338,10 @@ pub fn move_lambs(
         if garden.paused && !garden.finished {
             continue;
         }
-        let graze = if lamb.nibble > 0. && !garden.finished {
-            0.9
-        } else {
-            0.
-        };
-        let chew = chew_cycle(garden.time + piece.index as f32, Kind::Sheep);
-        pose_animal(&mut morphs, false, step, graze, 0., chew, dt);
+        let cycle = piece
+            .feeding
+            .advance(elapsed.filter(|_| !hops), lamb.nibble > 0., false, 1.);
+        pose_animal(&mut morphs, false, step, cycle.dip, 0., cycle.chew, dt);
         let rotation = Quat::from_rotation_y(lamb.facing.x.atan2(lamb.facing.y));
         at.rotation = at.rotation.slerp(rotation, 1. - (-dt * 12.).exp());
     }
@@ -1369,10 +1414,6 @@ pub fn spring_weather(
     }
 }
 
-fn chew_cycle(time: f32, animal: Kind) -> f32 {
-    0.5 + 0.5 * (time * 17. + animal.index() as f32 * 1.7).sin()
-}
-
 /// The GLBs keep the roots and fold three layers back to their own attachment points.
 fn browse_weights(left: f32) -> [f32; 3] {
     let eaten = 1. - left;
@@ -1387,6 +1428,7 @@ pub fn browse_plants(
     mut commands: Commands,
     garden: Res<Garden>,
     art: Res<Effects>,
+    actors: Query<(&Model, &Feeding, &Transform), Without<WeedPiece>>,
     mut plants: Query<(
         &mut WeedPiece,
         &mut Transform,
@@ -1396,6 +1438,7 @@ pub fn browse_plants(
 ) {
     let goat = &garden.animals[Kind::Goat.index()];
     let feeding = garden.browse_target();
+    let goat_pose = actors.iter().find(|(model, _, _)| model.0 == Kind::Goat);
     for (mut piece, mut at, mut morphs, mut visible) in &mut plants {
         let Some(&left) = garden.weeds.get(piece.index) else {
             continue;
@@ -1416,7 +1459,10 @@ pub fn browse_plants(
             if feeding == Some(piece.index) && piece.left < 1. && piece.left > 0.68 && left <= 0.68
             {
                 let plant = &garden.level().weeds[piece.index];
-                let near_goat = (goat.pos - plant.spot.pos).clamp_length_max(plant.spot.r * 0.4);
+                let facing =
+                    goat_pose.map_or(goat.facing, |(_, _, at)| (at.rotation * Vec3::Z).xz());
+                let lip = goat.pos + facing * 0.84;
+                let near_goat = (lip - plant.spot.pos).clamp_length_max(plant.spot.r * 0.88);
                 scatter(
                     &mut commands,
                     &art,
@@ -1431,7 +1477,7 @@ pub fn browse_plants(
             let plant = &garden.level().weeds[piece.index];
             let tug = smooth((1. - left) / 0.10)
                 * smooth(left / 0.15)
-                * chew_cycle(garden.time, Kind::Goat);
+                * goat_pose.map_or(0., |(_, motion, _)| motion.tug);
             if plant.kind == WeedKind::Seaweed {
                 // The wet ribbons drag along the sand.
                 rotation *= Quat::from_rotation_y(0.18 * tug);
@@ -1454,13 +1500,15 @@ pub fn animate(
     kit: Res<Kit>,
     celebration: Res<Celebration>,
     water: Query<&Water>,
+    mut clock: Local<GardenClock>,
     mut parts: Query<(
         &mut Transform,
         &mut Visibility,
         &mut Mesh3d,
-        AnyOf<(&Tuft, &WetZone, &Marker, &Shadow, &Stripe)>,
+        AnyOf<(&mut Tuft, &WetZone, &Marker, &Shadow, &Stripe)>,
     )>,
 ) {
+    let elapsed = clock.advance(&garden);
     let flooded: Vec<Rect> = water.iter().filter_map(Water::flooded_meadow).collect();
     let hooves = [Kind::Sheep, Kind::Goat].map(|kind| {
         let animal = &garden.animals[kind.index()];
@@ -1494,7 +1542,7 @@ pub fn animate(
     let submerged = |position| flooded.iter().any(|r| r.contains(position));
     for (mut t, mut v, mut mesh, parts) in &mut parts {
         match parts {
-            (Some(tuft), ..) => {
+            (Some(mut tuft), ..) => {
                 let Some(cell) = garden.cells.get(tuft.index) else {
                     continue;
                 };
@@ -1503,8 +1551,18 @@ pub fn animate(
                         .level()
                         .picnic
                         .is_some_and(|p| (cell.pos - p).abs().cmple(Vec2::new(1.0, 0.8)).all());
-                v.set_if_neq(shown(!(under_blanket || submerged(cell.pos) || cell.snow)));
-                let stage = match (cell.kind, cell.bites) {
+                let visible = !(under_blanket || submerged(cell.pos) || cell.snow);
+                v.set_if_neq(shown(visible));
+                let contact = if visible && cell.bites < tuft.pluck.observed && elapsed.is_some() {
+                    feeding_mouth(&garden, cell)
+                } else {
+                    None
+                };
+                let (standing, pull, height) =
+                    tuft.pluck
+                        .advance(cell.bites, elapsed.filter(|_| visible), contact);
+                t.scale = tuft.planted_scale * Vec3::new(1., height, 1.);
+                let stage = match (cell.kind, standing) {
                     (CellKind::Flower, 0) => &kit.rosettes[tuft.variety],
                     (CellKind::Flower, _) => &flora.blossoms[tuft.variety % 3],
                     (_, 0) if cell.thorny => &kit.thorn_stubble,
@@ -1516,7 +1574,7 @@ pub fn animate(
                 if mesh.0 != *stage {
                     mesh.0 = stage.clone();
                 }
-                if cell.cut() {
+                if standing == 0 {
                     let yaw = if cell.kind == CellKind::Flower {
                         tuft.yaw
                     } else {
@@ -1526,14 +1584,20 @@ pub fn animate(
                     t.rotation = Quat::from_rotation_y(yaw);
                     continue;
                 }
-                let reach = match (cell.kind, cell.bites) {
+                let reach = match (cell.kind, standing) {
                     (CellKind::Tall, 2) => 0.145,
                     (CellKind::Flower, _) => 0.035,
                     _ => 0.085,
                 };
-                let wave = time.elapsed_secs() * 1.7 + cell.pos.x * 0.68 + cell.pos.y * 0.48;
-                let breeze = 0.68 * wave.sin() + 0.32 * (wave * 1.63 + tuft.yaw * 0.37).sin();
-                let wind = Quat::from_rotation_z(reach * breeze) * Quat::from_rotation_y(tuft.yaw);
+                let wave = garden.time * 1.85 - cell.pos.x * 0.83 - cell.pos.y * 0.43;
+                // Slow, broad fronts cross multiple tiles, with a shorter ripple on their leading edge.
+                let front = (0.5 + 0.5 * (wave * 0.48).sin()).powi(2);
+                let breeze =
+                    (0.45 + front) * wave.sin() + 0.26 * (wave * 1.91 + tuft.yaw * 0.27).sin();
+                let wind =
+                    Quat::from_rotation_x(reach * (0.48 * breeze + 0.23 * (wave + 1.1).cos()))
+                        * Quat::from_rotation_z(reach * breeze)
+                        * Quat::from_rotation_y(tuft.yaw);
                 let mut push = Vec2::ZERO;
                 if cell.kind != CellKind::Flower {
                     // Nearby tufts yield outwards. A goat in the air doesn't press the lawn flat.
@@ -1542,6 +1606,9 @@ pub fn animate(
                         let overlap = (1. - offset.length_squared()).max(0.);
                         push += offset * (1.9 * overlap * overlap * contact);
                     }
+                }
+                if pull != Vec2::ZERO {
+                    push = push * 0.20 + pull;
                 }
                 let flat = match lean {
                     Some((axis, amount)) if !tuft.lee && amount > 0. => {
@@ -1988,11 +2055,6 @@ pub fn move_cows(
     }
 }
 
-fn smooth(value: f32) -> f32 {
-    let t = value.clamp(0., 1.);
-    t * t * (3. - 2. * t)
-}
-
 impl Celebration {
     fn crew_pose(&self, kind: Kind, animal: &crate::garden::Animal) -> (Vec2, Vec2, f32) {
         let Some(since) = self.since else {
@@ -2262,7 +2324,7 @@ pub fn spray_jets(
 
 pub fn scatter(commands: &mut Commands, art: &Effects, base: Vec3, chip: Chip) {
     let (mesh, paint, scale) = match chip {
-        Chip::Grass => (&art.blade, &art.green, Vec3::ONE),
+        Chip::Grass => (&art.blade, &art.pigment, Vec3::ONE),
         Chip::Snow => (&art.chip, &art.snow, Vec3::splat(0.9)),
         Chip::Weed(kind) => {
             let index = match kind {
@@ -2278,6 +2340,7 @@ pub fn scatter(commands: &mut Commands, art: &Effects, base: Vec3, chip: Chip) {
         Chip::Blossom(i) => (&art.blossom_clippings[i], &art.pigment, Vec3::ONE),
     };
     let (count, height, gravity, life) = match chip {
+        Chip::Grass => (3, 0.21, 3.9, 0.37),
         Chip::Blossom(_) => (4, 0.39, 3.8, 0.68),
         Chip::Weed(WeedKind::Bramble) => (3, 0.61, 6., 0.58),
         Chip::Weed(WeedKind::Thistle) => (4, 0.66, 1.6, 0.90),
@@ -2287,9 +2350,14 @@ pub fn scatter(commands: &mut Commands, art: &Effects, base: Vec3, chip: Chip) {
     };
     for i in 0..count {
         let angle = i as f32 * 2.4 + base.x;
+        let velocity = Vec3::new(angle.cos() * 0.9, 1.1 + i as f32 * 0.13, angle.sin() * 0.9);
         commands.spawn((
             Clipping {
-                velocity: Vec3::new(angle.cos() * 0.9, 1.1 + i as f32 * 0.13, angle.sin() * 0.9),
+                velocity: if matches!(chip, Chip::Grass) {
+                    velocity * 0.65
+                } else {
+                    velocity
+                },
                 gravity,
                 life,
             },

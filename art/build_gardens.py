@@ -13,7 +13,8 @@ ART = Path(__file__).resolve().parent
 sys.path.insert(0, str(ART))
 from browse_plants import LOBED, BrowsedPlant, browse_clippings, leaf
 from garden_details import canopy, dress, spray, tabletop
-from meadow_plants import patch, stubble, undergrowth
+from meadow_plants import clippings, patch, stubble, undergrowth
+from orchard_foliage import conifer_tip
 from mesh_parts import Part, export_model, prepare_model, water_patch
 
 MODELS = ART.parent / "assets" / "models"
@@ -121,19 +122,28 @@ def tree(group, x, y, scale, cypress=False):
             (1.85, 0.57, 0.78, "65946a"),
             (2.43, 0.39, 0.68, "7da26b"),
         ]:
-            p.egg(at(0, 0, h), (radius * scale, radius * 0.9 * scale, height * scale), colour, 9, 5, h)
+            p.egg(
+                at(0, 0, h), (radius * scale, radius * 0.9 * scale, height * scale), colour, 9, 5, h
+            )
+            for i in range(7):
+                angle = i * TAU / 7 + h
+                pos = at(
+                    radius * 0.78 * math.cos(angle),
+                    radius * 0.76 * math.sin(angle),
+                    h - height * 0.21,
+                )
+                conifer_tip(p, pos, angle, radius * scale * 0.53)
     else:
-        for i, (dx, dy, h, r, colour) in enumerate(
+        for i, (dx, dy, h, r) in enumerate(
             [
-                (-0.48, 0, 1.73, 0.59, "65946a"),
-                (0.38, 0.03, 1.81, 0.65, "7da26b"),
-                (0.04, 0.38, 2.19, 0.68, "8caf71"),
-                (-0.14, -0.28, 2.30, 0.73, "91ae71"),
+                (-0.48, 0, 1.73, 0.59),
+                (0.38, 0.03, 1.81, 0.65),
+                (0.04, 0.38, 2.19, 0.68),
+                (-0.14, -0.28, 2.30, 0.73),
             ]
         ):
             p.limb(at(-0.03, 0.03, 0.91), at(dx, dy, h), 0.105 * scale, 0.045 * scale, "946849", 7)
             crown = (r * scale, r * 0.9 * scale, r * 0.92 * scale)
-            p.egg(at(dx, dy, h), crown, colour, 10, 5, i)
             canopy(p, at(dx, dy, h), crown, round(x * 42) + i, False)
         for dx, dy, h in [(-0.75, -0.27, 1.68), (0.66, -0.40, 1.75), (0.08, -0.83, 2.29)]:
             p.egg(at(dx, dy, h), (0.084 * scale, 0.083 * scale, 0.12 * scale), "e9bb80", 7, 4)
@@ -699,6 +709,7 @@ def main():
         ("sprinkler", "Rasensprenger", sprinkler),
         ("spray", "Wasserbögen", spray),
         ("tabletop", "Hintergrund", tabletop),
+        ("grazing_blades", "Abgezupfte Halme", clippings),
         ("browse_clippings", "Fraßspuren", browse_clippings),
     ]
     for index, (filename, name, build) in enumerate(models):
